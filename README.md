@@ -1,0 +1,66 @@
+# OpenAE5
+
+A small open-source control app for the **Creative Sound BlasterX AE-5 / AE-5 Plus** on Windows,
+as an alternative to Sound Blaster Command. It talks to the card through the same COM interface
+the Creative app uses, so it needs Creative's **driver** installed, but not Creative's app.
+
+## Status
+
+| Feature | State |
+|---|---|
+| Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
+| 10-band graphic EQ + preamp | implemented, **not yet tested on hardware** |
+| Headphone load, DAC filter, line-out mode | implemented, **not yet tested**; value names not mapped yet |
+| Surround / effects, RGB lighting | not implemented |
+
+Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
+
+## Build and run
+
+Needs only Windows (the .NET Framework C# compiler that ships with it).
+
+    build.cmd
+    bin\OpenAE5.exe
+
+The app **must be 32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only; `build.cmd` handles that.
+It finds the card automatically; if it can't, pass the endpoint id:
+
+    bin\OpenAE5.exe "{0.0.0.00000000}.{YOUR-SPEAKERS-ENDPOINT-GUID}"
+
+(In PowerShell: `Get-PnpDevice -FriendlyName "Speakers (Sound BlasterX*"` and take the part of the
+InstanceId after `SWD\MMDEVAPI\`.)
+
+## How it works
+
+The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-BCBE-FC91A06EF3F3`)
+implementing `ISoundCore` (IID `6111E7C4-3EA4-47ED-B074-C638875282C4`). After `BindHardware` with the
+audio endpoint id, every setting is a *parameter* addressed by (feature id, param id, context):
+`GetParamValue` / `SetParamValue`. `src/Com.cs` declares the interface; `src/Card.cs` wraps it.
+
+Parameters used so far:
+
+| Feature | Param | Meaning |
+|---|---|---|
+| `0x01000001` Device Control | 15 `SelectOutput` | 1 = Speakers, 0 = Headphones |
+| | 0 `LineOutConfig` | 0 Multichannel, 1 Stereo/dual HP, 2 Multichannel pseudo 7.1 |
+| | 16 `HPLoadSelect` | 0..4 (raw) |
+| | 21 `DACFilterTypeSelect` | 0..10 (raw) |
+| `0x10000010` Graphic EQ | 0 | enable (bool) |
+| | 1 | preamp, float dB, -12..12 |
+| | 2..11 | bands 31 Hz..16 kHz, float dB, -24..24 |
+
+`GetParamInfo` / `EnumParams` list everything a card supports (type, range, default), which is how
+the above was found. Contributions that map more parameters are very welcome.
+
+## Notes
+
+- Interoperability project for hardware you own. It contains no Creative code or binaries; the
+  interface was declared from its public COM layout. "Creative", "Sound Blaster" and "AE-5" are
+  trademarks of Creative Technology Ltd; this project is not affiliated with or endorsed by Creative.
+- Settings changes go straight to the card. Whether they survive a reboot without Creative's software
+  running is not yet known.
+- Turn the volume down when testing: switching outputs can pop.
+
+## License
+
+MIT, see LICENSE.
