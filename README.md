@@ -11,10 +11,10 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
 | 10-band graphic EQ + preamp | implemented, **not yet tested on hardware** |
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
-| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | being tested on hardware |
-| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented, **not yet tested** |
+| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | works |
+| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented |
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
-| Profiles (save / load / apply at start; tray submenu) | implemented, **not yet tested on hardware** |
+| Profiles (save / load / apply at start; tray submenu) | implemented |
 | Start with Windows (per-user Run key) | works |
 | Single instance (starting the exe again opens the settings window of the running copy) | implemented |
 | Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
