@@ -63,4 +63,5 @@ the above was found. Contributions that map more parameters are very welcome.
 
 ## License
 
-MIT, see LICENSE.
+GPL3, see LICENSE.
+
