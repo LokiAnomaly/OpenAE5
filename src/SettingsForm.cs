@@ -114,7 +114,7 @@ namespace OpenAE5
             cbDirect.AutoSize = true;
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
 
-            cbScout.Text = "Scout Mode (experimental)";
+            cbScout.Text = "Scout Mode";
             cbScout.AutoSize = true;
             cbScout.CheckedChanged += delegate { WriteScout(); };
 
@@ -158,7 +158,7 @@ namespace OpenAE5
 
             AddFxHeader(t, ref r, "Smart Volume", Feature.SmartVolume);
             AddFxSlider(t, ref r, "Strength", Feature.SmartVolume, FxParam.Strength, 0f, 1f, 100, "0%");
-            AddFxMode(t, ref r, "Mode (raw 0-2)", Feature.SmartVolume, FxParam.SmartVolMode, 3);
+            AddFxMode(t, ref r, "Mode", Feature.SmartVolume, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
 
             AddFxHeader(t, ref r, "Dialog Plus", Feature.DialogPlus);
             AddFxSlider(t, ref r, "Strength", Feature.DialogPlus, FxParam.Strength, 0f, 1f, 100, "0%");
@@ -225,7 +225,7 @@ namespace OpenAE5
             row++;
         }
 
-        void AddFxMode(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, int count)
+        void AddFxMode(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, string[] modes)
         {
             t.RowCount = row + 1;
             Label l = new Label();
@@ -234,7 +234,7 @@ namespace OpenAE5
             l.TextAlign = ContentAlignment.MiddleRight;
             ComboBox cb = new ComboBox();
             cb.DropDownStyle = ComboBoxStyle.DropDownList;
-            for (int i = 0; i < count; i++) cb.Items.Add("Mode " + i);
+            cb.Items.AddRange(modes);
             cb.Dock = DockStyle.Fill;
             cb.SelectedIndexChanged += delegate
             {
@@ -356,8 +356,6 @@ namespace OpenAE5
                 cbDirect.Checked = direct;
                 ShowDspTabs(direct);
 
-                try { cbScout.Checked = Card.GetScoutMode(); } catch (Exception) { }
-
                 uint o = Card.GetOutput();
                 rbSpeakers.Checked = (o == Card.Speakers);
                 rbHeadphones.Checked = (o != Card.Speakers);
@@ -381,6 +379,7 @@ namespace OpenAE5
         // EQ and effect values, re-read from the card. Call with `loading` already set.
         void LoadDsp()
         {
+            try { cbScout.Checked = Card.GetScoutMode(); } catch (Exception) { }
             cbEqOn.Checked = Card.GetBool(Feature.GraphicEq, EqParam.Enable);
             SetBar(tbPreamp, Card.GetFloat(Feature.GraphicEq, EqParam.Preamp));
             for (int i = 0; i < EqParam.BandCount; i++)
@@ -393,6 +392,7 @@ namespace OpenAE5
         {
             tpEq.Enabled = !direct;
             tpFx.Enabled = !direct;
+            cbScout.Enabled = !direct;   // Direct Mode has priority over every other effect toggle
         }
 
         static void SelectClamped(ComboBox cb, uint v)

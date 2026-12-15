@@ -6,6 +6,7 @@
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 using System;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace OpenAE5
@@ -21,6 +22,16 @@ namespace OpenAE5
                 return 1;
             }
 
+            // Single instance: a second launch just asks the running copy to open its settings window.
+            bool first;
+            Mutex mutex = new Mutex(true, @"Local\OpenAE5.SingleInstance", out first);
+            EventWaitHandle showSettings = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.ShowSettings");
+            if (!first)
+            {
+                showSettings.Set();
+                return 0;
+            }
+
             string endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint();
             if (endpoint == null)
             {
@@ -30,7 +41,12 @@ namespace OpenAE5
             Card.Init(endpoint);
 
             Application.EnableVisualStyles();
-            Application.Run(new TrayApp());
+            TrayApp app = new TrayApp();
+            RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(showSettings,
+                delegate { app.RequestSettings(); }, null, Timeout.Infinite, false);
+            Application.Run(app);
+            wait.Unregister(null);
+            GC.KeepAlive(mutex);
             return 0;
         }
     }

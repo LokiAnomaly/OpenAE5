@@ -48,7 +48,7 @@ namespace OpenAE5.Com
         public const uint Strength = 1;      // float 0..1: Surround "Immersion Level", Crystalizer "Level",
                                              // X-Bass / Smart Volume / Dialog Plus "Strength"
         public const uint XBassFreq = 2;     // float Hz, 10..1000 (X-Bass crossover)
-        public const uint SmartVolMode = 2;  // dword 0..2 (Smart Volume mode; names not mapped)
+        public const uint SmartVolMode = 2;  // dword 0..2 (Smart Volume mode: 0 Normal, 1 Loud, 2 Night)
     }
 
     // Device Control feature parameter ids

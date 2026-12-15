@@ -13,10 +13,11 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
 | Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | being tested on hardware |
 | SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented, **not yet tested** |
-| Direct Mode in the tray menu and Ctrl+Alt+F11 | implemented |
+| Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Profiles (save / load / apply at start; tray submenu) | implemented, **not yet tested on hardware** |
-| Start with Windows (per-user Run key) | implemented |
-| Scout Mode toggle (tray + Output tab) | implemented, experimental: unknown whether it changes other parameters |
+| Start with Windows (per-user Run key) | works |
+| Single instance (starting the exe again opens the settings window of the running copy) | implemented |
+| Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
 | Mic effects, speaker calibrator, RGB lighting | not implemented |
 
 Profiles are plain text files in `%APPDATA%\OpenAE5\profiles`; the startup profile is in `%APPDATA%\OpenAE5\settings.txt`.
@@ -59,7 +60,7 @@ Parameters used so far:
 | `0x10000001` Surround, `0x10000008` Crystalizer, `0x10000020` X-Bass, `0x10000004` Smart Volume, `0x10000002` Dialog Plus | 0 | enable (bool) |
 | | 1 | strength / level / immersion, float 0..1 |
 | X-Bass | 2 | frequency, float Hz, 10..1000 |
-| Smart Volume | 2 | mode, dword 0..2 |
+| Smart Volume | 2 | mode, dword: 0 Normal, 1 Loud, 2 Night |
 | `0x10000010` Graphic EQ | 0 | enable (bool) |
 | | 1 | preamp, float dB, -12..12 |
 | | 2..11 | bands 31 Hz..16 kHz, float dB (card accepts -24..24; the UI limits to +-12 like Command) |

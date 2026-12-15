@@ -59,7 +59,7 @@ namespace OpenAE5
         readonly ToolStripMenuItem miSpeakers = new ToolStripMenuItem("Speakers");
         readonly ToolStripMenuItem miHeadphones = new ToolStripMenuItem("Headphones");
         readonly ToolStripMenuItem miDirect = new ToolStripMenuItem("Direct Mode");
-        readonly ToolStripMenuItem miScout = new ToolStripMenuItem("Scout Mode (experimental)");
+        readonly ToolStripMenuItem miScout = new ToolStripMenuItem("Scout Mode");
         readonly ToolStripMenuItem miProfiles = new ToolStripMenuItem("Profiles");
         readonly ToolStripMenuItem miAutostart = new ToolStripMenuItem("Start with Windows");
         readonly Timer startupTimer = new Timer();
@@ -68,11 +68,13 @@ namespace OpenAE5
         readonly HotkeyWindow hotkey;
         readonly Icon iconSpeakers, iconHeadphones;
         SettingsForm settings;
+        readonly Control marshal = new Control();   // lets other threads (the single-instance wait) call into the UI thread
 
         const uint MOD_ALT = 1, MOD_CONTROL = 2, VK_F10 = 0x79, VK_F11 = 0x7A;
 
         public TrayApp()
         {
+            IntPtr unused = marshal.Handle;   // forces handle creation on the UI thread
             iconSpeakers = MakeIcon(Color.FromArgb(46, 160, 67), false);
             iconHeadphones = MakeIcon(Color.FromArgb(56, 132, 244), true);
 
@@ -145,6 +147,7 @@ namespace OpenAE5
 
         void ToggleScout()
         {
+            if (Card.GetDirectMode()) { Notify("Scout Mode is not available in Direct Mode"); return; }
             try { bool now = Card.SetScoutMode(!Card.GetScoutMode()); ReloadSettings(); Refresh(); Notify("Scout Mode " + (now ? "on" : "off")); }
             catch (Exception ex) { Fail(ex); }
         }
@@ -189,6 +192,12 @@ namespace OpenAE5
 
         void Notify(string text) { tray.ShowBalloonTip(1500, "OpenAE5", text, ToolTipIcon.Info); }
 
+        // Called from the thread pool when a second copy of the exe is started.
+        public void RequestSettings()
+        {
+            try { marshal.BeginInvoke(new Action(OpenSettings)); } catch (Exception) { }
+        }
+
         void OpenSettings()
         {
             if (settings == null || settings.IsDisposed)
@@ -196,6 +205,7 @@ namespace OpenAE5
                 settings = new SettingsForm();
                 settings.OutputChanged += Refresh;
             }
+            if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
             settings.Show();
             settings.Activate();
         }
@@ -207,6 +217,7 @@ namespace OpenAE5
                 directOn = Card.GetDirectMode();
                 miDirect.Checked = directOn;
                 miScout.Checked = Card.GetScoutMode();
+                miScout.Enabled = !directOn;   // greyed out in Direct Mode
                 Show(Card.GetOutput());
             }
             catch (Exception ex) { Fail(ex); }
@@ -268,6 +279,7 @@ namespace OpenAE5
             tray.Dispose();
             hotkey.Dispose();
             startupTimer.Dispose();
+            marshal.Dispose();
             base.ExitThreadCore();
         }
     }

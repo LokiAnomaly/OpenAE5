@@ -104,9 +104,14 @@ namespace OpenAE5
 
         // Direct Mode (Command's name) is the inverse of the effects master switch:
         // Direct ON == THXEfx Master OnOff 0 (all DSP effects bypassed), Direct OFF == 1.
-        // Scout Mode master switch (EfxMaster id 6). Not yet checked whether it also changes other parameters.
+        // Scout Mode master switch (EfxMaster id 6). Direct Mode has priority over it: while Direct Mode is on,
+        // Scout Mode is forced off and cannot be changed (SetDirectMode saves and restores it).
         public static bool GetScoutMode() { return GetBool(Feature.EfxMaster, EfxParam.ScoutMode); }
-        public static bool SetScoutMode(bool on) { return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on); }
+        public static bool SetScoutMode(bool on)
+        {
+            if (on && GetDirectMode()) throw new InvalidOperationException("Scout Mode is not available in Direct Mode.");
+            return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on);
+        }
 
         public static bool GetDirectMode() { return !GetBool(Feature.EfxMaster, EfxParam.ThxMaster); }
 
@@ -133,11 +138,13 @@ namespace OpenAE5
                     foreach (uint f in FxFeatures)
                         lines.Add(f.ToString("X8") + "=" + (GetBool(f, FxParam.Enable) ? 1 : 0));
                     lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig));
+                    lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0));
                     string path = SavedPath();
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
                     File.WriteAllLines(path, lines.ToArray());
                 }
                 foreach (uint f in FxFeatures) SetBool(f, FxParam.Enable, false);
+                SetBool(Feature.EfxMaster, EfxParam.ScoutMode, false);
                 SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false);
                 try { SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, DirectSpeakerConfig); }
                 catch (Exception) { } // may be read-only on some firmware; the status bar shows what the card holds
@@ -157,6 +164,7 @@ namespace OpenAE5
                         try
                         {
                             if (kv[0] == "spk") SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, val);
+                            else if (kv[0] == "scout") SetBool(Feature.EfxMaster, EfxParam.ScoutMode, val != 0);
                             else SetBool(Convert.ToUInt32(kv[0], 16), FxParam.Enable, val != 0);
                         }
                         catch (Exception) { }
