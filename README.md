@@ -9,10 +9,10 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Feature | State |
 |---|---|
 | Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
-| 10-band graphic EQ + preamp | implemented |
+| 10-band graphic EQ + preamp | works on AE-5 Plus (confirmed by hand) |
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
-| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | being tested on hardware |
-| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented, **not yet tested** |
+| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | works on AE-5 Plus (confirmed by hand) |
+| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | works on AE-5 Plus (confirmed by hand) |
 | Scout Mode, mic effects, speaker calibrator, RGB lighting | not implemented |
 
 Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
