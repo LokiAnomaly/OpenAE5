@@ -1,3 +1,10 @@
+// OpenAE5 - open-source control app for the Creative Sound BlasterX AE-5 / AE-5 Plus.
+// Copyright (C) 2026 OpenAE5 contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
+
 // COM declarations for the Creative "Sound Core" hardware-control interface (ISoundCore).
 // Written from the interface layout only, so no Creative binaries are needed to build.
 // Do not reorder members: the order IS the COM vtable layout.
@@ -17,7 +24,31 @@ namespace OpenAE5.Com
     {
         public const uint DeviceControl = 0x01000001;
         public const uint ProcessingControl = 0x01000002;
+        public const uint Cmss3d = 0x10000001;        // Surround
+        public const uint DialogPlus = 0x10000002;
+        public const uint SmartVolume = 0x10000004;
+        public const uint Crystalizer = 0x10000008;
         public const uint GraphicEq = 0x10000010;
+        public const uint XBass = 0x10000020;
+        public const uint EfxMaster = 0x60000001;
+    }
+
+    // EfxMasterControl feature
+    static class EfxParam
+    {
+        public const uint ThxMaster = 2;   // bool: master switch for all DSP effects. Command's "Direct Mode" ON == 0.
+        public const uint VipMaster = 5;   // bool: microphone effects master
+        public const uint ScoutMode = 6;   // bool: Scout Mode master (untested)
+    }
+
+    // Parameter 0 of every SBX effect is its bool Enable; the rest differ per effect.
+    static class FxParam
+    {
+        public const uint Enable = 0;
+        public const uint Strength = 1;      // float 0..1: Surround "Immersion Level", Crystalizer "Level",
+                                             // X-Bass / Smart Volume / Dialog Plus "Strength"
+        public const uint XBassFreq = 2;     // float Hz, 10..1000 (X-Bass crossover)
+        public const uint SmartVolMode = 2;  // dword 0..2 (Smart Volume mode; names not mapped)
     }
 
     // Device Control feature parameter ids
@@ -25,8 +56,16 @@ namespace OpenAE5.Com
     {
         public const uint LineOutConfig = 0;       // 0 MultiChannel, 1 StereoDualHP, 2 MultiChannel Pseudo 7.1
         public const uint SelectOutput = 15;       // 1 = Speakers, 0 = Headphones (verified on AE-5 Plus)
-        public const uint HpLoadSelect = 16;       // 0..4 (meaning of each value not yet mapped)
-        public const uint DacFilterTypeSelect = 21;// 0..10 (meaning of each value not yet mapped)
+        public const uint HpLoadSelect = 16;       // 0 Low (16-31 ohm), 1 Normal (32-149 ohm), 2 High (150-600 ohm); 3 and 4 do nothing and crash Command
+        public const uint DacFilterTypeSelect = 21;// 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase; higher values unused
+    }
+
+    // Processing Control feature parameter ids (read-only so far; Command's Direct Mode changes them)
+    static class ProcParam
+    {
+        public const uint SpeakerConfig = 0;
+        public const uint PhysicalSpeakerConfig = 1;
+        public const uint SizeSpeakerConfig = 2;
     }
 
     // Graphic EQ feature parameter ids
@@ -34,7 +73,7 @@ namespace OpenAE5.Com
     {
         public const uint Enable = 0;      // bool
         public const uint Preamp = 1;      // float dB, -12..12
-        public const uint Band0 = 2;       // float dB, -24..24; bands 0..9 = ids 2..11
+        public const uint Band0 = 2;       // float dB; card range is -24..24 but Command clamps at +-12, so the UI does too. Bands 0..9 = ids 2..11
         public const int BandCount = 10;
     }
 

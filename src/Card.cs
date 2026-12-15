@@ -1,8 +1,17 @@
+// OpenAE5 - open-source control app for the Creative Sound BlasterX AE-5 / AE-5 Plus.
+// Copyright (C) 2026 OpenAE5 contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
+
 // Thin wrapper around ISoundCore for one bound audio endpoint.
 // Keeps one COM connection open; if a call fails it reconnects once and retries.
 // Must be used from a single STA thread (the UI thread).
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using OpenAE5.Com;
@@ -92,6 +101,67 @@ namespace OpenAE5
 
         public static uint GetOutput() { return GetDword(Feature.DeviceControl, DevParam.SelectOutput); }
         public static uint SetOutput(uint v) { return SetDword(Feature.DeviceControl, DevParam.SelectOutput, v); }
+
+        // Direct Mode (Command's name) is the inverse of the effects master switch:
+        // Direct ON == THXEfx Master OnOff 0 (all DSP effects bypassed), Direct OFF == 1.
+        public static bool GetDirectMode() { return !GetBool(Feature.EfxMaster, EfxParam.ThxMaster); }
+
+        // The master switch alone leaves each effect's own Enable flag and the speaker config untouched
+        // (confirmed on hardware), so Command's Direct Mode must do more. Dumps show that in Direct Mode
+        // every effect Enable reads 0 and SpeakerConfig is 0x90000000 (stereo). We do the same, and remember
+        // the previous values in %APPDATA%\OpenAE5\direct-saved.txt so leaving Direct Mode restores them.
+        static readonly uint[] FxFeatures = { Feature.Cmss3d, Feature.DialogPlus, Feature.SmartVolume,
+                                              Feature.Crystalizer, Feature.GraphicEq, Feature.XBass };
+        const uint DirectSpeakerConfig = 0x90000000;
+
+        static string SavedPath()
+        {
+            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenAE5"), "direct-saved.txt");
+        }
+
+        public static bool SetDirectMode(bool direct)
+        {
+            if (direct)
+            {
+                if (!GetDirectMode())   // not already in Direct Mode: remember what to restore
+                {
+                    List<string> lines = new List<string>();
+                    foreach (uint f in FxFeatures)
+                        lines.Add(f.ToString("X8") + "=" + (GetBool(f, FxParam.Enable) ? 1 : 0));
+                    lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig));
+                    string path = SavedPath();
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllLines(path, lines.ToArray());
+                }
+                foreach (uint f in FxFeatures) SetBool(f, FxParam.Enable, false);
+                SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false);
+                try { SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, DirectSpeakerConfig); }
+                catch (Exception) { } // may be read-only on some firmware; the status bar shows what the card holds
+            }
+            else
+            {
+                SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true);
+                string path = SavedPath();
+                if (File.Exists(path))
+                {
+                    foreach (string line in File.ReadAllLines(path))
+                    {
+                        string[] kv = line.Split('=');
+                        if (kv.Length != 2) continue;
+                        uint val;
+                        if (!uint.TryParse(kv[1], out val)) continue;
+                        try
+                        {
+                            if (kv[0] == "spk") SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, val);
+                            else SetBool(Convert.ToUInt32(kv[0], 16), FxParam.Enable, val != 0);
+                        }
+                        catch (Exception) { }
+                    }
+                    File.Delete(path);
+                }
+            }
+            return GetDirectMode();
+        }
 
         // Finds the active render endpoint called "Speakers (... AE-5 ...)" via the MMDevices registry key.
         // Returns an id like {0.0.0.00000000}.{GUID}, or null.

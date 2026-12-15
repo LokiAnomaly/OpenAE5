@@ -10,8 +10,10 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 |---|---|
 | Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
 | 10-band graphic EQ + preamp | implemented, **not yet tested on hardware** |
-| Headphone load, DAC filter, line-out mode | implemented, **not yet tested**; value names not mapped yet |
-| Surround / effects, RGB lighting | not implemented |
+| Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
+| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | being tested on hardware |
+| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented, **not yet tested** |
+| Scout Mode, mic effects, speaker calibrator, RGB lighting | not implemented |
 
 Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
 
@@ -43,11 +45,17 @@ Parameters used so far:
 |---|---|---|
 | `0x01000001` Device Control | 15 `SelectOutput` | 1 = Speakers, 0 = Headphones |
 | | 0 `LineOutConfig` | 0 Multichannel, 1 Stereo/dual HP, 2 Multichannel pseudo 7.1 |
-| | 16 `HPLoadSelect` | 0..4 (raw) |
-| | 21 `DACFilterTypeSelect` | 0..10 (raw) |
+| | 16 `HPLoadSelect` (headphone gain) | 0 Low (16-31 ohm), 1 Normal (32-149 ohm), 2 High (150-600 ohm); 3-4 unused |
+| | 21 `DACFilterTypeSelect` | 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase |
+| `0x60000001` Efx Master | 2 `THXEfx Master OnOff` | master switch for all DSP effects. **Inverted: Direct Mode ON = 0**, OFF = 1 |
+| | 5 / 6 | mic effects master / Scout Mode master (not used yet) |
+| `0x10000001` Surround, `0x10000008` Crystalizer, `0x10000020` X-Bass, `0x10000004` Smart Volume, `0x10000002` Dialog Plus | 0 | enable (bool) |
+| | 1 | strength / level / immersion, float 0..1 |
+| X-Bass | 2 | frequency, float Hz, 10..1000 |
+| Smart Volume | 2 | mode, dword 0..2 |
 | `0x10000010` Graphic EQ | 0 | enable (bool) |
 | | 1 | preamp, float dB, -12..12 |
-| | 2..11 | bands 31 Hz..16 kHz, float dB, -24..24 |
+| | 2..11 | bands 31 Hz..16 kHz, float dB (card accepts -24..24; the UI limits to +-12 like Command) |
 
 `GetParamInfo` / `EnumParams` list everything a card supports (type, range, default), which is how
 the above was found. Contributions that map more parameters are very welcome.
@@ -63,5 +71,4 @@ the above was found. Contributions that map more parameters are very welcome.
 
 ## License
 
-GPL3, see LICENSE.
-
+GPL-3.0-or-later (GNU General Public License v3 or any later version), see LICENSE.
