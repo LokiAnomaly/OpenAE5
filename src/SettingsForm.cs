@@ -38,6 +38,12 @@ namespace OpenAE5
         readonly TrackBar[] tbBands = new TrackBar[EqParam.BandCount];
         readonly Label[] lblBands = new Label[EqParam.BandCount];
         readonly CheckBox cbDirect = new CheckBox();
+        readonly CheckBox cbScout = new CheckBox();
+        readonly ListBox lbProfiles = new ListBox();
+        readonly TextBox tbProfile = new TextBox();
+        readonly CheckBox cbStartupProfile = new CheckBox();
+        readonly CheckBox cbAutostart = new CheckBox();
+        bool syncing;
         readonly List<Action> fxLoaders = new List<Action>();   // each re-reads one effect control from the card
         TabPage tpEq, tpFx;
 
@@ -57,6 +63,7 @@ namespace OpenAE5
             tpFx = BuildEffectsTab();
             tabs.TabPages.Add(tpEq);
             tabs.TabPages.Add(tpFx);
+            tabs.TabPages.Add(BuildProfilesTab());
             Controls.Add(tabs);
 
             status.Dock = DockStyle.Bottom;
@@ -64,7 +71,7 @@ namespace OpenAE5
             status.Padding = new Padding(6, 3, 0, 0);
             Controls.Add(status);
 
-            Shown += delegate { LoadFromCard(); };
+            Shown += delegate { LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
             Activated += delegate { if (loaded) LoadFromCard(); };
             retry.Interval = 1000;
@@ -107,8 +114,13 @@ namespace OpenAE5
             cbDirect.AutoSize = true;
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
 
+            cbScout.Text = "Scout Mode (experimental)";
+            cbScout.AutoSize = true;
+            cbScout.CheckedChanged += delegate { WriteScout(); };
+
             AddRow(t, "Output", outPanel);
             AddRow(t, "Direct Mode", cbDirect);
+            AddRow(t, "Scout Mode", cbScout);
             AddRow(t, "Line-out mode", cbLineOut);
             AddRow(t, "Headphone gain", cbLoad);
             AddRow(t, "DAC filter", cbDac);
@@ -344,6 +356,8 @@ namespace OpenAE5
                 cbDirect.Checked = direct;
                 ShowDspTabs(direct);
 
+                try { cbScout.Checked = Card.GetScoutMode(); } catch (Exception) { }
+
                 uint o = Card.GetOutput();
                 rbSpeakers.Checked = (o == Card.Speakers);
                 rbHeadphones.Checked = (o != Card.Speakers);
@@ -399,6 +413,148 @@ namespace OpenAE5
             catch (Exception ex) { Say("Output switch failed: " + ex.Message); }
         }
 
+        void WriteScout()
+        {
+            if (loading) return;
+            try
+            {
+                bool on = Card.SetScoutMode(cbScout.Checked);
+                Say("Scout Mode " + (on ? "on" : "off"));
+                if (OutputChanged != null) OutputChanged();
+            }
+            catch (Exception ex) { Say("Scout Mode failed: " + ex.Message); }
+        }
+
+        // Re-reads everything from the card (used by the tray after it changed something).
+        public void Reload() { if (loaded) LoadFromCard(); }
+
+        // ---------------- Profiles ----------------
+        TabPage BuildProfilesTab()
+        {
+            TabPage page = new TabPage("Profiles");
+            Label help = new Label();
+            help.Text = "A profile stores the EQ, effects, headphone gain and DAC filter (not the output or Direct Mode). "
+                      + "Profiles are also in the tray menu.";
+            help.SetBounds(12, 10, 420, 34);
+
+            lbProfiles.SetBounds(12, 50, 420, 150);
+            lbProfiles.SelectedIndexChanged += delegate
+            {
+                if (lbProfiles.SelectedItem != null) tbProfile.Text = (string)lbProfiles.SelectedItem;
+                SyncStartupCheck();
+            };
+
+            Label nl = new Label();
+            nl.Text = "Name";
+            nl.SetBounds(12, 214, 50, 22);
+            nl.TextAlign = ContentAlignment.MiddleLeft;
+            tbProfile.SetBounds(64, 214, 368, 24);
+            tbProfile.MaxLength = 40;
+
+            Button save = new Button(); save.Text = "Save current settings"; save.SetBounds(12, 248, 150, 28);
+            Button load = new Button(); load.Text = "Load"; load.SetBounds(170, 248, 80, 28);
+            Button del = new Button(); del.Text = "Delete"; del.SetBounds(258, 248, 80, 28);
+            save.Click += delegate { SaveProfile(); };
+            load.Click += delegate { LoadProfile(); };
+            del.Click += delegate { DeleteProfile(); };
+
+            cbStartupProfile.Text = "Apply the selected profile when OpenAE5 starts";
+            cbStartupProfile.SetBounds(12, 294, 420, 22);
+            cbStartupProfile.CheckedChanged += delegate { SetStartupProfile(); };
+
+            cbAutostart.Text = "Start OpenAE5 with Windows";
+            cbAutostart.SetBounds(12, 322, 420, 22);
+            cbAutostart.CheckedChanged += delegate
+            {
+                if (syncing) return;
+                try { Autostart.Enabled = cbAutostart.Checked; Say("Start with Windows " + (cbAutostart.Checked ? "on" : "off")); }
+                catch (Exception ex) { Say("Autostart failed: " + ex.Message); SyncAutostart(); }
+            };
+
+            page.Controls.AddRange(new Control[] { help, lbProfiles, nl, tbProfile, save, load, del, cbStartupProfile, cbAutostart });
+            return page;
+        }
+
+        void RefreshProfiles()
+        {
+            string keep = tbProfile.Text;
+            lbProfiles.Items.Clear();
+            foreach (string n in Profiles.Names()) lbProfiles.Items.Add(n);
+            int i = lbProfiles.Items.IndexOf(keep);
+            if (i >= 0) lbProfiles.SelectedIndex = i;
+            SyncStartupCheck();
+        }
+
+        void SyncStartupCheck()
+        {
+            syncing = true;
+            try { cbStartupProfile.Checked = lbProfiles.SelectedItem != null && (string)lbProfiles.SelectedItem == Profiles.StartupProfile; }
+            finally { syncing = false; }
+        }
+
+        void SyncAutostart()
+        {
+            syncing = true;
+            try { cbAutostart.Checked = Autostart.Enabled; }
+            finally { syncing = false; }
+        }
+
+        void SaveProfile()
+        {
+            try
+            {
+                string name = Profiles.CleanName(tbProfile.Text);
+                Profiles.Save(name);
+                tbProfile.Text = name;
+                RefreshProfiles();
+                Say("Saved profile \"" + name + "\"");
+            }
+            catch (Exception ex) { Say(ex.Message); }
+        }
+
+        void LoadProfile()
+        {
+            string name = lbProfiles.SelectedItem as string ?? Profiles.CleanName(tbProfile.Text);
+            try
+            {
+                int failed = Profiles.Load(name);
+                LoadFromCard();
+                if (OutputChanged != null) OutputChanged();
+                Say("Loaded profile \"" + name + "\"" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+            }
+            catch (Exception ex) { Say("Load failed: " + ex.Message); }
+        }
+
+        void DeleteProfile()
+        {
+            string name = lbProfiles.SelectedItem as string;
+            if (name == null) { Say("Select a profile to delete."); return; }
+            if (MessageBox.Show("Delete profile \"" + name + "\"?", "OpenAE5", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            try { Profiles.Delete(name); tbProfile.Text = ""; RefreshProfiles(); Say("Deleted profile \"" + name + "\""); }
+            catch (Exception ex) { Say("Delete failed: " + ex.Message); }
+        }
+
+        void SetStartupProfile()
+        {
+            if (syncing) return;
+            string name = lbProfiles.SelectedItem as string;
+            try
+            {
+                if (cbStartupProfile.Checked)
+                {
+                    if (name == null) { Say("Select a profile first."); SyncStartupCheck(); return; }
+                    Profiles.StartupProfile = name;
+                    Say("\"" + name + "\" will be applied at start");
+                }
+                else if (name != null && Profiles.StartupProfile == name)
+                {
+                    Profiles.StartupProfile = null;
+                    Say("No profile will be applied at start");
+                }
+            }
+            catch (Exception ex) { Say("Could not save the setting: " + ex.Message); }
+        }
+
         void WriteDirect()
         {
             if (loading) return;
@@ -410,6 +566,7 @@ namespace OpenAE5
                 ShowDspTabs(direct);
                 LoadDsp();
                 Say((direct ? "Direct Mode on" : "Direct Mode off") + " | " + SpeakerCfgText());
+                if (OutputChanged != null) OutputChanged();   // lets the tray refresh its checkmark
             }
             catch (Exception ex) { Say("Direct Mode failed: " + ex.Message); }
             finally { loading = false; }

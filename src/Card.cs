@@ -104,6 +104,10 @@ namespace OpenAE5
 
         // Direct Mode (Command's name) is the inverse of the effects master switch:
         // Direct ON == THXEfx Master OnOff 0 (all DSP effects bypassed), Direct OFF == 1.
+        // Scout Mode master switch (EfxMaster id 6). Not yet checked whether it also changes other parameters.
+        public static bool GetScoutMode() { return GetBool(Feature.EfxMaster, EfxParam.ScoutMode); }
+        public static bool SetScoutMode(bool on) { return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on); }
+
         public static bool GetDirectMode() { return !GetBool(Feature.EfxMaster, EfxParam.ThxMaster); }
 
         // The master switch alone leaves each effect's own Enable flag and the speaker config untouched

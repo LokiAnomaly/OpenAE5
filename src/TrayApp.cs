@@ -8,6 +8,7 @@
 // Tray icon: click or Ctrl+Alt+F10 toggles Speakers/Headphones; right-click for the menu.
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -19,30 +20,35 @@ namespace OpenAE5
     class HotkeyWindow : NativeWindow, IDisposable
     {
         const int WM_HOTKEY = 0x0312;
-        const int HotkeyId = 0x5AE5;
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
-        public event Action Pressed;
-        public bool Registered;
+        readonly Dictionary<int, Action> actions = new Dictionary<int, Action>();
 
-        public HotkeyWindow(uint mods, uint vk)
+        public HotkeyWindow()
         {
             CreateParams cp = new CreateParams();
             cp.Parent = (IntPtr)(-3); // HWND_MESSAGE
             CreateHandle(cp);
-            Registered = RegisterHotKey(Handle, HotkeyId, mods, vk);
+        }
+
+        // Returns false if another program already owns the key combination.
+        public bool Register(int id, uint mods, uint vk, Action action)
+        {
+            actions[id] = action;
+            return RegisterHotKey(Handle, id, mods, vk);
         }
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HotkeyId && Pressed != null) Pressed();
+            Action a;
+            if (m.Msg == WM_HOTKEY && actions.TryGetValue(m.WParam.ToInt32(), out a)) a();
             base.WndProc(ref m);
         }
 
         public void Dispose()
         {
-            UnregisterHotKey(Handle, HotkeyId);
+            foreach (int id in actions.Keys) UnregisterHotKey(Handle, id);
             DestroyHandle();
         }
     }
@@ -52,11 +58,18 @@ namespace OpenAE5
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ToolStripMenuItem miSpeakers = new ToolStripMenuItem("Speakers");
         readonly ToolStripMenuItem miHeadphones = new ToolStripMenuItem("Headphones");
+        readonly ToolStripMenuItem miDirect = new ToolStripMenuItem("Direct Mode");
+        readonly ToolStripMenuItem miScout = new ToolStripMenuItem("Scout Mode (experimental)");
+        readonly ToolStripMenuItem miProfiles = new ToolStripMenuItem("Profiles");
+        readonly ToolStripMenuItem miAutostart = new ToolStripMenuItem("Start with Windows");
+        readonly Timer startupTimer = new Timer();
+        int startupTries;
+        bool directOn;
         readonly HotkeyWindow hotkey;
         readonly Icon iconSpeakers, iconHeadphones;
         SettingsForm settings;
 
-        const uint MOD_ALT = 1, MOD_CONTROL = 2, VK_F10 = 0x79;
+        const uint MOD_ALT = 1, MOD_CONTROL = 2, VK_F10 = 0x79, VK_F11 = 0x7A;
 
         public TrayApp()
         {
@@ -70,21 +83,111 @@ namespace OpenAE5
             menu.Items.Add(miSpeakers);
             menu.Items.Add(miHeadphones);
             menu.Items.Add(new ToolStripSeparator());
+            miDirect.Click += delegate { ToggleDirect(); };
+            miScout.Click += delegate { ToggleScout(); };
+            menu.Items.Add(miDirect);
+            menu.Items.Add(miScout);
+            menu.Items.Add(miProfiles);
+            menu.Items.Add(new ToolStripSeparator());
+            miAutostart.Click += delegate { ToggleAutostart(); };
+            menu.Items.Add(miAutostart);
             menu.Items.Add("Settings...", null, delegate { OpenSettings(); });
             menu.Items.Add("Exit", null, delegate { ExitThread(); });
-            menu.Opening += delegate { Refresh(); };
+            menu.Opening += delegate { Refresh(); BuildProfileMenu(); miAutostart.Checked = Autostart.Enabled; };
 
             tray.ContextMenuStrip = menu;
             tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
             tray.Visible = true;
 
-            hotkey = new HotkeyWindow(MOD_CONTROL | MOD_ALT, VK_F10);
-            hotkey.Pressed += Toggle;
+            hotkey = new HotkeyWindow();
+            bool ok1 = hotkey.Register(0x5AE5, MOD_CONTROL | MOD_ALT, VK_F10, Toggle);
+            bool ok2 = hotkey.Register(0x5AE6, MOD_CONTROL | MOD_ALT, VK_F11, ToggleDirect);
 
             Refresh();
-            if (!hotkey.Registered)
-                tray.ShowBalloonTip(3000, "OpenAE5", "Hotkey Ctrl+Alt+F10 is already taken; use the tray icon.", ToolTipIcon.Warning);
+            if (!ok1 || !ok2)
+                tray.ShowBalloonTip(3000, "OpenAE5", "Hotkey Ctrl+Alt+" + (ok1 ? "F11" : "F10") + " is already taken; use the tray menu.", ToolTipIcon.Warning);
+
+            // Apply the startup profile. Right after login the card may not be ready, so retry a few times.
+            startupTimer.Interval = 3000;
+            startupTimer.Tick += delegate { ApplyStartupProfile(); };
+            if (Profiles.StartupProfile != null) ApplyStartupProfile();
         }
+
+        void ApplyStartupProfile()
+        {
+            startupTimer.Stop();
+            string name = Profiles.StartupProfile;
+            if (name == null) return;
+            try
+            {
+                int failed = Profiles.Load(name);
+                ReloadSettings();
+                Refresh();
+                Notify("Profile \"" + name + "\" applied" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+            }
+            catch (Exception ex)
+            {
+                if (++startupTries < 5) startupTimer.Start();
+                else Fail(ex);
+            }
+        }
+
+        void ReloadSettings()
+        {
+            if (settings != null && !settings.IsDisposed) settings.Reload();
+        }
+
+        void ToggleDirect()
+        {
+            try { bool now = Card.SetDirectMode(!Card.GetDirectMode()); ReloadSettings(); Refresh(); Notify("Direct Mode " + (now ? "on" : "off")); }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        void ToggleScout()
+        {
+            try { bool now = Card.SetScoutMode(!Card.GetScoutMode()); ReloadSettings(); Refresh(); Notify("Scout Mode " + (now ? "on" : "off")); }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        void ToggleAutostart()
+        {
+            try { Autostart.Enabled = !Autostart.Enabled; miAutostart.Checked = Autostart.Enabled; }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        void LoadProfile(string name)
+        {
+            try
+            {
+                int failed = Profiles.Load(name);
+                ReloadSettings();
+                Refresh();
+                Notify("Profile \"" + name + "\" loaded" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+            }
+            catch (Exception ex) { Fail(ex); }
+        }
+
+        void BuildProfileMenu()
+        {
+            miProfiles.DropDownItems.Clear();
+            List<string> names = Profiles.Names();
+            string startup = Profiles.StartupProfile;
+            foreach (string n in names)
+            {
+                string name = n;
+                ToolStripMenuItem it = new ToolStripMenuItem(name + (name == startup ? "  (at start)" : ""));
+                it.Click += delegate { LoadProfile(name); };
+                miProfiles.DropDownItems.Add(it);
+            }
+            if (names.Count == 0)
+            {
+                ToolStripMenuItem none = new ToolStripMenuItem("(none yet - save one in Settings)");
+                none.Enabled = false;
+                miProfiles.DropDownItems.Add(none);
+            }
+        }
+
+        void Notify(string text) { tray.ShowBalloonTip(1500, "OpenAE5", text, ToolTipIcon.Info); }
 
         void OpenSettings()
         {
@@ -99,7 +202,14 @@ namespace OpenAE5
 
         void Refresh()
         {
-            try { Show(Card.GetOutput()); } catch (Exception ex) { Fail(ex); }
+            try
+            {
+                directOn = Card.GetDirectMode();
+                miDirect.Checked = directOn;
+                miScout.Checked = Card.GetScoutMode();
+                Show(Card.GetOutput());
+            }
+            catch (Exception ex) { Fail(ex); }
         }
 
         void Toggle()
@@ -119,7 +229,7 @@ namespace OpenAE5
             miSpeakers.Checked = sp;
             miHeadphones.Checked = !sp;
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
-            tray.Text = "AE-5: " + (sp ? "Speakers" : "Headphones");
+            tray.Text = "AE-5: " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");
         }
 
         void Fail(Exception ex)
@@ -157,6 +267,7 @@ namespace OpenAE5
             tray.Visible = false;
             tray.Dispose();
             hotkey.Dispose();
+            startupTimer.Dispose();
             base.ExitThreadCore();
         }
     }

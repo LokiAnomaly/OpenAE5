@@ -9,11 +9,18 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Feature | State |
 |---|---|
 | Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
-| 10-band graphic EQ + preamp | works on AE-5 Plus (confirmed by hand) |
+| 10-band graphic EQ + preamp | implemented, **not yet tested on hardware** |
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
-| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | works on AE-5 Plus (confirmed by hand) |
-| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | works on AE-5 Plus (confirmed by hand) |
-| Scout Mode, mic effects, speaker calibrator, RGB lighting | not implemented |
+| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | being tested on hardware |
+| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented, **not yet tested** |
+| Direct Mode in the tray menu and Ctrl+Alt+F11 | implemented |
+| Profiles (save / load / apply at start; tray submenu) | implemented, **not yet tested on hardware** |
+| Start with Windows (per-user Run key) | implemented |
+| Scout Mode toggle (tray + Output tab) | implemented, experimental: unknown whether it changes other parameters |
+| Mic effects, speaker calibrator, RGB lighting | not implemented |
+
+Profiles are plain text files in `%APPDATA%\OpenAE5\profiles`; the startup profile is in `%APPDATA%\OpenAE5\settings.txt`.
+A profile stores EQ, effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
 
 Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
 
