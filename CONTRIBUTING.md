@@ -1,0 +1,74 @@
+# Contributing
+
+OpenAE5 was written against one card, an **AE-5 Plus**. Other Creative cards that use the same driver
+interface (`ISoundCore`) may work, but may also expose different settings. The easiest, most valuable
+contribution is a report from a card we haven't seen.
+
+## Adding another card (no programming needed)
+
+1. Build or download OpenAE5 (see the README) and make sure Creative's **driver** is installed.
+2. Run it with `--dump` from a command prompt or PowerShell in the folder with the exe:
+
+       OpenAE5.exe --dump
+
+   It writes `OpenAE5-dump.txt` to your desktop and shows where. The dump is **read-only**: it never
+   changes a setting. It contains your Creative hardware ids, the names of your active audio outputs,
+   and every parameter the card exposes with its type, range, default and current value.
+3. If it says it could not find your card, copy the id of your card's "Speakers" output from the
+   dump's endpoint list and run `OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"`.
+4. Open an issue with the **New card support** template and attach the file. Check the file first: it
+   lists device names and Windows version, and nothing else, but it's your call what you share.
+
+### Mapping what each setting does (optional, very helpful)
+
+A name like `HPLoadSelect` doesn't tell us what each number means. To find out:
+
+1. In Creative's Sound Blaster Command, set the option you're curious about to value A. Run
+   `OpenAE5.exe --dump` and rename the desktop file to `A.txt`.
+2. Change **only that option** in Command to value B, run `--dump` again, rename it to `B.txt`.
+3. In PowerShell: `Compare-Object (Get-Content A.txt) (Get-Content B.txt)`.
+   Lines that differ show which parameter moved and what value each choice sets. Ignore time stamps
+   and anything that changes by itself (for example jack status).
+4. Add what you found to the issue: "parameter X, value 0 = ..., value 1 = ...".
+
+Warning: values outside the range a setting really supports can misbehave. For example, on the AE-5 Plus,
+headphone-gain values 3 and 4 do nothing and crash Command. Please map settings only through
+Command's own UI, as above, and don't write values by hand.
+
+## How the code is organised
+
+| File | Role |
+|---|---|
+| `src/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
+| `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
+| `src/SettingsForm.cs` | The settings window. Each control is bound to one (feature, parameter). |
+| `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
+| `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance. |
+| `src/Diagnostics.cs` | The `--dump` report. |
+
+To support a new model once its dump is mapped: add its ids to `Com.cs`, show or hide controls by
+which parameters its dump contains, and extend `Card.FindEndpoint` if its output isn't named
+"Speakers (... AE-5 ...)". Please keep the code buildable with the C# compiler that ships with Windows
+(`build.cmd`, C# 5), so nobody needs to install an SDK.
+
+## Help wanted: speaker calibrator
+
+The card exposes a "Speaker Calibrator" feature (`0x10000100`) that nobody has been able to test:
+per-speaker level (-20..20 dB), delay (0..0.02 s, which is up to about 6.9 m of path difference),
+polarity invert and a "Center EQ" switch, for FL, FR, FC, LFE, RL, RR, SL, SR. Everything is 0 / off by
+default, which means no effect. It is meant for balancing a multichannel speaker setup: trim the level
+of each speaker and delay the near ones so sound from all speakers arrives together.
+
+It is not implemented because it needs someone with a multichannel setup (or at least stereo speakers
+at unequal distances) who can check that each control does what it says. If that's you, open an issue
+and we'll add a tab for it.
+
+## Tests
+
+`tests\run.cmd` builds and runs the profile-verification tests (no sound card needed; GitHub Actions runs them on
+every push). If you add a parameter to profiles, add it to the allow-list in `src/Profiles.cs` and add a test for its limits.
+
+## Reporting bugs
+
+Use the bug template. Include your card model, Windows version, what you did and what you expected.
+For anything that involves a wrong or missing setting, attach a `--dump` file as well.

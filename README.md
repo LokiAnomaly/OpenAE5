@@ -16,20 +16,32 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
 | Profiles (save / load / apply at start; tray submenu) | works |
-| "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | implemented, **not yet tested on hardware** |
+| "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | works |
 | Start with Windows (per-user Run key) | works |
 | Single instance (starting the exe again opens the settings window of the running copy) | implemented |
 | Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
-| Speaker calibrator | not implemented |
+| Speaker calibrator | not implemented: needs a tester with a multichannel speaker setup, see [CONTRIBUTING](CONTRIBUTING.md) |
 | RGB lighting | not planned, use [OpenRGB](https://openrgb.org) |
 
 The echo canceller's "Auto delay" and "Acoustic delay" settings are not offered: writing them fails (E_FAIL) on the AE-5 Plus, so AEC works only as an on/off switch.
 Mic recording volume, boost, "Listen to this device" and audio quality are Windows settings, not card parameters, so they are out of scope.
 
 Profiles are plain text files in `%APPDATA%\OpenAE5\profiles`; the startup profile is in `%APPDATA%\OpenAE5\settings.txt`.
+Profiles are **verified before anything is written to the card**: every line must name a parameter that profiles store,
+have the expected type, and hold an allowed value (for example headphone gain and DAC filter only 0-2, because 3 and above
+crash Command; EQ values are clamped to +-12 dB; NaN and out-of-range values are refused; files over 64 KB or 200 lines are
+refused). If any line fails, the whole profile is rejected with the reason and **nothing is changed**, so a damaged or
+hand-edited file can never leave the card half-configured. Lines from older profiles that set the echo-canceller delay are
+ignored.
 A profile stores EQ, SBX effects, microphone effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
 
 Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
+
+## Download
+
+Prebuilt 32-bit `OpenAE5.exe` builds are attached to each [release](../../releases) (built by GitHub Actions
+from this source, with a SHA-256 checksum). The exe is not code-signed, so Windows SmartScreen may warn on
+first run; building it yourself with `build.cmd` (below) avoids that and takes seconds.
 
 ## Build and run
 
@@ -45,6 +57,12 @@ It finds the card automatically; if it can't, pass the endpoint id:
 
 (In PowerShell: `Get-PnpDevice -FriendlyName "Speakers (Sound BlasterX*"` and take the part of the
 InstanceId after `SWD\MMDEVAPI\`.)
+
+## Other cards
+
+Only the AE-5 Plus has been tested. If you have another Creative card, run `OpenAE5.exe --dump` and open a
+"New card support" issue with the file it writes; it is read-only and takes a minute. See
+[CONTRIBUTING](CONTRIBUTING.md).
 
 ## How it works
 
