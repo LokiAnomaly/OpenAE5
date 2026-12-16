@@ -127,6 +127,16 @@ static class T {
     e = ReadErr(all.ToArray(), out n);
     Ok(e == null && n == all.Count - 1, "realistic profile passes (" + n + " / " + e + ")");
 
+    // --- Direct Mode speaker layouts (pure helpers in Card) ---
+    Ok(Card.DirectConfigFor(Card.Headphones) == 0x90000000u, "direct layout, headphones");
+    Ok(Card.DirectConfigFor(Card.Speakers) == 0x10003003u, "direct layout, speakers");
+    Ok(Card.ConfigToRestore(Card.Headphones, Card.Headphones, 0x80000000u, 258111u) == 0x80000000u, "restore: same output, headphones");
+    Ok(Card.ConfigToRestore(Card.Speakers, Card.Speakers, 0x3003u, 258111u) == 0x3003u, "restore: same output keeps the saved layout");
+    Ok(Card.ConfigToRestore(Card.Speakers, Card.Headphones, 0x80000000u, 258111u) == 258111u, "restore: entered on headphones, left on speakers");
+    Ok(Card.ConfigToRestore(Card.Headphones, Card.Speakers, 258111u, 258111u) == 0x80000000u, "restore: entered on speakers, left on headphones");
+    Ok(Card.ConfigWithoutDirect(0x90000000u, Card.Headphones, 258111u) == 0x80000000u, "drop direct flag, headphones");
+    Ok(Card.ConfigWithoutDirect(0x10003003u, Card.Speakers, 258111u) == 258111u, "drop direct flag, speakers");
+    Ok(Card.ConfigWithoutDirect(258111u, Card.Speakers, 258111u) == 258111u, "no direct flag: unchanged");
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

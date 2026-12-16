@@ -64,6 +64,11 @@ namespace OpenAE5
             }
 
             sb.AppendLine();
+            sb.AppendLine("== Driver package and firmware files ==");
+            try { DriverInfo.Append(sb); }
+            catch (Exception ex) { sb.AppendLine("(could not inspect the driver files: " + ex.Message + ")"); }
+
+            sb.AppendLine();
             sb.AppendLine("== Driver registry settings (read-only copy) ==");
             AppendRegistry(sb);
 

@@ -88,6 +88,7 @@ namespace OpenAE5.Com
         public const uint SpeakerConfig = 0;
         public const uint PhysicalSpeakerConfig = 1;
         public const uint SizeSpeakerConfig = 2;
+        public const uint EnumSpeakerConfig = 3;   // variable-size list of the layouts the card accepts (item i: index, value)
     }
 
     // Graphic EQ feature parameter ids

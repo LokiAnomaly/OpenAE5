@@ -49,6 +49,8 @@ Command's own UI, as above, and don't write values by hand.
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance. |
 | `src/Diagnostics.cs` | The `--dump` report. |
+| `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
+| `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |
 
 To support a new model once its dump is mapped: add its ids to `Com.cs`, show or hide controls by
 which parameters its dump contains, and extend `Card.FindEndpoint` if its output isn't named

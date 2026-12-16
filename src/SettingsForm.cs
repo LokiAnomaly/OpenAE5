@@ -50,6 +50,7 @@ namespace OpenAE5
         public SettingsForm()
         {
             Text = "OpenAE5 settings";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }   // the icon embedded in the exe
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -546,7 +547,7 @@ namespace OpenAE5
         void WriteOutput(uint v)
         {
             if (loading) return;
-            try { Card.SetOutput(v); Say(v == Card.Speakers ? "Output: speakers" : "Output: headphones"); if (OutputChanged != null) OutputChanged(); }
+            try { Card.SetOutput(v); Say((v == Card.Speakers ? "Output: speakers" : "Output: headphones") + (cbDirect.Checked ? " | " + SpeakerCfgText() : "")); if (OutputChanged != null) OutputChanged(); }
             catch (Exception ex) { Say("Output switch failed: " + ex.Message); }
         }
 

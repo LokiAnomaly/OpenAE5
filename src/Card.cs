@@ -138,7 +138,13 @@ namespace OpenAE5
         }
 
         public static uint GetOutput() { return GetDword(Feature.DeviceControl, DevParam.SelectOutput); }
-        public static uint SetOutput(uint v) { return SetDword(Feature.DeviceControl, DevParam.SelectOutput, v); }
+        public static uint SetOutput(uint v)
+        {
+            uint back = SetDword(Feature.DeviceControl, DevParam.SelectOutput, v);
+            // In Direct Mode the speaker layout is the output's Direct variant, so it has to follow the output.
+            try { if (GetDirectMode()) ApplyDirectConfig(back); } catch (Exception) { }
+            return back;
+        }
 
         // Direct Mode (Command's name) is the inverse of the effects master switch:
         // Direct ON == THXEfx Master OnOff 0 (all DSP effects bypassed), Direct OFF == 1.
@@ -159,7 +165,83 @@ namespace OpenAE5
         // the previous values in %APPDATA%\OpenAE5\direct-saved.txt so leaving Direct Mode restores them.
         static readonly uint[] FxFeatures = { Feature.Cmss3d, Feature.DialogPlus, Feature.SmartVolume,
                                               Feature.Crystalizer, Feature.GraphicEq, Feature.XBass };
-        const uint DirectSpeakerConfig = 0x90000000;
+
+        // Speaker layouts seen in the card's EnumSpeakerConfig list (AE-5 Plus). Direct Mode adds the flag 0x10000000:
+        //   headphones 0x80000000 -> 0x90000000 (dump of Command's Direct Mode),
+        //   stereo speakers 0x3003 -> 0x10003003 (Command shows "Direct Stereo"; same pair in the list).
+        public const uint HeadphoneConfig = 0x80000000;
+        public const uint DirectHeadphoneConfig = 0x90000000;
+        public const uint DirectStereoConfig = 0x10003003;
+        public const uint DirectFlag = 0x10000000;
+        public const uint MultichannelConfig = 0x0003F03F;   // the card's default for speakers
+
+        public static uint DirectConfigFor(uint output)
+        {
+            return output == Speakers ? DirectStereoConfig : DirectHeadphoneConfig;
+        }
+
+        // What to write when leaving Direct Mode. If the output is still the one Direct Mode was entered on, the saved
+        // layout goes back. After an output switch the saved layout belongs to the other output, so use that output's normal one.
+        public static uint ConfigToRestore(uint output, uint savedOutput, uint savedConfig, uint speakersDefault)
+        {
+            if (output == savedOutput) return savedConfig;
+            return output == Speakers ? speakersDefault : HeadphoneConfig;
+        }
+
+        // Fallback when no saved layout exists (Direct Mode was switched on elsewhere): just drop the Direct flag.
+        public static uint ConfigWithoutDirect(uint config, uint output, uint speakersDefault)
+        {
+            if ((config & DirectFlag) == 0) return config;
+            return output == Speakers ? speakersDefault : HeadphoneConfig;
+        }
+
+        static List<uint> ReadSpeakerConfigs(ISoundCore c)
+        {
+            List<uint> list = new List<uint>();
+            const int size = 4096;
+            IntPtr buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                for (int i = 0; i < 32; i++)
+                {
+                    Marshal.Copy(new byte[size], 0, buf, size);
+                    Marshal.WriteInt32(buf, 0, i);   // item number goes in the first dword; the value comes back in the second
+                    ParamDataPtr d = new ParamDataPtr();
+                    d.paramSize = size;
+                    d.paramData = buf;
+                    try { c.GetParamValueEx_unsafe(P(Feature.ProcessingControl, ProcParam.EnumSpeakerConfig), ref d); }
+                    catch (Exception) { break; }
+                    uint v = (uint)Marshal.ReadInt32(buf, 4);
+                    if (list.Contains(v)) break;
+                    list.Add(v);
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+            return list;
+        }
+
+        // The speaker layouts the card says it supports (empty if the list cannot be read).
+        public static List<uint> GetSpeakerConfigs()
+        {
+            try { if (core == null) core = Open(); return ReadSpeakerConfigs(core); }
+            catch (Exception) { Reset(); core = Open(); return ReadSpeakerConfigs(core); }
+        }
+
+        // Writes the Direct variant of the layout for this output, but only one the card lists. If the list cannot be
+        // read, only the headphone value (verified on the AE-5 Plus) is written.
+        static void ApplyDirectConfig(uint output)
+        {
+            uint target = DirectConfigFor(output);
+            List<uint> ok = GetSpeakerConfigs();
+            if (ok.Count > 0 ? !ok.Contains(target) : target != DirectHeadphoneConfig) return;
+            SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, target);
+        }
+
+        static uint SpeakersDefaultConfig()
+        {
+            try { return GetDefaultRaw(Feature.ProcessingControl, ProcParam.SpeakerConfig); }
+            catch (Exception) { return MultichannelConfig; }
+        }
 
         static string SavedPath()
         {
@@ -176,6 +258,7 @@ namespace OpenAE5
                     foreach (uint f in FxFeatures)
                         lines.Add(f.ToString("X8") + "=" + (GetBool(f, FxParam.Enable) ? 1 : 0));
                     lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig));
+                    lines.Add("out=" + GetOutput());
                     lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0));
                     string path = SavedPath();
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -184,13 +267,15 @@ namespace OpenAE5
                 foreach (uint f in FxFeatures) SetBool(f, FxParam.Enable, false);
                 SetBool(Feature.EfxMaster, EfxParam.ScoutMode, false);
                 SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false);
-                try { SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, DirectSpeakerConfig); }
+                try { ApplyDirectConfig(GetOutput()); }
                 catch (Exception) { } // may be read-only on some firmware; the status bar shows what the card holds
             }
             else
             {
                 SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true);
                 string path = SavedPath();
+                uint output = GetOutput();
+                uint? savedConfig = null; uint savedOutput = output;
                 if (File.Exists(path))
                 {
                     foreach (string line in File.ReadAllLines(path))
@@ -201,7 +286,8 @@ namespace OpenAE5
                         if (!uint.TryParse(kv[1], out val)) continue;
                         try
                         {
-                            if (kv[0] == "spk") SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, val);
+                            if (kv[0] == "spk") savedConfig = val;
+                            else if (kv[0] == "out") savedOutput = val;
                             else if (kv[0] == "scout") SetBool(Feature.EfxMaster, EfxParam.ScoutMode, val != 0);
                             else SetBool(Convert.ToUInt32(kv[0], 16), FxParam.Enable, val != 0);
                         }
@@ -209,6 +295,15 @@ namespace OpenAE5
                     }
                     File.Delete(path);
                 }
+                try
+                {
+                    uint dflt = SpeakersDefaultConfig();
+                    uint target = savedConfig.HasValue
+                        ? ConfigToRestore(output, savedOutput, savedConfig.Value, dflt)
+                        : ConfigWithoutDirect(GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig), output, dflt);
+                    SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, target);
+                }
+                catch (Exception) { }
             }
             return GetDirectMode();
         }
