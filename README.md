@@ -11,17 +11,22 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
 | 10-band graphic EQ + preamp | implemented, works |
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
-| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects tabs) | works |
-| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus | implemented |
+| Direct Mode (master switch + clears effect enables + stereo speaker config, restored on exit; greys out EQ/Effects/Microphone tabs) | works |
+| SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), Dialog Plus | works |
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
-| Profiles (save / load / apply at start; tray submenu) | implemented |
+| Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
+| Profiles (save / load / apply at start; tray submenu) | works |
+| "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | implemented, **not yet tested on hardware** |
 | Start with Windows (per-user Run key) | works |
 | Single instance (starting the exe again opens the settings window of the running copy) | implemented |
 | Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
-| Mic effects, speaker calibrator, RGB lighting | not implemented |
+| Speaker calibrator, RGB lighting | not implemented |
+
+The echo canceller's "Auto delay" and "Acoustic delay" settings are not offered: writing them fails (E_FAIL) on the AE-5 Plus, so AEC works only as an on/off switch.
+Mic recording volume, boost, "Listen to this device" and audio quality are Windows settings, not card parameters, so they are out of scope.
 
 Profiles are plain text files in `%APPDATA%\OpenAE5\profiles`; the startup profile is in `%APPDATA%\OpenAE5\settings.txt`.
-A profile stores EQ, effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
+A profile stores EQ, SBX effects, microphone effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
 
 Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
 
@@ -56,7 +61,12 @@ Parameters used so far:
 | | 16 `HPLoadSelect` (headphone gain) | 0 Low (16-31 ohm), 1 Normal (32-149 ohm), 2 High (150-600 ohm); 3-4 unused |
 | | 21 `DACFilterTypeSelect` | 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase |
 | `0x60000001` Efx Master | 2 `THXEfx Master OnOff` | master switch for all DSP effects. **Inverted: Direct Mode ON = 0**, OFF = 1 |
-| | 5 / 6 | mic effects master / Scout Mode master (not used yet) |
+| | 5 / 6 | mic effects master / Scout Mode master |
+| `0x20000004` Noise Reduction, `0x20000010` Mic Smart Volume | 0 / 1 | enable (bool) / strength (float 0..1) |
+| `0x20000008` AEC | 0 / 1 / 2 | enable / acoustic delay (float ms, 0..11.66) / auto delay (bool) |
+| `0x20000001` Voice FX | 0 | enable (bool) |
+| | 1-3 | formant 1-3 (float Hz: 200..800, 800..1800, 1600..2750) |
+| | 4-8 | pitch 0.25..4, envelope 0.4..2, pitch variability -1..5, quiver 0..0.2, contour 0..0.4 (floats) |
 | `0x10000001` Surround, `0x10000008` Crystalizer, `0x10000020` X-Bass, `0x10000004` Smart Volume, `0x10000002` Dialog Plus | 0 | enable (bool) |
 | | 1 | strength / level / immersion, float 0..1 |
 | X-Bass | 2 | frequency, float Hz, 10..1000 |

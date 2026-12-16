@@ -20,21 +20,23 @@ namespace OpenAE5
 {
     static class Profiles
     {
-        struct Item
+        public struct Item
         {
             public uint Feature, Id; public int Type;
             public Item(uint f, uint id, int type) { Feature = f; Id = id; Type = type; }
         }
 
-        // What a profile stores. Output (speakers/headphones), line-out mode and Direct Mode are deliberately left out.
+        // Parameter groups, one per settings tab (used by the profiles and by the tabs' "Reset to defaults" buttons).
+        public static readonly List<Item> EffectItems = BuildEffectItems();
+        public static readonly List<Item> MicItems = BuildMicItems();
+
+        // What a profile stores (EQ, SBX effects, microphone effects, gain, DAC filter).
+        // Output (speakers/headphones), line-out mode and Direct Mode are deliberately left out.
         static readonly List<Item> Items = BuildItems();
 
-        static List<Item> BuildItems()
+        static List<Item> BuildEffectItems()
         {
             List<Item> l = new List<Item>();
-            l.Add(new Item(Feature.GraphicEq, EqParam.Enable, ParamType.Bool));
-            l.Add(new Item(Feature.GraphicEq, EqParam.Preamp, ParamType.Float));
-            for (uint i = 0; i < EqParam.BandCount; i++) l.Add(new Item(Feature.GraphicEq, EqParam.Band0 + i, ParamType.Float));
             foreach (uint f in new uint[] { Feature.Cmss3d, Feature.Crystalizer, Feature.XBass, Feature.SmartVolume, Feature.DialogPlus })
             {
                 l.Add(new Item(f, FxParam.Enable, ParamType.Bool));
@@ -42,9 +44,46 @@ namespace OpenAE5
             }
             l.Add(new Item(Feature.XBass, FxParam.XBassFreq, ParamType.Float));
             l.Add(new Item(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword));
+            return l;
+        }
+
+        static List<Item> BuildMicItems()
+        {
+            List<Item> l = new List<Item>();
+            l.Add(new Item(Feature.EfxMaster, EfxParam.VipMaster, ParamType.Bool));
+            l.Add(new Item(Feature.NoiseReduction, FxParam.Enable, ParamType.Bool));
+            l.Add(new Item(Feature.NoiseReduction, MicParam.Strength, ParamType.Float));
+            l.Add(new Item(Feature.MicSmartVolume, FxParam.Enable, ParamType.Bool));
+            l.Add(new Item(Feature.MicSmartVolume, MicParam.Strength, ParamType.Float));
+            l.Add(new Item(Feature.Aec, FxParam.Enable, ParamType.Bool));
+            l.Add(new Item(Feature.VoiceFx, FxParam.Enable, ParamType.Bool));
+            for (uint i = MicParam.Formant1; i <= MicParam.ContourDepth; i++) l.Add(new Item(Feature.VoiceFx, i, ParamType.Float));
+            return l;
+        }
+
+        static List<Item> BuildItems()
+        {
+            List<Item> l = new List<Item>();
+            l.Add(new Item(Feature.GraphicEq, EqParam.Enable, ParamType.Bool));
+            l.Add(new Item(Feature.GraphicEq, EqParam.Preamp, ParamType.Float));
+            for (uint i = 0; i < EqParam.BandCount; i++) l.Add(new Item(Feature.GraphicEq, EqParam.Band0 + i, ParamType.Float));
+            l.AddRange(EffectItems);
+            l.AddRange(MicItems);
             l.Add(new Item(Feature.DeviceControl, DevParam.HpLoadSelect, ParamType.Dword));
             l.Add(new Item(Feature.DeviceControl, DevParam.DacFilterTypeSelect, ParamType.Dword));
             return l;
+        }
+
+        // Writes the card's own default value into each parameter. Returns how many could not be reset.
+        public static int ResetToDefaults(List<Item> items)
+        {
+            int failed = 0;
+            foreach (Item it in items)
+            {
+                try { Card.SetRaw(it.Feature, it.Id, it.Type, Card.GetDefaultRaw(it.Feature, it.Id)); }
+                catch (Exception) { failed++; }
+            }
+            return failed;
         }
 
         static string Root()
@@ -102,6 +141,7 @@ namespace OpenAE5
                     || !uint.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out f)
                     || !uint.TryParse(p[1], out id) || !int.TryParse(p[2], out type) || !uint.TryParse(p[3], out raw))
                 { failed++; continue; }
+                if (f == Feature.Aec && id != FxParam.Enable) continue;   // old profiles: the card rejects writes to the AEC delay settings
                 try { Card.SetRaw(f, id, type, raw); } catch (Exception) { failed++; }
             }
             return failed;

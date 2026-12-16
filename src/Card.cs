@@ -72,6 +72,20 @@ namespace OpenAE5
             catch (Exception) { Reset(); core = Open(); return ReadRaw(core, feature, id); }
         }
 
+        static uint ReadDefault(ISoundCore c, uint feature, uint id)
+        {
+            StParamInfo info;
+            c.GetParamInfo(P(feature, id), out info);
+            return info.defaultVal.raw;
+        }
+
+        // The default value the card reports for a parameter (same raw encoding as GetRaw).
+        public static uint GetDefaultRaw(uint feature, uint id)
+        {
+            try { if (core == null) core = Open(); return ReadDefault(core, feature, id); }
+            catch (Exception) { Reset(); core = Open(); return ReadDefault(core, feature, id); }
+        }
+
         static uint WriteRaw(ISoundCore c, uint feature, uint id, int type, uint raw)
         {
             StParamValue v = new StParamValue();

@@ -31,6 +31,11 @@ namespace OpenAE5.Com
         public const uint GraphicEq = 0x10000010;
         public const uint XBass = 0x10000020;
         public const uint EfxMaster = 0x60000001;
+        // Microphone ("VIP") effects
+        public const uint VoiceFx = 0x20000001;
+        public const uint NoiseReduction = 0x20000004;
+        public const uint Aec = 0x20000008;           // acoustic echo cancellation
+        public const uint MicSmartVolume = 0x20000010;
     }
 
     // EfxMasterControl feature
@@ -39,6 +44,23 @@ namespace OpenAE5.Com
         public const uint ThxMaster = 2;   // bool: master switch for all DSP effects. Command's "Direct Mode" ON == 0.
         public const uint VipMaster = 5;   // bool: microphone effects master
         public const uint ScoutMode = 6;   // bool: Scout Mode master (untested)
+    }
+
+    // Microphone effect parameter ids (parameter 0 of each is its bool Enable, see FxParam.Enable)
+    static class MicParam
+    {
+        public const uint Strength = 1;        // Noise Reduction, Mic Smart Volume: float 0..1
+        public const uint AecDelay = 1;        // AEC: float ms, 0..11.66. Writing it fails with E_FAIL on the AE-5 Plus, so it is not used
+        public const uint AecAutoDelay = 2;    // AEC: bool. Writing it fails with E_FAIL on the AE-5 Plus, so it is not used
+        // VoiceFx floats (id: range)
+        public const uint Formant1 = 1;        // 200..800 Hz
+        public const uint Formant2 = 2;        // 800..1800 Hz
+        public const uint Formant3 = 3;        // 1600..2750 Hz
+        public const uint PitchMod = 4;        // 0.25..4
+        public const uint EnvelopeMod = 5;     // 0.4..2
+        public const uint PitchVariability = 6;// -1..5
+        public const uint QuiverDepth = 7;     // 0..0.2
+        public const uint ContourDepth = 8;    // 0..0.4
     }
 
     // Parameter 0 of every SBX effect is its bool Enable; the rest differ per effect.

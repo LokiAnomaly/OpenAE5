@@ -45,7 +45,7 @@ namespace OpenAE5
         readonly CheckBox cbAutostart = new CheckBox();
         bool syncing;
         readonly List<Action> fxLoaders = new List<Action>();   // each re-reads one effect control from the card
-        TabPage tpEq, tpFx;
+        TabPage tpEq, tpFx, tpMic;
 
         public SettingsForm()
         {
@@ -53,7 +53,7 @@ namespace OpenAE5
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            ClientSize = new Size(460, 500);
+            ClientSize = new Size(460, 580);   // tall enough for the 10 EQ bands plus the reset strip
             Font = new Font("Segoe UI", 9f);
 
             TabControl tabs = new TabControl();
@@ -63,6 +63,8 @@ namespace OpenAE5
             tpFx = BuildEffectsTab();
             tabs.TabPages.Add(tpEq);
             tabs.TabPages.Add(tpFx);
+            tpMic = BuildMicTab();
+            tabs.TabPages.Add(tpMic);
             tabs.TabPages.Add(BuildProfilesTab());
             Controls.Add(tabs);
 
@@ -163,24 +165,32 @@ namespace OpenAE5
             AddFxHeader(t, ref r, "Dialog Plus", Feature.DialogPlus);
             AddFxSlider(t, ref r, "Strength", Feature.DialogPlus, FxParam.Strength, 0f, 1f, 100, "0%");
 
+            AddFiller(t);
             page.Controls.Add(t);
+            page.Controls.Add(ResetBar(Profiles.EffectItems, "Effects"));
             return page;
         }
 
         void AddFxHeader(TableLayoutPanel t, ref int row, string name, uint feature)
         {
+            AddToggle(t, ref row, name, feature, FxParam.Enable, true);
+        }
+
+        // A bool parameter shown as a check box that spans the whole row.
+        void AddToggle(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, bool bold)
+        {
             t.RowCount = row + 1;
             CheckBox cb = new CheckBox();
             cb.Text = name;
             cb.AutoSize = true;
-            cb.Font = new Font(Font, FontStyle.Bold);
+            if (bold) cb.Font = new Font(Font, FontStyle.Bold);
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
-                try { bool back = Card.SetBool(feature, FxParam.Enable, cb.Checked); Say(name + (back ? " on" : " off")); }
+                try { bool back = Card.SetBool(feature, paramId, cb.Checked); Say(name + (back ? " on" : " off")); }
                 catch (Exception ex) { Say(name + " failed: " + ex.Message); }
             };
-            fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, FxParam.Enable); });
+            fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             t.Controls.Add(cb, 0, row);
             t.SetColumnSpan(cb, 3);
             row++;
@@ -218,6 +228,136 @@ namespace OpenAE5
             {
                 int pos = (int)Math.Round(Card.GetFloat(feature, paramId) * scale);
                 bar.Value = Math.Max(bar.Minimum, Math.Min(bar.Maximum, pos));
+            });
+            t.Controls.Add(l, 0, row);
+            t.Controls.Add(bar, 1, row);
+            t.Controls.Add(val, 2, row);
+            row++;
+        }
+
+        // Gives every existing row its natural height and adds an empty last row that soaks up the spare space,
+        // so the leftover height does not stretch the last real row.
+        static void AddFiller(TableLayoutPanel t)
+        {
+            int rows = t.RowCount;
+            for (int i = 0; i < rows; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowCount = rows + 1;
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        }
+
+        // Bottom strip with a "Reset to defaults" button for one tab's parameters.
+        Panel ResetBar(List<Profiles.Item> items, string what)
+        {
+            return ResetBar("Reset to defaults", delegate { ResetToDefaults(items, what); });
+        }
+
+        Panel ResetBar(string text, Action click)
+        {
+            Panel bar = new Panel();
+            bar.Dock = DockStyle.Bottom;
+            bar.Height = 38;
+            Button b = new Button();
+            b.Text = text;
+            b.AutoSize = true;
+            b.Location = new Point(10, 6);
+            b.Click += delegate { click(); };
+            bar.Controls.Add(b);
+            return bar;
+        }
+
+        void ResetToDefaults(List<Profiles.Item> items, string what)
+        {
+            int failed = 0;
+            try
+            {
+                failed = Profiles.ResetToDefaults(items);
+                loading = true;            // re-read the values without writing them back
+                try { LoadDsp(); } finally { loading = false; }
+                Say(failed == 0 ? what + " reset to defaults"
+                                : what + ": " + failed + " of " + items.Count + " values could not be reset");
+            }
+            catch (Exception ex) { Say("Reset failed: " + ex.Message); }
+        }
+
+        // ---------------- Microphone ----------------
+        TabPage BuildMicTab()
+        {
+            TabPage page = new TabPage("Microphone");
+            Panel scroll = new Panel();
+            scroll.Dock = DockStyle.Fill;
+            scroll.AutoScroll = true;
+
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Top;
+            t.AutoSize = true;
+            t.ColumnCount = 3;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+            t.Padding = new Padding(8);
+            int r = 0;
+
+            AddToggle(t, ref r, "Microphone effects", Feature.EfxMaster, EfxParam.VipMaster, true);
+
+            // Same names and order as Command's "Voice Clarity" group
+            AddFxHeader(t, ref r, "Noise Reduction", Feature.NoiseReduction);
+            AddRangeSlider(t, ref r, "Strength", Feature.NoiseReduction, MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%");
+
+            AddFxHeader(t, ref r, "Acoustic Echo Cancellation", Feature.Aec);
+
+            AddFxHeader(t, ref r, "Smart Volume", Feature.MicSmartVolume);
+            AddRangeSlider(t, ref r, "Strength", Feature.MicSmartVolume, MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%");
+
+            AddFxHeader(t, ref r, "Voice Morph", Feature.VoiceFx);   // Command's name for Voice FX
+            AddRangeSlider(t, ref r, "Formant 1", Feature.VoiceFx, MicParam.Formant1, 200f, 800f, 1f, 1f, "0", " Hz");
+            AddRangeSlider(t, ref r, "Formant 2", Feature.VoiceFx, MicParam.Formant2, 800f, 1800f, 1f, 1f, "0", " Hz");
+            AddRangeSlider(t, ref r, "Formant 3", Feature.VoiceFx, MicParam.Formant3, 1600f, 2750f, 1f, 1f, "0", " Hz");
+            AddRangeSlider(t, ref r, "Pitch", Feature.VoiceFx, MicParam.PitchMod, 0.25f, 4f, 0.01f, 1f, "0.00", "x");
+            AddRangeSlider(t, ref r, "Envelope", Feature.VoiceFx, MicParam.EnvelopeMod, 0.4f, 2f, 0.01f, 1f, "0.00", "x");
+            AddRangeSlider(t, ref r, "Pitch variability", Feature.VoiceFx, MicParam.PitchVariability, -1f, 5f, 0.01f, 1f, "0.00", "");
+            AddRangeSlider(t, ref r, "Quiver depth", Feature.VoiceFx, MicParam.QuiverDepth, 0f, 0.2f, 0.005f, 1f, "0.000", "");
+            AddRangeSlider(t, ref r, "Contour depth", Feature.VoiceFx, MicParam.ContourDepth, 0f, 0.4f, 0.005f, 1f, "0.000", "");
+
+            scroll.Controls.Add(t);
+            page.Controls.Add(scroll);
+            page.Controls.Add(ResetBar(Profiles.MicItems, "Microphone"));
+            return page;
+        }
+
+        // A float parameter on a trackbar. The bar runs in `step` increments from min to max;
+        // the label shows value * display (e.g. 100 for percent) in the given number format plus a unit.
+        void AddRangeSlider(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId,
+                            float min, float max, float step, float display, string numFmt, string unit)
+        {
+            t.RowCount = row + 1;
+            int steps = (int)Math.Round((max - min) / step);
+            Label l = new Label();
+            l.Text = name;
+            l.Dock = DockStyle.Fill;
+            l.TextAlign = ContentAlignment.MiddleRight;
+            TrackBar bar = new TrackBar();
+            bar.Minimum = 0;
+            bar.Maximum = steps;
+            bar.TickStyle = TickStyle.None;
+            bar.AutoSize = false;
+            bar.Height = 30;
+            bar.Dock = DockStyle.Fill;
+            Label val = new Label();
+            val.Dock = DockStyle.Fill;
+            val.TextAlign = ContentAlignment.MiddleRight;
+            bar.ValueChanged += delegate
+            {
+                float v = Math.Min(max, min + bar.Value * step);
+                val.Text = (v * display).ToString(numFmt, CultureInfo.InvariantCulture) + unit;
+                if (loading) return;
+                try { Card.SetFloat(feature, paramId, v); }
+                catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
+            };
+            fxLoaders.Add(delegate
+            {
+                float v = Card.GetFloat(feature, paramId);
+                int pos = (int)Math.Round((v - min) / step);
+                bar.Value = Math.Max(0, Math.Min(steps, pos));
             });
             t.Controls.Add(l, 0, row);
             t.Controls.Add(bar, 1, row);
@@ -296,13 +436,9 @@ namespace OpenAE5
                 AddSlider(t, 2 + i, BandNames[i], tbBands[i], lblBands[i], EqParam.Band0 + (uint)i);
             }
 
-            Button reset = new Button();
-            reset.Text = "Reset to flat";
-            reset.AutoSize = true;
-            reset.Click += delegate { ResetEq(); };
-            t.Controls.Add(reset, 1, 2 + EqParam.BandCount);
-
+            AddFiller(t);
             page.Controls.Add(t);
+            page.Controls.Add(ResetBar("Reset to flat", ResetEq));   // bottom strip, always visible
             return page;
         }
 
@@ -392,6 +528,7 @@ namespace OpenAE5
         {
             tpEq.Enabled = !direct;
             tpFx.Enabled = !direct;
+            tpMic.Enabled = !direct;     // Command greys out Voice Clarity and Voice Morph in Direct Mode as well
             cbScout.Enabled = !direct;   // Direct Mode has priority over every other effect toggle
         }
 
