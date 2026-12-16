@@ -20,7 +20,8 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Start with Windows (per-user Run key) | works |
 | Single instance (starting the exe again opens the settings window of the running copy) | implemented |
 | Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
-| Speaker calibrator, RGB lighting | not implemented |
+| Speaker calibrator | not implemented |
+| RGB lighting | not planned, use OpenRGB |
 
 The echo canceller's "Auto delay" and "Acoustic delay" settings are not offered: writing them fails (E_FAIL) on the AE-5 Plus, so AEC works only as an on/off switch.
 Mic recording volume, boost, "Listen to this device" and audio quality are Windows settings, not card parameters, so they are out of scope.
