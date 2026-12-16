@@ -1,0 +1,133 @@
+using System; using System.IO; using System.Reflection; using System.Collections.Generic;
+using OpenAE5; using OpenAE5.Com;
+
+static class T {
+  static int pass, fail;
+  static uint F(float f) { return BitConverter.ToUInt32(BitConverter.GetBytes(f), 0); }
+  static string L(uint feat, uint id, int type, uint raw) { return feat.ToString("X8") + " " + id + " " + type + " " + raw; }
+
+  // fake card: ranges as seen in the AE-5 Plus dump
+  static bool Range(uint f, uint id, out uint min, out uint max) {
+    min = 0; max = 0;
+    if (f == Feature.XBass && id == 2) { min = F(10f); max = F(1000f); return true; }
+    if (f == Feature.XBass && id == 1) { min = F(0f); max = F(1f); return true; }
+    if (f == Feature.Cmss3d && id == 1) { min = F(0f); max = F(1f); return true; }
+    if (f == Feature.Aec && id == 0) { min = 0; max = 1; return true; }
+    if (f == Feature.VoiceFx && id == 1) { min = F(200f); max = F(800f); return true; }
+    if (f == Feature.VoiceFx && id == 6) { min = F(-1f); max = F(5f); return true; }
+    if (f == Feature.SmartVolume && id == 2) { min = 0; max = 2; return true; }
+    if (f == Feature.DeviceControl && id == 16) { min = 0; max = 4; return true; } // card says 0..4, app must still limit to 2
+    if (f == Feature.DeviceControl && id == 21) { min = 0; max = 10; return true; }
+    return false;                                                                       // anything else: card can't tell
+  }
+  static Profiles.RangeFn R = Range;
+
+  static MethodInfo check = typeof(Profiles).GetMethod("CheckLine", BindingFlags.NonPublic | BindingFlags.Static);
+  static MethodInfo read = typeof(Profiles).GetMethod("ReadVerified", BindingFlags.NonPublic | BindingFlags.Static);
+  static Profiles.Checked Check(string line) { return (Profiles.Checked)check.Invoke(null, new object[] { line, R }); }
+
+  static void Ok(bool cond, string name) { if (cond) pass++; else { fail++; Console.WriteLine("FAIL: " + name); } }
+  static void Accept(string name, string line) { var c = Check(line); Ok(c.Error == null && !c.Skip, name + " (error: " + c.Error + ")"); }
+  static void Reject(string name, string line) { var c = Check(line); Ok(c.Error != null, name + " (was accepted)"); }
+  static float Val(string line) { return BitConverter.ToSingle(BitConverter.GetBytes(Check(line).Raw), 0); }
+
+  static string TmpFile(string[] lines) { string p = Path.GetTempFileName(); File.WriteAllLines(p, lines); return p; }
+  static string ReadErr(string[] lines, out int count) {
+    string p = TmpFile(lines);
+    try { var l = (List<Profiles.Checked>)read.Invoke(null, new object[] { p, R }); count = l.Count; return null; }
+    catch (TargetInvocationException e) { count = -1; return e.InnerException.GetType().Name + ": " + e.InnerException.Message; }
+    finally { File.Delete(p); }
+  }
+
+  static void Main() {
+    // --- accepted ---
+    Accept("EQ enable on", L(Feature.GraphicEq, 0, ParamType.Bool, 1));
+    Accept("EQ enable off", L(Feature.GraphicEq, 0, ParamType.Bool, 0));
+    Accept("gain 0", L(Feature.DeviceControl, 16, ParamType.Dword, 0));
+    Accept("gain 2", L(Feature.DeviceControl, 16, ParamType.Dword, 2));
+    Accept("dac 2", L(Feature.DeviceControl, 21, ParamType.Dword, 2));
+    Accept("smart volume mode 2", L(Feature.SmartVolume, 2, ParamType.Dword, 2));
+    Accept("EQ band 5.5 dB", L(Feature.GraphicEq, 5, ParamType.Float, F(5.5f)));
+    Accept("surround 0.67", L(Feature.Cmss3d, 1, ParamType.Float, F(0.67f)));
+    Accept("lowercase-free hex feature", "10000010 0 1 1");
+    Accept("extra spaces", "  10000010   0  1   1 ");
+    // --- rejected ---
+    Reject("gain 3 (crashes Command)", L(Feature.DeviceControl, 16, ParamType.Dword, 3));
+    Reject("gain 4", L(Feature.DeviceControl, 16, ParamType.Dword, 4));
+    Reject("dac 3", L(Feature.DeviceControl, 21, ParamType.Dword, 3));
+    Reject("dac 10 (card allows it, app doesn't)", L(Feature.DeviceControl, 21, ParamType.Dword, 10));
+    Reject("smart volume mode 3", L(Feature.SmartVolume, 2, ParamType.Dword, 3));
+    Reject("bool = 2", L(Feature.GraphicEq, 0, ParamType.Bool, 2));
+    Reject("bool = max uint", L(Feature.GraphicEq, 0, ParamType.Bool, uint.MaxValue));
+    Reject("NaN float", L(Feature.GraphicEq, 3, ParamType.Float, F(float.NaN)));
+    Reject("+Inf float", L(Feature.Cmss3d, 1, ParamType.Float, F(float.PositiveInfinity)));
+    Reject("-Inf float", L(Feature.Cmss3d, 1, ParamType.Float, F(float.NegativeInfinity)));
+    Reject("SelectOutput not stored in profiles", L(Feature.DeviceControl, 15, ParamType.Dword, 0));
+    Reject("LineOutConfig not stored", L(Feature.DeviceControl, 0, ParamType.Dword, 1));
+    Reject("Direct Mode master not stored", L(Feature.EfxMaster, 2, ParamType.Bool, 0));
+    Reject("Scout Mode not stored", L(Feature.EfxMaster, 6, ParamType.Bool, 1));
+    Reject("unknown feature", L(0xDEADBEEF, 0, ParamType.Dword, 1));
+    Reject("unknown param id", L(Feature.GraphicEq, 999, ParamType.Float, F(0f)));
+    Reject("type mismatch (bool as dword)", L(Feature.GraphicEq, 0, ParamType.Dword, 1));
+    Reject("type mismatch (float as bool)", L(Feature.GraphicEq, 3, ParamType.Bool, 1));
+    Reject("type VarSize", L(Feature.GraphicEq, 0, ParamType.VarSize, 1));
+    Reject("garbage", "garbage");
+    Reject("3 tokens", "10000010 0 1");
+    Reject("5 tokens", "10000010 0 1 1 1");
+    Reject("negative id", "10000010 -1 1 1");
+    Reject("negative value", "10000010 0 1 -1");
+    Reject("value overflow", "10000010 0 1 99999999999");
+    Reject("non-hex feature", "ZZZZ 0 1 1");
+    Reject("empty-ish", "x");
+    Reject("float written as decimal text for dword", "01000001 16 2 1.5");
+    // --- clamping / skipping ---
+    Ok(Val(L(Feature.GraphicEq, 3, ParamType.Float, F(21f))) == 12f, "EQ +21 dB clamped to +12");
+    Ok(Val(L(Feature.GraphicEq, 3, ParamType.Float, F(-24f))) == -12f, "EQ -24 dB clamped to -12");
+    Ok(Val(L(Feature.GraphicEq, 1, ParamType.Float, F(20f))) == 12f, "preamp clamped to +12");
+    Ok(Val(L(Feature.GraphicEq, 11, ParamType.Float, F(-12f))) == -12f, "EQ top band -12 kept");
+    Ok(Val(L(Feature.XBass, 2, ParamType.Float, F(5000f))) == 1000f, "bass freq clamped to card max");
+    Ok(Val(L(Feature.XBass, 2, ParamType.Float, F(80f))) == 80f, "bass freq in range kept");
+    Ok(Val(L(Feature.XBass, 1, ParamType.Float, F(-3f))) == 0f, "bass strength clamped to 0");
+    Ok(Val(L(Feature.Cmss3d, 1, ParamType.Float, F(0.67f))) == 0.67f, "in-range float unchanged");
+    Ok(Val(L(Feature.VoiceFx, 6, ParamType.Float, F(-1f))) == -1f, "negative card minimum honoured");
+    Reject("float with unknown card range (e.g. mic strength when card can't say)", L(Feature.NoiseReduction, 1, ParamType.Float, F(0.5f)));
+    Ok(Check(L(Feature.Aec, 1, ParamType.Float, F(0.7f))).Skip, "legacy AEC delay skipped");
+    Ok(Check(L(Feature.Aec, 2, ParamType.Bool, 1)).Skip, "legacy AEC auto-delay skipped");
+    Ok(Check(L(Feature.Aec, 0, ParamType.Bool, 1)).Error == null && !Check(L(Feature.Aec, 0, ParamType.Bool, 1)).Skip, "AEC enable applied");
+
+    // --- whole-file behaviour (all or nothing) ---
+    int n;
+    string e = ReadErr(new[] { "# header", "", L(Feature.GraphicEq, 0, ParamType.Bool, 1), L(Feature.GraphicEq, 3, ParamType.Float, F(2f)) }, out n);
+    Ok(e == null && n == 2, "valid file with comment and blank line: 2 entries (got " + n + " / " + e + ")");
+    e = ReadErr(new[] { L(Feature.GraphicEq, 0, ParamType.Bool, 1), L(Feature.DeviceControl, 16, ParamType.Dword, 4), L(Feature.GraphicEq, 3, ParamType.Float, F(2f)) }, out n);
+    Ok(e != null && e.StartsWith("ProfileInvalidException") && e.Contains("line 2") && e.Contains("nothing was changed"), "one bad line rejects whole file: " + e);
+    e = ReadErr(new[] { "bad", "worse", "worst", "terrible", L(Feature.GraphicEq, 0, ParamType.Bool, 1) }, out n);
+    Ok(e != null && e.Contains("4 problems") && e.Contains("..."), "many problems summarised: " + e);
+    e = ReadErr(new string[0], out n);
+    Ok(e != null && e.Contains("empty"), "empty file rejected: " + e);
+    e = ReadErr(new[] { "# only a comment" }, out n);
+    Ok(e != null && e.Contains("empty"), "comment-only file rejected: " + e);
+    var many = new List<string>(); for (int i = 0; i < 201; i++) many.Add(L(Feature.GraphicEq, 0, ParamType.Bool, 1));
+    e = ReadErr(many.ToArray(), out n);
+    Ok(e != null && e.Contains("too many lines"), "201 lines rejected: " + e);
+    var big = new List<string>(); big.Add("# " + new string('x', 70000));
+    e = ReadErr(big.ToArray(), out n);
+    Ok(e != null && e.Contains("too large"), "70 KB file rejected: " + e);
+    string missing = Path.Combine(Path.GetTempPath(), "does-not-exist-" + Guid.NewGuid() + ".txt");
+    try { read.Invoke(null, new object[] { missing, R }); Ok(false, "missing file should throw"); }
+    catch (TargetInvocationException ex) { Ok(ex.InnerException is FileNotFoundException, "missing file -> FileNotFoundException"); }
+    // a profile in the format Save() writes today (every Items line) must pass when the card can state ranges
+    var all = new List<string>(); all.Add("# OpenAE5 profile");
+    all.Add(L(Feature.GraphicEq, 0, ParamType.Bool, 1)); all.Add(L(Feature.GraphicEq, 1, ParamType.Float, F(4.5f)));
+    for (uint i = 0; i < 10; i++) all.Add(L(Feature.GraphicEq, 2 + i, ParamType.Float, F(i - 5f)));
+    all.Add(L(Feature.Cmss3d, 0, ParamType.Bool, 1)); all.Add(L(Feature.Cmss3d, 1, ParamType.Float, F(0.67f)));
+    all.Add(L(Feature.XBass, 0, ParamType.Bool, 0)); all.Add(L(Feature.XBass, 1, ParamType.Float, F(0.1f))); all.Add(L(Feature.XBass, 2, ParamType.Float, F(80f)));
+    all.Add(L(Feature.SmartVolume, 2, ParamType.Dword, 0));
+    all.Add(L(Feature.DeviceControl, 16, ParamType.Dword, 1)); all.Add(L(Feature.DeviceControl, 21, ParamType.Dword, 0));
+    e = ReadErr(all.ToArray(), out n);
+    Ok(e == null && n == all.Count - 1, "realistic profile passes (" + n + " / " + e + ")");
+
+    Console.WriteLine("passed " + pass + ", failed " + fail);
+    Environment.Exit(fail == 0 ? 0 : 1);
+  }
+}
