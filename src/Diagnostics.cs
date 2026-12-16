@@ -6,8 +6,9 @@
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 // "OpenAE5.exe --dump [endpoint-id]": writes a text report (hardware ids, audio endpoints and every
-// parameter the card exposes, with type, range, default and current value) to the desktop.
-// It is read-only: nothing is written to the card. The report is what a contributor attaches to a
+// parameter the card exposes, with type, range, default and current value; the raw contents of variable-size
+// parameters; every context; parameter ids the card accepts but does not list; and the driver's registry
+// settings) to the desktop. It is read-only: nothing is written to the card. The report is what a contributor attaches to a
 // "new card" issue, see CONTRIBUTING.md.
 
 using System;
@@ -15,6 +16,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -60,6 +62,10 @@ namespace OpenAE5
                 try { AppendParameters(sb, endpoint); }
                 catch (Exception ex) { sb.AppendLine("Could not open the card: " + ex.GetType().Name + ": " + ex.Message); }
             }
+
+            sb.AppendLine();
+            sb.AppendLine("== Driver registry settings (read-only copy) ==");
+            AppendRegistry(sb);
 
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OpenAE5-dump.txt");
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); }
@@ -150,34 +156,254 @@ namespace OpenAE5
             }
         }
 
+        const int VarBuf = 16384;   // bytes offered to the driver for one variable-size value
+
+        static StParam MakeParam(uint feature, uint id, int ctx)
+        {
+            StParam p = new StParam();
+            p.featureId = feature;
+            p.paramId = id;
+            p.contextId = ctx;
+            return p;
+        }
+
+        static string Hr(Exception ex)
+        {
+            return "HRESULT 0x" + Marshal.GetHRForException(ex).ToString("X8", CultureInfo.InvariantCulture);
+        }
+
         static void AppendParameters(StringBuilder sb, string endpoint)
         {
             Card.Init(endpoint);
             ISoundCore core = Card.Connect();
-            int ctx;
-            try { core.GetContext(out ctx); sb.AppendLine("Current context: " + ctx); } catch (Exception) { }
-            sb.AppendLine("Format: <feature id> <feature name> id=<param id> <type> range[min..max] def=<default> cur=<current> '<param name>'");
+            int cur = 0; bool haveCur = false;
+            try { core.GetContext(out cur); haveCur = true; sb.AppendLine("Current context: " + cur); }
+            catch (Exception) { sb.AppendLine("Current context: (not reported)"); }
             sb.AppendLine();
+
+            sb.AppendLine("== Contexts ==");
+            List<int> ctxs = new List<int>();
+            for (uint ci = 0; ci < 64; ci++)
+            {
+                StContextInfo info;
+                try { core.EnumContexts(ci, out info); } catch (Exception) { break; }
+                sb.AppendLine("index " + ci + ": id=" + info.contextId + " '" + Str(info.szDescription) + "'");
+                ctxs.Add(info.contextId);
+            }
+            if (ctxs.Count == 0) sb.AppendLine("(none reported)");
+            sb.AppendLine();
+
+            sb.AppendLine("Format: <feature id> <feature name> id=<param id> <type> range[min..max] def=<default> cur=<current> '<param name>'");
+            sb.AppendLine("Lines starting with PROBE are parameter ids that the card did not list but answered to GetParamInfo.");
+            sb.AppendLine("Variable-size values are shown below their line as raw bytes: size, first two dwords, hex, text found inside.");
+            sb.AppendLine();
+
+            sb.AppendLine("== Parameters, context 0 (the current one) ==");
+            AppendContext(sb, core, 0, true);
+            foreach (int c in ctxs)
+            {
+                if (c == 0 || (haveCur && c == cur)) continue;
+                sb.AppendLine();
+                sb.AppendLine("== Parameters, context id=" + c + " ==");
+                AppendContext(sb, core, c, false);
+            }
+        }
+
+        static void AppendContext(StringBuilder sb, ISoundCore core, int ctx, bool probe)
+        {
             for (uint fi = 0; fi < 64; fi++)
             {
                 StFeatureInfo f;
-                try { core.EnumFeatures(0, fi, out f); } catch (Exception) { break; }
+                try { core.EnumFeatures(ctx, fi, out f); } catch (Exception) { break; }
                 string fname = Str(f.szDescription);
+                HashSet<uint> seen = new HashSet<uint>();
                 for (uint i = 0; i < 300; i++)
                 {
                     StParamInfo pi;
-                    try { core.EnumParams(0, i, f.featureId, out pi); } catch (Exception) { break; }
-                    string cur = "-";
-                    if (pi.paramType != ParamType.VarSize)
-                    {
-                        try { StParamValue v; core.GetParamValue(pi.paramId, out v); cur = Val(v.raw, pi.paramType); }
-                        catch (Exception) { cur = "ERR"; }
-                    }
-                    string tn = (pi.paramType >= 0 && pi.paramType < TypeNames.Length) ? TypeNames[pi.paramType] : pi.paramType.ToString();
-                    sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:X8} {1} id={2,-4} {3,-8} range[{4}..{5}] def={6} cur={7}  '{8}'",
-                        f.featureId, fname, pi.paramId.paramId, tn,
-                        Val(pi.minVal.raw, pi.paramType), Val(pi.maxVal.raw, pi.paramType), Val(pi.defaultVal.raw, pi.paramType), cur, Str(pi.szDescription)));
+                    try { core.EnumParams(ctx, i, f.featureId, out pi); } catch (Exception) { break; }
+                    seen.Add(pi.paramId.paramId);
+                    AppendParamLine(sb, core, f.featureId, fname, pi.paramId.paramId, pi, ctx, "");
                 }
+                if (probe) ProbeHidden(sb, core, f.featureId, fname, ctx, seen);
+            }
+        }
+
+        // Asks about ids that EnumParams did not list (the driver source names parameters, e.g. a DirectMode in
+        // Processing Control, that the AE-5 Plus list lacks). GetParamInfo and GetParamValue only read.
+        static void ProbeHidden(StringBuilder sb, ISoundCore core, uint feature, string fname, int ctx, HashSet<uint> seen)
+        {
+            int found = 0;
+            for (uint id = 0; id <= 336 && found < 60; id++)
+            {
+                if (id == 81) id = 256;   // 0..80 and 256..336 (preset-style ids)
+                if (seen.Contains(id)) continue;
+                StParamInfo pi;
+                try { core.GetParamInfo(MakeParam(feature, id, ctx), out pi); } catch (Exception) { continue; }
+                if (Str(pi.szDescription).Length == 0) continue;   // a real parameter has a name; empty answers are noise
+                found++;
+                AppendParamLine(sb, core, feature, fname, id, pi, ctx, "PROBE ");
+            }
+        }
+
+        static void AppendParamLine(StringBuilder sb, ISoundCore core, uint feature, string fname, uint id,
+                                    StParamInfo pi, int ctx, string tag)
+        {
+            string cur = "-";
+            if (pi.paramType != ParamType.VarSize)
+            {
+                try { StParamValue v; core.GetParamValue(MakeParam(feature, id, ctx), out v); cur = Val(v.raw, pi.paramType); }
+                catch (Exception) { cur = "ERR"; }
+            }
+            string tn = (pi.paramType >= 0 && pi.paramType < TypeNames.Length) ? TypeNames[pi.paramType] : pi.paramType.ToString();
+            string name = Str(pi.szDescription);
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0}{1:X8} {2} id={3,-4} {4,-8} range[{5}..{6}] def={7} cur={8}  '{9}'",
+                tag, feature, fname, id, tn,
+                Val(pi.minVal.raw, pi.paramType), Val(pi.maxVal.raw, pi.paramType), Val(pi.defaultVal.raw, pi.paramType), cur, name));
+            if (pi.paramType == ParamType.VarSize) DumpVarSize(sb, core, MakeParam(feature, id, ctx), name);
+        }
+
+        // Reads a variable-size parameter as raw bytes. Names that start with "Enum" are lists: the item number goes
+        // in the first dword of the buffer and items are read until the driver refuses or repeats itself.
+        static void DumpVarSize(StringBuilder sb, ISoundCore core, StParam p, string name)
+        {
+            bool isEnum = name.StartsWith("Enum", StringComparison.OrdinalIgnoreCase);
+            int maxItems = isEnum ? 48 : 1;
+            IntPtr buf = Marshal.AllocHGlobal(VarBuf);
+            try
+            {
+                byte[] previous = null;
+                for (int item = 0; item < maxItems; item++)
+                {
+                    Marshal.Copy(new byte[VarBuf], 0, buf, VarBuf);
+                    Marshal.WriteInt32(buf, 0, item);
+                    ParamDataPtr d = new ParamDataPtr();
+                    d.paramSize = (uint)VarBuf;
+                    d.paramData = buf;
+                    try { core.GetParamValueEx_unsafe(p, ref d); }
+                    catch (Exception ex)
+                    {
+                        if (item == 0) sb.AppendLine("      (could not read: " + Hr(ex) + ")");
+                        else if (isEnum) sb.AppendLine("      (" + item + " item" + (item == 1 ? "" : "s") + "; item " + item + " refused: " + Hr(ex) + ")");
+                        return;
+                    }
+                    byte[] all = new byte[VarBuf];
+                    Marshal.Copy(buf, all, 0, VarBuf);
+                    int n = (d.paramSize > 0 && d.paramSize < VarBuf) ? (int)d.paramSize : Extent(all);
+                    byte[] data = new byte[n];
+                    Array.Copy(all, data, n);
+                    if (previous != null && Same(previous, data)) { sb.AppendLine("      (item " + item + " is identical to item " + (item - 1) + ": the index is ignored, stopping)"); return; }
+                    previous = data;
+                    sb.AppendLine("      " + (isEnum ? "[" + item + "] " : "") + Describe(data));
+                }
+                if (isEnum) sb.AppendLine("      (stopped after " + maxItems + " items)");
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        static int Extent(byte[] a)
+        {
+            int n = a.Length;
+            while (n > 0 && a[n - 1] == 0) n--;
+            return n;
+        }
+
+        static bool Same(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        static string Describe(byte[] d)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("size=" + d.Length);
+            if (d.Length >= 4) sb.Append(" d0=" + BitConverter.ToUInt32(d, 0));
+            if (d.Length >= 8) sb.Append(" d1=" + BitConverter.ToUInt32(d, 4));
+            int show = Math.Min(d.Length, 96);
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < show; i++) hex.Append(d[i].ToString("x2", CultureInfo.InvariantCulture)).Append(i + 1 < show ? " " : "");
+            sb.Append(" hex=" + hex + (d.Length > show ? " ..." : ""));
+            string text = TextIn(d);
+            if (text.Length > 0) sb.Append(" text=" + text);
+            return sb.ToString();
+        }
+
+        // Printable ASCII (4+ chars) and UTF-16 (3+ chars) runs found in the bytes.
+        static string TextIn(byte[] d)
+        {
+            List<string> parts = new List<string>();
+            StringBuilder run = new StringBuilder();
+            for (int i = 0; i <= d.Length; i++)
+            {
+                if (i < d.Length && d[i] >= 0x20 && d[i] < 0x7F) run.Append((char)d[i]);
+                else { if (run.Length >= 4) parts.Add("\"" + run + "\""); run.Length = 0; }
+            }
+            for (int start = 0; start < 2; start++)
+            {
+                for (int i = start; i + 1 <= d.Length; i += 2)
+                {
+                    bool ok = i + 1 < d.Length && d[i + 1] == 0 && d[i] >= 0x20 && d[i] < 0x7F;
+                    if (ok) run.Append((char)d[i]);
+                    else { if (run.Length >= 3) { string t = "u\"" + run + "\""; if (!parts.Contains(t)) parts.Add(t); } run.Length = 0; }
+                }
+                run.Length = 0;
+            }
+            string joined = string.Join(" | ", parts.ToArray());
+            return joined.Length > 300 ? joined.Substring(0, 300) + "..." : joined;
+        }
+
+        // ---------------- registry ----------------
+        static void AppendRegistry(StringBuilder sb)
+        {
+            int lines = 0;
+            RegDump(sb, RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\Creative Tech", ref lines);
+            RegDump(sb, RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Creative Tech", ref lines);
+            RegDump(sb, RegistryHive.LocalMachine, RegistryView.Registry32, @"SOFTWARE\Creative Tech", ref lines);
+            RegDump(sb, RegistryHive.CurrentUser, RegistryView.Default, @"Software\Creative Tech", ref lines);
+            if (lines == 0) sb.AppendLine("(no Creative Tech keys found)");
+        }
+
+        static void RegDump(StringBuilder sb, RegistryHive hive, RegistryView view, string path, ref int lines)
+        {
+            try
+            {
+                using (RegistryKey root = RegistryKey.OpenBaseKey(hive, view))
+                using (RegistryKey k = root.OpenSubKey(path))
+                {
+                    if (k == null) return;
+                    string label = (hive == RegistryHive.LocalMachine ? "HKLM" : "HKCU") + (view == RegistryView.Registry32 ? "[32-bit view]" : "") + "\\" + path;
+                    RegKey(sb, k, label, 0, ref lines);
+                }
+            }
+            catch (Exception ex) { sb.AppendLine(path + ": " + ex.Message); }
+        }
+
+        static void RegKey(StringBuilder sb, RegistryKey k, string label, int depth, ref int lines)
+        {
+            if (lines > 3000) { if (lines == 3001) { sb.AppendLine("(registry output truncated)"); lines++; } return; }
+            sb.AppendLine("[" + label + "]"); lines++;
+            foreach (string vn in k.GetValueNames())
+            {
+                object v = k.GetValue(vn, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                RegistryValueKind kind = k.GetValueKind(vn);
+                string text;
+                if (v is byte[])
+                {
+                    byte[] b = (byte[])v;
+                    StringBuilder hx = new StringBuilder();
+                    for (int i = 0; i < Math.Min(b.Length, 64); i++) hx.Append(b[i].ToString("x2", CultureInfo.InvariantCulture)).Append(' ');
+                    text = hx.ToString().TrimEnd() + (b.Length > 64 ? " ..." : "") + " (" + b.Length + " bytes)";
+                }
+                else if (v is string[]) text = "\"" + string.Join("\", \"", (string[])v) + "\"";
+                else if (v is string) text = "\"" + v + "\"";
+                else text = Convert.ToString(v, CultureInfo.InvariantCulture);
+                sb.AppendLine("  " + (vn.Length == 0 ? "(default)" : vn) + " [" + kind + "] = " + text); lines++;
+            }
+            foreach (string sn in k.GetSubKeyNames())
+            {
+                try { using (RegistryKey sk = k.OpenSubKey(sn)) { if (sk != null) RegKey(sb, sk, label + "\\" + sn, depth + 1, ref lines); } }
+                catch (Exception ex) { sb.AppendLine("[" + label + "\\" + sn + "] " + ex.Message); lines++; }
             }
         }
     }
