@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in OpenAE5 doesn't work as expected
+labels: ["bug"]
+body:
+  - type: input
+    id: card
+    attributes:
+      label: Card model
+      placeholder: Sound BlasterX AE-5 Plus
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: dump
+    attributes:
+      label: Dump file (for wrong or missing settings)
+      description: Run `OpenAE5.exe --dump` and drag `OpenAE5-dump.txt` into this box.
