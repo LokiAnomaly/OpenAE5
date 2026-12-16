@@ -1,0 +1,47 @@
+name: New card support
+description: Report a Creative card other than the AE-5 Plus so we can add or check support for it
+title: "[Card] <model name>"
+labels: ["new-card"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! The steps are in CONTRIBUTING.md in this repository (section "Adding another card").
+        Short version: run `OpenAE5.exe --dump`, then attach the `OpenAE5-dump.txt` file from your desktop below.
+        The dump is read-only and does not change any setting.
+  - type: input
+    id: model
+    attributes:
+      label: Card model
+      description: For example "Sound BlasterX AE-7" or "Sound Blaster AE-9"
+    validations:
+      required: true
+  - type: dropdown
+    id: runs
+    attributes:
+      label: What happens when you run OpenAE5?
+      options:
+        - "--dump works, but I haven't tried the app itself"
+        - "The app starts and the output switch works"
+        - "The app starts but some settings do nothing or give errors"
+        - "The app says it can't find my card"
+        - "The app crashes"
+    validations:
+      required: true
+  - type: textarea
+    id: dump
+    attributes:
+      label: Dump file
+      description: Drag `OpenAE5-dump.txt` into this box to attach it.
+    validations:
+      required: true
+  - type: textarea
+    id: ui
+    attributes:
+      label: Settings Creative's own app shows for this card
+      description: The pages and options you see in Sound Blaster Command, so we can compare them with the dump.
+  - type: textarea
+    id: mapping
+    attributes:
+      label: Mapped values (optional)
+      description: "For example: parameter 16, value 0 = Low gain, 1 = Normal, 2 = High (found by comparing two dumps, see CONTRIBUTING.md)."
