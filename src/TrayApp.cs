@@ -127,6 +127,7 @@ namespace OpenAE5
                 Refresh();
                 Notify("Profile \"" + name + "\" applied" + (failed > 0 ? " (" + failed + " values failed)" : ""));
             }
+            catch (ProfileInvalidException ex) { Fail(ex); }   // damaged profile: retrying won't help
             catch (Exception ex)
             {
                 if (++startupTries < 5) startupTimer.Start();

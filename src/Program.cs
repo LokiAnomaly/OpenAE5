@@ -22,6 +22,10 @@ namespace OpenAE5
                 return 1;
             }
 
+            // "--dump [endpoint]": write a read-only parameter report for bug reports / new-card support, then exit.
+            if (args.Length > 0 && args[0] == "--dump")
+                return Diagnostics.Run(args.Length > 1 ? args[1] : null);
+
             // Single instance: a second launch just asks the running copy to open its settings window.
             bool first;
             Mutex mutex = new Mutex(true, @"Local\OpenAE5.SingleInstance", out first);

@@ -28,6 +28,9 @@ namespace OpenAE5
 
         public static void Init(string endpointId) { endpoint = endpointId; }
 
+        // A separate, caller-owned connection (used by "--dump"); the caller must not share it across threads.
+        internal static ISoundCore Connect() { return Open(); }
+
         static ISoundCore Open()
         {
             Type t = Type.GetTypeFromCLSID(Clsid.HdaMgr, true);
@@ -84,6 +87,27 @@ namespace OpenAE5
         {
             try { if (core == null) core = Open(); return ReadDefault(core, feature, id); }
             catch (Exception) { Reset(); core = Open(); return ReadDefault(core, feature, id); }
+        }
+
+        static void ReadRange(ISoundCore c, uint feature, uint id, out uint min, out uint max)
+        {
+            StParamInfo info;
+            c.GetParamInfo(P(feature, id), out info);
+            min = info.minVal.raw;
+            max = info.maxVal.raw;
+        }
+
+        // The range the card reports for a parameter (raw encoding as in GetRaw: floats are IEEE bits).
+        // Returns false if the card cannot tell.
+        public static bool TryGetRangeRaw(uint feature, uint id, out uint min, out uint max)
+        {
+            try
+            {
+                try { if (core == null) core = Open(); ReadRange(core, feature, id, out min, out max); }
+                catch (Exception) { Reset(); core = Open(); ReadRange(core, feature, id, out min, out max); }
+                return true;
+            }
+            catch (Exception) { min = 0; max = 0; return false; }
         }
 
         static uint WriteRaw(ISoundCore c, uint feature, uint id, int type, uint raw)

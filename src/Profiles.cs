@@ -18,8 +18,18 @@ using OpenAE5.Com;
 
 namespace OpenAE5
 {
+    // Thrown when a profile file is damaged or contains something the app never writes.
+    // Nothing has been applied to the card when this is thrown.
+    class ProfileInvalidException : Exception
+    {
+        public ProfileInvalidException(string message) : base(message) { }
+    }
+
     static class Profiles
     {
+        const int MaxProfileBytes = 64 * 1024;
+        const int MaxProfileLines = 200;
+
         public struct Item
         {
             public uint Feature, Id; public int Type;
@@ -119,30 +129,156 @@ namespace OpenAE5
             // In Direct Mode every effect enable reads 0, so a snapshot now would store "everything off".
             if (Card.GetDirectMode()) throw new InvalidOperationException("Turn Direct Mode off before saving a profile.");
             List<string> lines = new List<string>();
+            lines.Add("# OpenAE5 profile: <feature hex> <param id> <type> <raw value>");
             foreach (Item it in Items)
                 lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + Card.GetRaw(it.Feature, it.Id));
             Directory.CreateDirectory(Dir());
             File.WriteAllLines(FileOf(name), lines.ToArray());
         }
 
-        // Returns the number of values that could not be applied.
+        // ---- verification ----
+        // A profile is plain text, so it can be hand-edited, shared or damaged. Before anything is written to
+        // the card, every line is checked: it must name a parameter that profiles store (the Items list), carry
+        // the type we expect, and hold a value inside the allowed range. Any problem rejects the whole profile.
+
+        static Dictionary<ulong, Item> index;
+        static ulong Key(uint feature, uint id) { return ((ulong)feature << 32) | id; }
+        static Dictionary<ulong, Item> Index()
+        {
+            if (index == null)
+            {
+                Dictionary<ulong, Item> d = new Dictionary<ulong, Item>();
+                foreach (Item it in Items) d[Key(it.Feature, it.Id)] = it;
+                index = d;
+            }
+            return index;
+        }
+
+        // Asks the card for a parameter's min/max (raw encoding). Replaceable so the checks can be unit-tested.
+        public delegate bool RangeFn(uint feature, uint id, out uint min, out uint max);
+
+        public struct Checked
+        {
+            public bool Skip;      // valid but intentionally ignored (legacy line)
+            public string Error;   // null when the line is fine
+            public Item Item;
+            public uint Raw;       // value to write (floats may have been clamped)
+        }
+
+        // Limits the app enforces itself, tighter than (or independent of) what the card reports.
+        static bool AppDwordMax(Item it, out uint max)
+        {
+            max = 0;
+            if (it.Feature == Feature.DeviceControl && (it.Id == DevParam.HpLoadSelect || it.Id == DevParam.DacFilterTypeSelect)) { max = 2; return true; } // 3, 4 crash Command
+            if (it.Feature == Feature.SmartVolume && it.Id == FxParam.SmartVolMode) { max = 2; return true; }
+            return false;
+        }
+        static bool AppFloatRange(Item it, out float lo, out float hi)
+        {
+            lo = hi = 0;
+            if (it.Feature == Feature.GraphicEq && it.Id >= EqParam.Preamp && it.Id < EqParam.Band0 + (uint)EqParam.BandCount) { lo = -12f; hi = 12f; return true; } // like Command
+            return false;
+        }
+
+        internal static Checked CheckLine(string line, RangeFn range)
+        {
+            Checked r = new Checked();
+            string[] p = line.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            uint f, id, raw; int type;
+            if (p.Length != 4
+                || !uint.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out f)
+                || !uint.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out id)
+                || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out type)
+                || !uint.TryParse(p[3], NumberStyles.None, CultureInfo.InvariantCulture, out raw))
+            { r.Error = "not a valid profile line"; return r; }
+
+            if (f == Feature.Aec && id != FxParam.Enable) { r.Skip = true; return r; } // old profiles: the card rejects these writes
+
+            Item it;
+            if (!Index().TryGetValue(Key(f, id), out it)) { r.Error = "parameter " + f.ToString("X8") + "/" + id + " is not stored in profiles"; return r; }
+            if (type != it.Type) { r.Error = "wrong type for " + f.ToString("X8") + "/" + id; return r; }
+            r.Item = it;
+            r.Raw = raw;
+
+            uint cmin = 0, cmax = 0;
+            bool haveRange = false;
+            if (range != null) haveRange = range(f, id, out cmin, out cmax);
+            if (!haveRange) { cmin = 0; cmax = 0; }
+
+            if (it.Type == ParamType.Bool)
+            {
+                if (raw > 1) r.Error = "boolean out of range for " + f.ToString("X8") + "/" + id;
+            }
+            else if (it.Type == ParamType.Dword)
+            {
+                uint max;
+                if (AppDwordMax(it, out max)) { if (raw > max) r.Error = "value " + raw + " not allowed for " + f.ToString("X8") + "/" + id; }
+                else if (!haveRange) r.Error = "cannot check the range of " + f.ToString("X8") + "/" + id;
+                else if (raw < cmin || raw > cmax) r.Error = "value " + raw + " outside " + cmin + ".." + cmax + " for " + f.ToString("X8") + "/" + id;
+            }
+            else if (it.Type == ParamType.Float)
+            {
+                float v = BitConverter.ToSingle(BitConverter.GetBytes(raw), 0);
+                float lo, hi;
+                if (float.IsNaN(v) || float.IsInfinity(v)) r.Error = "not a number for " + f.ToString("X8") + "/" + id;
+                else if (AppFloatRange(it, out lo, out hi) || (haveRange && RangeFloats(cmin, cmax, out lo, out hi)))
+                    r.Raw = BitConverter.ToUInt32(BitConverter.GetBytes(Math.Max(lo, Math.Min(hi, v))), 0); // clamp, don't reject
+                else r.Error = "cannot check the range of " + f.ToString("X8") + "/" + id;
+            }
+            else r.Error = "unsupported type";
+            return r;
+        }
+
+        static bool RangeFloats(uint cmin, uint cmax, out float lo, out float hi)
+        {
+            lo = BitConverter.ToSingle(BitConverter.GetBytes(cmin), 0);
+            hi = BitConverter.ToSingle(BitConverter.GetBytes(cmax), 0);
+            return !float.IsNaN(lo) && !float.IsNaN(hi) && !float.IsInfinity(lo) && !float.IsInfinity(hi) && lo <= hi;
+        }
+
+        // Reads and fully verifies a profile file. Throws ProfileInvalidException and touches nothing on any problem.
+        static List<Checked> ReadVerified(string path, RangeFn range)
+        {
+            FileInfo fi = new FileInfo(path);
+            if (!fi.Exists) throw new FileNotFoundException("Profile not found: " + Path.GetFileNameWithoutExtension(path));
+            if (fi.Length > MaxProfileBytes) throw new ProfileInvalidException("Profile file is too large.");
+            string[] lines = File.ReadAllLines(path);
+            if (lines.Length > MaxProfileLines) throw new ProfileInvalidException("Profile file has too many lines.");
+
+            List<Checked> good = new List<Checked>();
+            List<string> errors = new List<string>();
+            int n = 0;
+            foreach (string raw in lines)
+            {
+                n++;
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                Checked c = CheckLine(line, range);
+                if (c.Error != null) { errors.Add("line " + n + ": " + c.Error); continue; }
+                if (!c.Skip) good.Add(c);
+            }
+            if (errors.Count > 0)
+            {
+                int show = Math.Min(3, errors.Count);
+                string msg = "Profile rejected, nothing was changed (" + errors.Count + " problem" + (errors.Count == 1 ? "" : "s") + "): "
+                           + string.Join("; ", errors.GetRange(0, show).ToArray()) + (errors.Count > show ? "; ..." : "");
+                throw new ProfileInvalidException(msg);
+            }
+            if (good.Count == 0) throw new ProfileInvalidException("Profile is empty.");
+            return good;
+        }
+
+        // Returns the number of values the card refused. Throws ProfileInvalidException (before changing anything)
+        // if the file does not pass verification.
         public static int Load(string name)
         {
-            string path = FileOf(name);
-            if (!File.Exists(path)) throw new FileNotFoundException("Profile not found: " + name);
+            List<Checked> verified = ReadVerified(FileOf(name), Card.TryGetRangeRaw);
             // Profile values are only meaningful with the effects active; this also restores the pre-Direct state first.
             if (Card.GetDirectMode()) Card.SetDirectMode(false);
             int failed = 0;
-            foreach (string line in File.ReadAllLines(path))
+            foreach (Checked c in verified)
             {
-                string[] p = line.Split(' ');
-                uint f, id, raw; int type;
-                if (p.Length != 4
-                    || !uint.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out f)
-                    || !uint.TryParse(p[1], out id) || !int.TryParse(p[2], out type) || !uint.TryParse(p[3], out raw))
-                { failed++; continue; }
-                if (f == Feature.Aec && id != FxParam.Enable) continue;   // old profiles: the card rejects writes to the AEC delay settings
-                try { Card.SetRaw(f, id, type, raw); } catch (Exception) { failed++; }
+                try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, c.Raw); } catch (Exception) { failed++; }
             }
             return failed;
         }
