@@ -53,6 +53,66 @@ namespace OpenAE5
             }
         }
 
+        static bool IsDenied(Exception ex)
+        {
+            COMException ce = ex as COMException;
+            return (ce != null && ce.ErrorCode == unchecked((int)0x80070005)) || ex.Message.Contains("0x80070005");
+        }
+
+        // The driver answers E_ACCESSDENIED for a moment while it reconfigures (e.g. right after the speaker layout
+        // changes). Reads and writes are retried a few times on that one error; everything else passes straight through.
+        static T Retry<T>(string what, uint feature, uint id, Func<T> op)
+        {
+            lock (denied)
+            {
+                int t;
+                if (denied.TryGetValue(feature, out t) && Environment.TickCount - t < 4000)
+                    throw new Exception("Access is denied. (0x80070005) [" + what + " " + FeatureName(feature) + " param " + id + "]");
+            }
+            for (int i = 0; ; i++)
+            {
+                try { return op(); }
+                catch (Exception ex)
+                {
+                    if (!IsDenied(ex)) throw;
+                    if (i >= 3)
+                    {
+                        lock (denied) denied[feature] = Environment.TickCount;
+                        throw new Exception(ex.Message + " [" + what + " " + FeatureName(feature) + " param " + id + "]", ex);
+                    }
+                    System.Threading.Thread.Sleep(250);
+                }
+            }
+        }
+
+        // Features the card refused with "access denied" lately (feature id -> Environment.TickCount). The card does this
+        // per feature (X-Bass on speakers in a multichannel layout, for example), so later calls fail at once instead of
+        // waiting through the retries again. Cleared when the output or Direct Mode changes.
+        static readonly Dictionary<uint, int> denied = new Dictionary<uint, int>();
+
+        public static void ForgetDenied() { lock (denied) denied.Clear(); }
+
+        public static string FeatureName(uint f)
+        {
+            if (f == Feature.Cmss3d) return "Surround";
+            if (f == Feature.Crystalizer) return "Crystalizer";
+            if (f == Feature.XBass) return "X-Bass";
+            if (f == Feature.SmartVolume) return "Smart Volume";
+            if (f == Feature.DialogPlus) return "Dialog Plus";
+            if (f == Feature.GraphicEq) return "Equalizer";
+            return "feature 0x" + f.ToString("X8");
+        }
+
+        // Names of the features the card is currently refusing.
+        public static List<string> DeniedFeatureNames()
+        {
+            List<string> r = new List<string>();
+            lock (denied)
+                foreach (KeyValuePair<uint, int> kv in denied)
+                    if (Environment.TickCount - kv.Value < 4000) r.Add(FeatureName(kv.Key));
+            return r;
+        }
+
         static StParam P(uint feature, uint id)
         {
             StParam p = new StParam();
@@ -71,8 +131,11 @@ namespace OpenAE5
 
         public static uint GetRaw(uint feature, uint id)
         {
-            try { if (core == null) core = Open(); return ReadRaw(core, feature, id); }
-            catch (Exception) { Reset(); core = Open(); return ReadRaw(core, feature, id); }
+            return Retry<uint>("read", feature, id, delegate
+            {
+                try { if (core == null) core = Open(); return ReadRaw(core, feature, id); }
+                catch (Exception) { Reset(); core = Open(); return ReadRaw(core, feature, id); }
+            });
         }
 
         static uint ReadDefault(ISoundCore c, uint feature, uint id)
@@ -121,8 +184,11 @@ namespace OpenAE5
 
         public static uint SetRaw(uint feature, uint id, int type, uint raw)
         {
-            try { if (core == null) core = Open(); return WriteRaw(core, feature, id, type, raw); }
-            catch (Exception) { Reset(); core = Open(); return WriteRaw(core, feature, id, type, raw); }
+            return Retry<uint>("write", feature, id, delegate
+            {
+                try { if (core == null) core = Open(); return WriteRaw(core, feature, id, type, raw); }
+                catch (Exception) { Reset(); core = Open(); return WriteRaw(core, feature, id, type, raw); }
+            });
         }
 
         // ---- typed helpers ----
@@ -140,6 +206,7 @@ namespace OpenAE5
         public static uint GetOutput() { return GetDword(Feature.DeviceControl, DevParam.SelectOutput); }
         public static uint SetOutput(uint v)
         {
+            ForgetDenied();
             uint back = SetDword(Feature.DeviceControl, DevParam.SelectOutput, v);
             // In Direct Mode the speaker layout is the output's Direct variant, so it has to follow the output.
             try { if (GetDirectMode()) ApplyDirectConfig(back); } catch (Exception) { }
@@ -248,31 +315,70 @@ namespace OpenAE5
             return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenAE5"), "direct-saved.txt");
         }
 
+        // Set when the last Direct Mode switch could not write the speaker layout (the effects part still worked).
+        public static string DirectNote = "";
+
+        // Runs one card operation and names the step in any error, so the status bar says what failed.
+        static T Step<T>(string what, Func<T> op)
+        {
+            {
+                try { return op(); }
+                catch (Exception ex)
+                {
+                    throw new Exception(what + " - " + ex.Message, ex);
+                }
+            }
+        }
+        static void Step(string what, Action op) { Step<int>(what, delegate { op(); return 0; }); }
+
         public static bool SetDirectMode(bool direct)
         {
+            DirectNote = "";
+            ForgetDenied();
             if (direct)
             {
-                if (!GetDirectMode())   // not already in Direct Mode: remember what to restore
+                if (!Step<bool>("checking Direct Mode", GetDirectMode))   // not already in Direct Mode: remember what to restore
                 {
                     List<string> lines = new List<string>();
+                    List<string> unreadable = new List<string>();
                     foreach (uint f in FxFeatures)
-                        lines.Add(f.ToString("X8") + "=" + (GetBool(f, FxParam.Enable) ? 1 : 0));
-                    lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig));
-                    lines.Add("out=" + GetOutput());
-                    lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0));
-                    string path = SavedPath();
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    File.WriteAllLines(path, lines.ToArray());
+                    {
+                        uint ff = f;
+                        try { lines.Add(ff.ToString("X8") + "=" + (GetBool(ff, FxParam.Enable) ? 1 : 0)); }
+                        catch (Exception) { unreadable.Add(ff.ToString("X8")); }   // saving is best effort: skip what the card will not tell
+                    }
+                    try { lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig)); } catch (Exception) { unreadable.Add("spk"); }
+                    try { lines.Add("out=" + GetOutput()); } catch (Exception) { unreadable.Add("out"); }
+                    try { lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0)); } catch (Exception) { unreadable.Add("scout"); }
+                    if (unreadable.Count > 0) DirectNote = "could not save " + string.Join(", ", unreadable.ToArray()) + " for restoring";
+                    Step("saving state", delegate
+                    {
+                        string path = SavedPath();
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        File.WriteAllLines(path, lines.ToArray());
+                    });
                 }
-                foreach (uint f in FxFeatures) SetBool(f, FxParam.Enable, false);
-                SetBool(Feature.EfxMaster, EfxParam.ScoutMode, false);
-                SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false);
-                try { ApplyDirectConfig(GetOutput()); }
-                catch (Exception) { } // may be read-only on some firmware; the status bar shows what the card holds
+                // A feature the card refuses (X-Bass on speakers with a multichannel layout) is retried after the layout change.
+                List<uint> later = new List<uint>();
+                foreach (uint f in FxFeatures)
+                {
+                    uint ff = f;
+                    try { Step("clearing " + FeatureName(ff), delegate { SetBool(ff, FxParam.Enable, false); }); }
+                    catch (Exception ex) { if (IsDenied(ex)) later.Add(ff); else throw; }
+                }
+                Step("Scout off", delegate { SetBool(Feature.EfxMaster, EfxParam.ScoutMode, false); });
+                Step("master off", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false); });
+                try { Step("speaker layout", delegate { ApplyDirectConfig(GetOutput()); }); }
+                catch (Exception ex) { DirectNote = (DirectNote.Length > 0 ? DirectNote + "; " : "") + "speaker layout not applied (" + ex.Message + ")"; }
+                ForgetDenied();
+                foreach (uint ff in later)   // the layout change may have made them writable; if not, they are not in use anyway
+                {
+                    try { SetBool(ff, FxParam.Enable, false); } catch (Exception) { }
+                } // may be read-only on some firmware; the status bar shows what the card holds
             }
             else
             {
-                SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true);
+                Step("master on", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true); });
                 string path = SavedPath();
                 uint output = GetOutput();
                 uint? savedConfig = null; uint savedOutput = output;
@@ -305,7 +411,7 @@ namespace OpenAE5
                 }
                 catch (Exception) { }
             }
-            return GetDirectMode();
+            return Step<bool>("reading Direct Mode", GetDirectMode);
         }
 
         // Finds the active render endpoint called "Speakers (... AE-5 ...)" via the MMDevices registry key.

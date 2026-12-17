@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using System.Windows.Forms;
 
 namespace OpenAE5
@@ -68,6 +69,9 @@ namespace OpenAE5
         readonly HotkeyWindow hotkey;
         readonly Icon iconSpeakers, iconHeadphones;
         SettingsForm settings;
+        QuickPanel panel;
+        bool scoutOn;
+        uint outputNow;
         readonly Control marshal = new Control();   // lets other threads (the single-instance wait) call into the UI thread
 
         const uint MOD_ALT = 1, MOD_CONTROL = 2, VK_F10 = 0x79, VK_F11 = 0x7A;
@@ -97,8 +101,20 @@ namespace OpenAE5
             menu.Items.Add("Exit", null, delegate { ExitThread(); });
             menu.Opening += delegate { Refresh(); BuildProfileMenu(); miAutostart.Checked = Autostart.Enabled; };
 
+            menu.Renderer = Theme.MenuRenderer();
+            miProfiles.DropDown.Renderer = Theme.MenuRenderer();
+            Theme.Changed += OnTheme;
+            SystemEvents.UserPreferenceChanged += OnSystemPrefs;
+
             tray.ContextMenuStrip = menu;
-            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
+            tray.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Middle) Toggle();
+                else if (e.Button == MouseButtons.Left)
+                {
+                    if (AppSettings.LeftClick == TrayClick.Toggle) Toggle(); else TogglePanel();
+                }
+            };
             tray.Visible = true;
 
             hotkey = new HotkeyWindow();
@@ -113,6 +129,30 @@ namespace OpenAE5
             startupTimer.Interval = 3000;
             startupTimer.Tick += delegate { ApplyStartupProfile(); };
             if (Profiles.StartupProfile != null) ApplyStartupProfile();
+        }
+
+        void OnTheme()
+        {
+            ToolStripRenderer r = Theme.MenuRenderer();
+            tray.ContextMenuStrip.Renderer = r;
+            miProfiles.DropDown.Renderer = Theme.MenuRenderer();
+        }
+
+        // Windows changed its light/dark setting; follow it when the theme is "Follow Windows".
+        void OnSystemPrefs(object sender, UserPreferenceChangedEventArgs e)
+        {
+            try { marshal.BeginInvoke(new Action(Theme.SystemChanged)); } catch (Exception) { }
+        }
+
+        void TogglePanel()
+        {
+            if (panel != null && panel.Visible) { panel.HidePanel(); return; }
+            // the click that closes the panel first deactivates it; do not reopen it straight away
+            if (panel != null && Environment.TickCount - panel.LastHidden < 300) return;
+            if (panel == null || panel.IsDisposed)
+                panel = new QuickPanel(Apply, ToggleDirect, ToggleScout, LoadProfile, OpenSettings);
+            Refresh();
+            panel.Popup(Cursor.Position, outputNow, directOn, scoutOn);
         }
 
         void ApplyStartupProfile()
@@ -191,7 +231,11 @@ namespace OpenAE5
             }
         }
 
-        void Notify(string text) { tray.ShowBalloonTip(1500, "OpenAE5", text, ToolTipIcon.Info); }
+        void Notify(string text)
+        {
+            if (panel != null && panel.Visible) panel.SetStatus(text);   // the open panel shows it instead of a balloon
+            else tray.ShowBalloonTip(1500, "OpenAE5", text, ToolTipIcon.Info);
+        }
 
         // Called from the thread pool when a second copy of the exe is started.
         public void RequestSettings()
@@ -217,7 +261,8 @@ namespace OpenAE5
             {
                 directOn = Card.GetDirectMode();
                 miDirect.Checked = directOn;
-                miScout.Checked = Card.GetScoutMode();
+                scoutOn = Card.GetScoutMode();
+                miScout.Checked = scoutOn;
                 miScout.Enabled = !directOn;   // greyed out in Direct Mode
                 Show(Card.GetOutput());
             }
@@ -237,10 +282,12 @@ namespace OpenAE5
 
         void Show(uint state)
         {
+            outputNow = state;
             bool sp = state == Card.Speakers;
             miSpeakers.Checked = sp;
             miHeadphones.Checked = !sp;
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
+            if (panel != null && panel.Visible) panel.SyncState(outputNow, directOn, scoutOn);
             tray.Text = "AE-5: " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");
         }
 
@@ -276,6 +323,9 @@ namespace OpenAE5
 
         protected override void ExitThreadCore()
         {
+            SystemEvents.UserPreferenceChanged -= OnSystemPrefs;
+            Theme.Changed -= OnTheme;
+            if (panel != null) panel.Dispose();
             tray.Visible = false;
             tray.Dispose();
             hotkey.Dispose();

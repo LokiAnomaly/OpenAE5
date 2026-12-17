@@ -8,13 +8,14 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 
 | Feature | State |
 |---|---|
-| Speakers / Headphones switch (tray click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
+| Speakers / Headphones switch (tray quick panel, middle-click, Ctrl+Alt+F10) | works on AE-5 Plus (confirmed by hand) |
 | 10-band graphic EQ + preamp | implemented, works |
 | Headphone gain, DAC filter, line-out mode | implemented; gain and filter names confirmed against Command |
 | Direct Mode (master switch + clears effect enables + direct speaker layout for the current output, restored on exit; greys out EQ/Effects/Microphone tabs) | works on headphones; the speakers layout (`0x10003003`) is **not yet tested** |
 | SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), Dialog Plus | works |
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
+| Light / dark / follow-Windows theme, tray quick panel (left-click; can be set back to "switch output" on the Profiles tab) | new, not yet tested on hardware |
 | Profiles (save / load / apply at start; tray submenu) | works |
 | "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | works |
 | Start with Windows (per-user Run key) | works |

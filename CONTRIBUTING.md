@@ -48,6 +48,8 @@ Command's own UI, as above, and don't write values by hand.
 | `src/SettingsForm.cs` | The settings window. Each control is bound to one (feature, parameter). |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance. |
+| `src/Theme.cs`, `src/Widgets.cs` | Light/dark theme (palette, recolouring, tray menu renderer) and the few owner-drawn controls it needs. |
+| `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayApp`. |
 | `src/Diagnostics.cs` | The `--dump` report. |
 | `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
 | `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |

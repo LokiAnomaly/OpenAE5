@@ -1,0 +1,226 @@
+// OpenAE5 - open-source control app for the Creative Sound BlasterX AE-5 / AE-5 Plus.
+// Copyright (C) 2026 OpenAE5 contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
+
+// Small flyout opened from the tray icon: output, Direct Mode, Scout Mode and profiles in one click each.
+// It closes when it loses focus. All actions are delegates into TrayApp, so it holds no card logic.
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace OpenAE5
+{
+    class QuickPanel : Form
+    {
+        const int W = 288, M = 14;
+        readonly Action<uint> setOutput;
+        readonly Action toggleDirect, toggleScout, openSettings;
+        readonly Action<string> loadProfile;
+        Button bSpk, bHp;
+        FlatCheck cDirect, cScout;
+        Lbl status;
+        string pendingStatus = "";
+
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
+
+        public int LastHidden;   // Environment.TickCount of the last hide; the tray uses it to tell "click closes" from "click opens"
+
+        public QuickPanel(Action<uint> setOutput, Action toggleDirect, Action toggleScout, Action<string> loadProfile, Action openSettings)
+        {
+            this.setOutput = setOutput; this.toggleDirect = toggleDirect; this.toggleScout = toggleScout;
+            this.loadProfile = loadProfile; this.openSettings = openSettings;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            Font = new Font("Segoe UI", 9f);
+            Deactivate += delegate { HidePanel(); };
+            Theme.Changed += OnTheme;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= 0x20000;   // CS_DROPSHADOW
+                cp.ExStyle |= 0x80;         // WS_EX_TOOLWINDOW: keep it out of Alt+Tab
+                return cp;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) Theme.Changed -= OnTheme;
+            base.Dispose(disposing);
+        }
+
+        void OnTheme() { if (Visible) { Theme.Apply(this); Restyle(); } }
+
+        public void HidePanel()
+        {
+            if (!Visible) return;
+            Hide();
+            LastHidden = Environment.TickCount;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { HidePanel(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // Opens the panel next to the cursor (the tray icon was just clicked).
+        public void Popup(Point cursor, uint output, bool direct, bool scout)
+        {
+            pendingStatus = "";
+            Build();
+            SyncState(output, direct, scout);
+            Rectangle wa = Screen.FromPoint(cursor).WorkingArea;
+            int x = Math.Max(wa.Left + 8, Math.Min(cursor.X - Width / 2, wa.Right - Width - 8));
+            int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + 8 : wa.Bottom - Height - 8;   // taskbar at top or bottom
+            Location = new Point(x, y);
+            Show();
+            Activate();
+        }
+
+        void Build()
+        {
+            SuspendLayout();
+            while (Controls.Count > 0) { Control c = Controls[0]; Controls.RemoveAt(0); c.Dispose(); }
+            int y = 14;
+
+            Lbl title = new Lbl();
+            title.Text = "OpenAE5";
+            title.Font = new Font(Font.FontFamily, 11f, FontStyle.Bold);
+            title.SetBounds(M, y, 130, 26);
+            title.TextAlign = ContentAlignment.MiddleLeft;
+            Button settings = new Button();
+            settings.Text = "Settings...";
+            settings.Tag = "plain";
+            settings.SetBounds(W - M - 92, y, 92, 26);
+            settings.Click += delegate { HidePanel(); openSettings(); };
+            Controls.Add(title); Controls.Add(settings);
+            y += 40;
+
+            bSpk = Seg("Speakers", M, y, delegate { setOutput(Card.Speakers); });
+            bHp = Seg("Headphones", M + (W - 2 * M) / 2 + 2, y, delegate { setOutput(Card.Headphones); });
+            y += 44;
+
+            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.AutoSize = true; cDirect.Location = new Point(M, y);
+            cDirect.Click += delegate { toggleDirect(); };
+            y += 28;
+            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.AutoSize = true; cScout.Location = new Point(M, y);
+            cScout.Click += delegate { toggleScout(); };
+            y += 34;
+            Controls.Add(cDirect); Controls.Add(cScout);
+
+            Panel line = new Panel(); line.Tag = "line"; line.SetBounds(M, y, W - 2 * M, 1);
+            Controls.Add(line);
+            y += 10;
+
+            Lbl ph = new Lbl(); ph.Text = "Profiles"; ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, 20);
+            Controls.Add(ph);
+            y += 22;
+
+            List<string> names = Profiles.Names();
+            if (names.Count == 0)
+            {
+                Lbl none = new Lbl(); none.Text = "None yet. Save one in Settings."; none.Tag = "muted";
+                none.SetBounds(M, y, W - 2 * M, 22);
+                Controls.Add(none);
+                y += 26;
+            }
+            else
+            {
+                const int rowH = 28, maxRows = 6;
+                Panel list = new Panel();
+                list.AutoScroll = true;
+                list.SetBounds(M, y, W - 2 * M, Math.Min(names.Count, maxRows) * rowH);
+                int w = W - 2 * M - (names.Count > maxRows ? SystemInformation.VerticalScrollBarWidth : 0);
+                for (int i = 0; i < names.Count; i++)
+                {
+                    string name = names[i];
+                    Button b = new Button();
+                    b.Text = name;
+                    b.Tag = "plain";
+                    b.TextAlign = ContentAlignment.MiddleLeft;
+                    b.Padding = new Padding(6, 0, 0, 0);
+                    b.SetBounds(0, i * rowH, w, rowH - 2);
+                    b.Click += delegate { loadProfile(name); };
+                    list.Controls.Add(b);
+                }
+                Controls.Add(list);
+                y += list.Height + 6;
+            }
+
+            status = new Lbl(); status.Tag = "muted"; status.Text = pendingStatus; status.SetBounds(M, y, W - 2 * M, 20);
+            Controls.Add(status);
+            y += 28;
+
+            ClientSize = new Size(W, y);
+            Theme.Apply(this);
+            Restyle();
+            ResumeLayout();
+            Theme.TitleBar(this);   // harmless on a borderless window; keeps the call path in one place
+            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { }   // rounded corners on Windows 11
+        }
+
+        Button Seg(string text, int x, int y, Action click)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.Tag = "seg";
+            b.SetBounds(x, y, (W - 2 * M) / 2 - 2, 32);
+            b.Click += delegate { click(); };
+            Controls.Add(b);
+            return b;
+        }
+
+        // Colours that depend on state or on a tag (Theme.Apply does the generic part).
+        void Restyle()
+        {
+            foreach (Control c in Controls)
+            {
+                string tag = c.Tag as string;
+                if (tag == "line") c.BackColor = Theme.Border;
+                if (tag == "muted") c.ForeColor = Theme.Muted;
+            }
+            SegColor(bSpk, spkOn);
+            SegColor(bHp, !spkOn);
+        }
+
+        bool spkOn;
+
+        static void SegColor(Button b, bool on)
+        {
+            if (b == null) return;
+            b.BackColor = on ? Theme.Accent : Theme.Field;
+            b.ForeColor = on ? Theme.OnAccent : Theme.Text;
+            b.FlatAppearance.BorderColor = on ? Theme.Accent : Theme.Border;
+        }
+
+        // Shows the card's current state in the controls. Setting Checked does not raise Click, so this never writes.
+        public void SyncState(uint output, bool direct, bool scout)
+        {
+            spkOn = output == Card.Speakers;
+            if (cDirect == null) return;
+            cDirect.Checked = direct;
+            cScout.Checked = scout && !direct;
+            cScout.Enabled = !direct;
+            Restyle();
+        }
+
+        public void SetStatus(string text)
+        {
+            pendingStatus = text;
+            if (status != null) status.Text = text;
+        }
+    }
+}
