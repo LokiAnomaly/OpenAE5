@@ -416,6 +416,10 @@ namespace OpenAE5
 
         // Finds the active render endpoint called "Speakers (... AE-5 ...)" via the MMDevices registry key.
         // Returns an id like {0.0.0.00000000}.{GUID}, or null.
+        // Cards the driver package covers. Only the AE-5 Plus is tested; the rest are matched by name so owners can send a --dump.
+        static readonly string[] Models = { "AE-5", "AE-7", "AE-9", "AE-3" };
+        public static string ModelName = "AE-5";
+
         public static string FindEndpoint()
         {
             using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
@@ -432,15 +436,16 @@ namespace OpenAE5
                         using (RegistryKey props = k.OpenSubKey("Properties"))
                         {
                             if (props == null) continue;
-                            bool isAe5 = false, isSpeakers = false;
+                            string model = null; bool isSpeakers = false;
                             foreach (string vn in props.GetValueNames())
                             {
                                 string s = props.GetValue(vn) as string;
                                 if (s == null) continue;
-                                if (s.IndexOf("AE-5", StringComparison.OrdinalIgnoreCase) >= 0) isAe5 = true;
+                                foreach (string m in Models)
+                                    if (model == null && s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0) model = m;
                                 if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) isSpeakers = true;
                             }
-                            if (isAe5 && isSpeakers) return "{0.0.0.00000000}." + name;
+                            if (model != null && isSpeakers) { ModelName = model; return "{0.0.0.00000000}." + name; }
                         }
                     }
                 }

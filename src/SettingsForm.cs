@@ -30,6 +30,8 @@ namespace OpenAE5
         readonly FlatRadio rbSpeakers = new FlatRadio();
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
+        readonly FlatCheck cbRetain = new FlatCheck();
+        readonly FlatCheck cbHpLine = new FlatCheck();
         readonly FlatCombo cbLoad = new FlatCombo();
         readonly FlatCombo cbDac = new FlatCombo();
         readonly FlatCheck cbEqOn = new FlatCheck();
@@ -128,6 +130,25 @@ namespace OpenAE5
             cbDac.Items.AddRange(new object[] { "Fast roll-off", "Slow roll-off", "Minimum phase" });
             cbDac.SelectedIndexChanged += delegate { WriteCombo(cbDac, DevParam.DacFilterTypeSelect, "DAC filter"); };
 
+            cbRetain.Text = "Remember headphone gain";
+            cbRetain.AutoSize = true;
+            tips.SetToolTip(cbRetain, "The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.");
+            cbRetain.CheckedChanged += delegate { WriteDeviceBool(cbRetain, DevParam.RetainHpLoad, "Remember headphone gain"); };
+
+            cbHpLine.Text = "Use line-out (headphone jack off)";
+            cbHpLine.AutoSize = true;
+            tips.SetToolTip(cbHpLine, "From AE-7 Control: audio uses the line-out and the headphone jack is disabled. Untested on the AE-5 Plus.");
+            cbHpLine.CheckedChanged += delegate
+            {
+                if (loading) return;
+                if (cbHpLine.Checked && !ThemedDialog.Confirm(this, "The headphone jack will be silent while this is on. Turn it on anyway?"))
+                {
+                    loading = true; try { cbHpLine.Checked = false; } finally { loading = false; }
+                    return;
+                }
+                WriteDeviceBool(cbHpLine, DevParam.HpOutputSelect, "Headphones via line-out");
+            };
+
             cbDirect.Text = "Direct Mode (bypass all effects and EQ)";
             cbDirect.AutoSize = true;
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
@@ -141,6 +162,8 @@ namespace OpenAE5
             AddRow(t, "Scout Mode", cbScout);
             AddRow(t, "Line-out mode", cbLineOut);
             AddRow(t, "Headphone gain", cbLoad);
+            AddRow(t, "", cbRetain);
+            AddRow(t, "Headphone output", cbHpLine);
             AddRow(t, "DAC filter", cbDac);
 
             // filler row soaks up the leftover height so the fixed-height rows above stay aligned
@@ -536,6 +559,8 @@ namespace OpenAE5
                 SelectClamped(cbLineOut, Card.GetDword(Feature.DeviceControl, DevParam.LineOutConfig));
                 SelectClamped(cbLoad, Card.GetDword(Feature.DeviceControl, DevParam.HpLoadSelect));
                 SelectClamped(cbDac, Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect));
+                try { cbRetain.Checked = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); } catch (Exception) { cbRetain.Enabled = false; }   // not on every card
+                try { cbHpLine.Checked = Card.GetDword(Feature.DeviceControl, DevParam.HpOutputSelect) != 0; } catch (Exception) { cbHpLine.Enabled = false; }
                 LoadDsp();
                 loaded = true;
                 retries = 0;
@@ -801,6 +826,19 @@ namespace OpenAE5
                      + " size " + Card.GetDword(Feature.ProcessingControl, ProcParam.SizeSpeakerConfig);
             }
             catch (Exception ex) { return "spkcfg unreadable: " + ex.Message; }
+        }
+
+        void WriteDeviceBool(CheckBox cb, uint paramId, string what)
+        {
+            if (loading) return;
+            try
+            {
+                bool back = paramId == DevParam.HpOutputSelect
+                    ? Card.SetDword(Feature.DeviceControl, paramId, cb.Checked ? 1u : 0u) != 0
+                    : Card.SetBool(Feature.DeviceControl, paramId, cb.Checked);
+                Say(what + (back ? " on" : " off"));
+            }
+            catch (Exception ex) { Say(what + " failed: " + ex.Message); }
         }
 
         void WriteCombo(ComboBox cb, uint paramId, string what)

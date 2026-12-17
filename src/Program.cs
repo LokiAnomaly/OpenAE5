@@ -39,7 +39,7 @@ namespace OpenAE5
             string endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint();
             if (endpoint == null)
             {
-                MessageBox.Show("Could not find an active AE-5 'Speakers' endpoint.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"", "OpenAE5");
+                MessageBox.Show("Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"", "OpenAE5");
                 return 2;
             }
             Card.Init(endpoint);

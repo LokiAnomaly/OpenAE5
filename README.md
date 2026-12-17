@@ -15,6 +15,8 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), Dialog Plus | works |
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
+| Other cards (AE-3, AE-7, AE-9) are now matched by name | untested - run `OpenAE5.exe --dump` and send it |
+| Remember headphone gain; headphones via line-out (headphone jack off) | new, read/write via the same parameters AE-7 Control uses; effect not yet checked on the AE-5 Plus |
 | Light / dark / follow-Windows theme, tray quick panel (left-click; can be set back to "switch output" on the Profiles tab) | new, not yet tested on hardware |
 | Profiles (save / load / apply at start; tray submenu) | works |
 | "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | works |
@@ -36,7 +38,7 @@ hand-edited file can never leave the card half-configured. Lines from older prof
 ignored.
 A profile stores EQ, SBX effects, microphone effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
 
-Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9) may differ. Reports welcome.
+Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9, AE-3) are detected by name but may differ. Reports welcome.
 
 ## Download
 

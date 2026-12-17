@@ -78,6 +78,8 @@ namespace OpenAE5.Com
     {
         public const uint LineOutConfig = 0;       // 0 MultiChannel, 1 StereoDualHP, 2 MultiChannel Pseudo 7.1
         public const uint SelectOutput = 15;       // 1 = Speakers, 0 = Headphones (verified on AE-5 Plus)
+        public const uint RetainHpLoad = 17;       // bool: the card keeps the chosen headphone gain (AE-7 Control calls it "remember gain"); default on
+        public const uint HpOutputSelect = 19;     // 0/1: AE-7 Control: "apply headphone virtualization to line-out; the headphone jack is disabled". Untested on the AE-5 Plus
         public const uint HpLoadSelect = 16;       // 0 Low (16-31 ohm), 1 Normal (32-149 ohm), 2 High (150-600 ohm); 3 and 4 do nothing and crash Command
         public const uint DacFilterTypeSelect = 21;// 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase; higher values unused
     }

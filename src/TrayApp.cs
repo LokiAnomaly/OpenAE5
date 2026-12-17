@@ -288,7 +288,7 @@ namespace OpenAE5
             miHeadphones.Checked = !sp;
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
             if (panel != null && panel.Visible) panel.SyncState(outputNow, directOn, scoutOn);
-            tray.Text = "AE-5: " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");
+            tray.Text = Card.ModelName + ": " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");
         }
 
         void Fail(Exception ex)
