@@ -226,6 +226,71 @@ namespace OpenAE5
 
         public static bool GetDirectMode() { return !GetBool(Feature.EfxMaster, EfxParam.ThxMaster); }
 
+        // Microphone effects. A --watch log of Command shows that ticking one effect writes the mic master
+        // (EfxMaster id 5) first and then the effect's Enable. The bitmask Command reads its check boxes from
+        // (EfxMaster id 4, "VIP LastState": 2 = Noise Reduction, 4 = Echo Cancellation, 8 = Smart Volume)
+        // is kept by the driver itself: writing it from here fails with E_FAIL. It only follows an Enable write
+        // while the master is already on, so the master has to be switched on first.
+        static readonly uint[] MicFeatures = { Feature.NoiseReduction, Feature.Aec, Feature.MicSmartVolume, Feature.VoiceFx };
+
+        static uint MicBit(uint feature)
+        {
+            if (feature == Feature.NoiseReduction) return 2;
+            if (feature == Feature.Aec) return 4;
+            if (feature == Feature.MicSmartVolume) return 8;
+            if (feature == Feature.VoiceFx) return 1;
+            return 0;
+        }
+
+        public static bool SetMicEffect(uint feature, bool on)
+        {
+            if (on)
+            {
+                // The driver sometimes switches other mic effects on by itself (ticking Echo Cancellation also
+                // turned Noise Reduction on, with Command closed). Remember what was off and put it back.
+                List<uint> wasOff = new List<uint>();
+                foreach (uint f in MicFeatures)
+                    if (f != feature) { try { if (!GetBool(f, FxParam.Enable)) wasOff.Add(f); } catch (Exception) { } }
+                Step("mic master on", delegate { SetBool(Feature.EfxMaster, EfxParam.VipMaster, true); });
+                bool res = Step<bool>("effect enable", delegate { return SetBool(feature, FxParam.Enable, true); });
+                foreach (uint f in wasOff)
+                {
+                    uint g = f;
+                    try { if (GetBool(g, FxParam.Enable)) SetBool(g, FxParam.Enable, false); } catch (Exception) { }
+                }
+                return res;
+            }
+            bool back = Step<bool>("effect disable", delegate { return SetBool(feature, FxParam.Enable, false); });
+            bool any = false;
+            foreach (uint f in MicFeatures)
+                if (f != feature) { try { if (GetBool(f, FxParam.Enable)) any = true; } catch (Exception) { } }
+            if (!any) Step("mic master off", delegate { SetBool(Feature.EfxMaster, EfxParam.VipMaster, false); });
+            return back;
+        }
+
+        // After a profile load or a reset: master follows the effects, and the driver's bitmask is refreshed
+        // by switching each effect that is on off and on again while the master is on.
+        public static void SyncMicState()
+        {
+            uint want = 0; bool any = false;
+            List<uint> on = new List<uint>();
+            foreach (uint f in MicFeatures)
+            {
+                bool e;
+                try { e = GetBool(f, FxParam.Enable); } catch (Exception) { continue; }
+                if (e) { any = true; want |= MicBit(f); on.Add(f); }
+            }
+            Step("mic master", delegate { SetBool(Feature.EfxMaster, EfxParam.VipMaster, any); });
+            if (!any) return;
+            uint have = GetRaw(Feature.EfxMaster, EfxParam.VipLastState);
+            if ((have & 14u) == want) return;
+            foreach (uint f in on)
+            {
+                uint g = f;
+                Step("refreshing mic state", delegate { SetBool(g, FxParam.Enable, false); SetBool(g, FxParam.Enable, true); });
+            }
+        }
+
         // The master switch alone leaves each effect's own Enable flag and the speaker config untouched
         // (confirmed on hardware), so Command's Direct Mode must do more. Dumps show that in Direct Mode
         // every effect Enable reads 0 and SpeakerConfig is 0x90000000 (stereo). We do the same, and remember

@@ -31,7 +31,6 @@ namespace OpenAE5
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
         readonly FlatCheck cbRetain = new FlatCheck();
-        readonly FlatCheck cbHpLine = new FlatCheck();
         readonly FlatCombo cbLoad = new FlatCombo();
         readonly FlatCombo cbDac = new FlatCombo();
         readonly FlatCheck cbEqOn = new FlatCheck();
@@ -135,20 +134,6 @@ namespace OpenAE5
             tips.SetToolTip(cbRetain, "The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.");
             cbRetain.CheckedChanged += delegate { WriteDeviceBool(cbRetain, DevParam.RetainHpLoad, "Remember headphone gain"); };
 
-            cbHpLine.Text = "Use line-out (headphone jack off)";
-            cbHpLine.AutoSize = true;
-            tips.SetToolTip(cbHpLine, "From AE-7 Control: audio uses the line-out and the headphone jack is disabled. Untested on the AE-5 Plus.");
-            cbHpLine.CheckedChanged += delegate
-            {
-                if (loading) return;
-                if (cbHpLine.Checked && !ThemedDialog.Confirm(this, "The headphone jack will be silent while this is on. Turn it on anyway?"))
-                {
-                    loading = true; try { cbHpLine.Checked = false; } finally { loading = false; }
-                    return;
-                }
-                WriteDeviceBool(cbHpLine, DevParam.HpOutputSelect, "Headphones via line-out");
-            };
-
             cbDirect.Text = "Direct Mode (bypass all effects and EQ)";
             cbDirect.AutoSize = true;
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
@@ -163,7 +148,6 @@ namespace OpenAE5
             AddRow(t, "Line-out mode", cbLineOut);
             AddRow(t, "Headphone gain", cbLoad);
             AddRow(t, "", cbRetain);
-            AddRow(t, "Headphone output", cbHpLine);
             AddRow(t, "DAC filter", cbDac);
 
             // filler row soaks up the leftover height so the fixed-height rows above stay aligned
@@ -210,6 +194,16 @@ namespace OpenAE5
             return page;
         }
 
+        // The mic check boxes, re-read after a click so they always show what the card really holds.
+        readonly List<Action> micChecks = new List<Action>();
+        void RefreshMicChecks()
+        {
+            bool was = loading;
+            loading = true;
+            try { foreach (Action a in micChecks) { try { a(); } catch (Exception) { } } }
+            finally { loading = was; }
+        }
+
         void AddFxHeader(TableLayoutPanel t, ref int row, string name, uint feature)
         {
             AddToggle(t, ref row, name, feature, FxParam.Enable, true);
@@ -226,10 +220,20 @@ namespace OpenAE5
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
-                try { bool back = Card.SetBool(feature, paramId, cb.Checked); Say(name + (back ? " on" : " off")); }
+                try
+                {
+                    bool mic = paramId == FxParam.Enable && (feature == Feature.NoiseReduction || feature == Feature.Aec
+                                                           || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx);
+                    bool back = mic ? Card.SetMicEffect(feature, cb.Checked) : Card.SetBool(feature, paramId, cb.Checked);
+                    if (mic) RefreshMicChecks();
+                    Say(name + (back ? " on" : " off"));
+                }
                 catch (Exception ex) { Say(name + " failed: " + ex.Message); }
             };
             fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
+            if (paramId == FxParam.Enable && (feature == Feature.NoiseReduction || feature == Feature.Aec
+                                           || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx))
+                micChecks.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             t.Controls.Add(cb, 0, row);
             t.SetColumnSpan(cb, 3);
             Reg(feature, cb);
@@ -358,8 +362,6 @@ namespace OpenAE5
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
             t.Padding = new Padding(8);
             int r = 0;
-
-            AddToggle(t, ref r, "Microphone effects", Feature.EfxMaster, EfxParam.VipMaster, true);
 
             // Same names and order as Command's "Voice Clarity" group
             AddFxHeader(t, ref r, "Noise Reduction", Feature.NoiseReduction);
@@ -560,7 +562,6 @@ namespace OpenAE5
                 SelectClamped(cbLoad, Card.GetDword(Feature.DeviceControl, DevParam.HpLoadSelect));
                 SelectClamped(cbDac, Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect));
                 try { cbRetain.Checked = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); } catch (Exception) { cbRetain.Enabled = false; }   // not on every card
-                try { cbHpLine.Checked = Card.GetDword(Feature.DeviceControl, DevParam.HpOutputSelect) != 0; } catch (Exception) { cbHpLine.Enabled = false; }
                 LoadDsp();
                 loaded = true;
                 retries = 0;
@@ -833,9 +834,7 @@ namespace OpenAE5
             if (loading) return;
             try
             {
-                bool back = paramId == DevParam.HpOutputSelect
-                    ? Card.SetDword(Feature.DeviceControl, paramId, cb.Checked ? 1u : 0u) != 0
-                    : Card.SetBool(Feature.DeviceControl, paramId, cb.Checked);
+                bool back = Card.SetBool(Feature.DeviceControl, paramId, cb.Checked);
                 Say(what + (back ? " on" : " off"));
             }
             catch (Exception ex) { Say(what + " failed: " + ex.Message); }

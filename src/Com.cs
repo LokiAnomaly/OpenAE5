@@ -42,7 +42,8 @@ namespace OpenAE5.Com
     static class EfxParam
     {
         public const uint ThxMaster = 2;   // bool: master switch for all DSP effects. Command's "Direct Mode" ON == 0.
-        public const uint VipMaster = 5;   // bool: microphone effects master
+        public const uint VipLastState = 4; // dword bitmask Command reads: 2 = Noise Reduction, 4 = AEC, 8 = Smart Volume
+        public const uint VipMaster = 5;   // bool: microphone effects master (on while any mic effect is on)
         public const uint ScoutMode = 6;   // bool: Scout Mode master (untested)
     }
 
@@ -79,7 +80,7 @@ namespace OpenAE5.Com
         public const uint LineOutConfig = 0;       // 0 MultiChannel, 1 StereoDualHP, 2 MultiChannel Pseudo 7.1
         public const uint SelectOutput = 15;       // 1 = Speakers, 0 = Headphones (verified on AE-5 Plus)
         public const uint RetainHpLoad = 17;       // bool: the card keeps the chosen headphone gain (AE-7 Control calls it "remember gain"); default on
-        public const uint HpOutputSelect = 19;     // 0/1: AE-7 Control: "apply headphone virtualization to line-out; the headphone jack is disabled". Untested on the AE-5 Plus
+        public const uint HpOutputSelect = 19;     // 0/1. AE-7 Control calls it "headphone virtualization on line-out"; has no working effect on the AE-5 Plus (tested), so the app does not offer it
         public const uint HpLoadSelect = 16;       // 0 Low (16-31 ohm), 1 Normal (32-149 ohm), 2 High (150-600 ohm); 3 and 4 do nothing and crash Command
         public const uint DacFilterTypeSelect = 21;// 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase; higher values unused
     }

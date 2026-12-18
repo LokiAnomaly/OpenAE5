@@ -83,6 +83,74 @@ namespace OpenAE5
             return 0;
         }
 
+        // "--watch": logs every change of the effect and mic parameters while you use another app (Sound Blaster Command),
+        // so we can see exactly what that app writes. Read-only. Saved to OpenAE5-watch.txt on the desktop.
+        public static int Watch(string endpointArg)
+        {
+            string endpoint = endpointArg ?? Card.FindEndpoint();
+            if (endpoint == null) { MessageBox.Show("No Creative speaker endpoint found.", "OpenAE5 watch"); return 2; }
+            Card.Init(endpoint);
+
+            List<KeyValuePair<uint, uint>> items = new List<KeyValuePair<uint, uint>>();
+            Action<uint, uint[]> add = delegate(uint f, uint[] ids) { foreach (uint i in ids) items.Add(new KeyValuePair<uint, uint>(f, i)); };
+            add(Feature.EfxMaster, new uint[] { 0, 1, 2, 3, 4, 5, 6 });
+            add(Feature.VoiceFx, new uint[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 258 });
+            add(Feature.NoiseReduction, new uint[] { 0, 1 });
+            add(Feature.Aec, new uint[] { 0, 1, 2 });
+            add(Feature.MicSmartVolume, new uint[] { 0, 1 });
+            add(Feature.Cmss3d, new uint[] { 0, 1 });
+            add(Feature.DialogPlus, new uint[] { 0, 1 });
+            add(Feature.SmartVolume, new uint[] { 0, 1, 2 });
+            add(Feature.Crystalizer, new uint[] { 0, 1 });
+            add(Feature.XBass, new uint[] { 0, 1, 2 });
+            add(Feature.GraphicEq, new uint[] { 0, 1, 258 });
+            add(Feature.DeviceControl, new uint[] { 6, 7, 15, 16, 17, 19, 21 });
+            add(Feature.ProcessingControl, new uint[] { 0, 1, 2, 4 });
+
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OpenAE5-watch.txt");
+            StringBuilder log = new StringBuilder();
+            log.AppendLine("OpenAE5 watch, started " + DateTime.UtcNow.ToString("u"));
+            log.AppendLine("Format: +seconds  <feature> id=<param>  <old> -> <new>   (raw hex)");
+            object gate = new object();
+            bool stop = false;
+            Dictionary<string, uint> last = new Dictionary<string, uint>();
+            DateTime t0 = DateTime.UtcNow;
+
+            System.Threading.Thread th = new System.Threading.Thread(delegate()
+            {
+                while (!stop)
+                {
+                    foreach (KeyValuePair<uint, uint> it in items)
+                    {
+                        uint v;
+                        try { v = Card.GetRaw(it.Key, it.Value); } catch (Exception) { continue; }
+                        string key = it.Key.ToString("X8") + "/" + it.Value;
+                        uint old;
+                        bool had = last.TryGetValue(key, out old);
+                        if (had && old == v) continue;
+                        last[key] = v;
+                        string line = had
+                            ? "+" + (DateTime.UtcNow - t0).TotalSeconds.ToString("0.00") + "s  " + Card.FeatureName(it.Key) + " (" + it.Key.ToString("X8") + ") id=" + it.Value + "  " + old + " -> " + v + "   (" + old.ToString("X8") + " -> " + v.ToString("X8") + ")"
+                            : "start  " + Card.FeatureName(it.Key) + " (" + it.Key.ToString("X8") + ") id=" + it.Value + " = " + v + "   (" + v.ToString("X8") + ")";
+                        lock (gate)
+                        {
+                            log.AppendLine(line);
+                            try { File.WriteAllText(path, log.ToString(), Encoding.UTF8); } catch (Exception) { }
+                        }
+                    }
+                    System.Threading.Thread.Sleep(120);
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+            MessageBox.Show("Watching the card (read-only).\n\nNow change things in Sound Blaster Command, one at a time, with a pause between clicks.\n\nClick OK when you are done; the log is saved to:\n" + path, "OpenAE5 watch");
+            stop = true;
+            th.Join(2000);
+            lock (gate) { try { File.WriteAllText(path, log.ToString(), Encoding.UTF8); } catch (Exception) { } }
+            MessageBox.Show("Saved:\n" + path + "\n\nAttach it to your issue.", "OpenAE5 watch");
+            return 0;
+        }
+
         static void AppendEnum(StringBuilder sb, string bus, string needle)
         {
             try

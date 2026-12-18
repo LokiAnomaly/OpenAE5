@@ -26,6 +26,10 @@ namespace OpenAE5
             if (args.Length > 0 && args[0] == "--dump")
                 return Diagnostics.Run(args.Length > 1 ? args[1] : null);
 
+            // "--watch [endpoint]": log changes on the card while another app is used (read-only), then exit.
+            if (args.Length > 0 && args[0] == "--watch")
+                return Diagnostics.Watch(args.Length > 1 ? args[1] : null);
+
             // Single instance: a second launch just asks the running copy to open its settings window.
             bool first;
             Mutex mutex = new Mutex(true, @"Local\OpenAE5.SingleInstance", out first);

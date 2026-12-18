@@ -93,6 +93,7 @@ namespace OpenAE5
                 try { Card.SetRaw(it.Feature, it.Id, it.Type, Card.GetDefaultRaw(it.Feature, it.Id)); }
                 catch (Exception) { failed++; }
             }
+            try { if (items == MicItems) Card.SyncMicState(); } catch (Exception) { failed++; }
             return failed;
         }
 
@@ -280,6 +281,7 @@ namespace OpenAE5
             {
                 try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, c.Raw); } catch (Exception) { failed++; }
             }
+            try { Card.SyncMicState(); } catch (Exception) { failed++; }
             return failed;
         }
 
