@@ -31,31 +31,52 @@ namespace OpenAE5
                 return Diagnostics.Watch(args.Length > 1 ? args[1] : null);
 
             // Single instance: a second launch just asks the running copy to open its settings window.
-            bool first;
-            Mutex mutex = new Mutex(true, @"Local\OpenAE5.SingleInstance", out first);
+            // Non-blocking WaitOne (not the initialOwner constructor) so a previous copy that died
+            // while holding the mutex surfaces as AbandonedMutexException instead of blocking us,
+            // and so the mutex is always released explicitly in the finally below.
             EventWaitHandle showSettings = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.ShowSettings");
+            Mutex mutex = new Mutex(false, @"Local\OpenAE5.SingleInstance");
+            bool first;
+            try { first = mutex.WaitOne(0, false); }
+            catch (AbandonedMutexException) { first = true; } // previous copy died holding it: we are the first now
             if (!first)
             {
                 showSettings.Set();
+                showSettings.Dispose();
                 return 0;
             }
 
-            string endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint();
-            if (endpoint == null)
-            {
-                MessageBox.Show("Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"", "OpenAE5");
-                return 2;
-            }
-            Card.Init(endpoint);
-
-            Application.EnableVisualStyles();
-            TrayApp app = new TrayApp();
+            // Register the wait BEFORE doing anything slow (endpoint lookup, TrayApp construction).
+            // If a second launch signals before TrayApp exists, remember it and open settings
+            // as soon as it does, instead of losing the signal.
+            TrayApp app = null;
+            bool pendingSettings = false;
             RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(showSettings,
-                delegate { app.RequestSettings(); }, null, Timeout.Infinite, false);
-            Application.Run(app);
-            wait.Unregister(null);
-            GC.KeepAlive(mutex);
-            return 0;
+                delegate { if (app != null) app.RequestSettings(); else pendingSettings = true; }, null, Timeout.Infinite, false);
+            try
+            {
+                string endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint();
+                if (endpoint == null)
+                {
+                    MessageBox.Show("Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"", "OpenAE5");
+                    return 2;
+                }
+                Card.Init(endpoint);
+
+                Application.EnableVisualStyles();
+                app = new TrayApp();
+                if (pendingSettings) app.RequestSettings();
+                Application.Run(app);
+                return 0;
+            }
+            finally
+            {
+                if (wait != null) wait.Unregister(null);
+                Card.Close();
+                try { mutex.ReleaseMutex(); } catch (Exception) { }
+                mutex.Dispose();
+                showSettings.Dispose();
+            }
         }
     }
 }

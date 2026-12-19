@@ -112,18 +112,21 @@ namespace OpenAE5
             log.AppendLine("OpenAE5 watch, started " + DateTime.UtcNow.ToString("u"));
             log.AppendLine("Format: +seconds  <feature> id=<param>  <old> -> <new>   (raw hex)");
             object gate = new object();
-            bool stop = false;
+            System.Threading.ManualResetEvent stopEvent = new System.Threading.ManualResetEvent(false);
             Dictionary<string, uint> last = new Dictionary<string, uint>();
             DateTime t0 = DateTime.UtcNow;
+            // Own caller-owned connection: this thread must not share Card's shared (UI-guarded)
+            // connection. Reconnected once per read failure by TryWatchRead.
+            ISoundCore watchCore = Card.Connect();
 
             System.Threading.Thread th = new System.Threading.Thread(delegate()
             {
-                while (!stop)
+                while (!stopEvent.WaitOne(0))
                 {
                     foreach (KeyValuePair<uint, uint> it in items)
                     {
                         uint v;
-                        try { v = Card.GetRaw(it.Key, it.Value); } catch (Exception) { continue; }
+                        if (!TryWatchRead(ref watchCore, it.Key, it.Value, out v)) continue;
                         string key = it.Key.ToString("X8") + "/" + it.Value;
                         uint old;
                         bool had = last.TryGetValue(key, out old);
@@ -144,11 +147,24 @@ namespace OpenAE5
             th.IsBackground = true;
             th.Start();
             MessageBox.Show("Watching the card (read-only).\n\nNow change things in Sound Blaster Command, one at a time, with a pause between clicks.\n\nClick OK when you are done; the log is saved to:\n" + path, "OpenAE5 watch");
-            stop = true;
+            stopEvent.Set();
             th.Join(2000);
+            stopEvent.Dispose();
+            try { Marshal.ReleaseComObject(watchCore); } catch (Exception) { }
             lock (gate) { try { File.WriteAllText(path, log.ToString(), Encoding.UTF8); } catch (Exception) { } }
             MessageBox.Show("Saved:\n" + path + "\n\nAttach it to your issue.", "OpenAE5 watch");
             return 0;
+        }
+
+        // One read on the watch thread's own connection, reconnecting once on failure.
+        static bool TryWatchRead(ref ISoundCore core, uint feature, uint id, out uint value)
+        {
+            try { value = Card.ReadParam(core, feature, id); return true; }
+            catch (Exception)
+            {
+                try { core = Card.Connect(); value = Card.ReadParam(core, feature, id); return true; }
+                catch (Exception) { value = 0; return false; }
+            }
         }
 
         static void AppendEnum(StringBuilder sb, string bus, string needle)

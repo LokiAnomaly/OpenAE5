@@ -129,12 +129,19 @@ namespace OpenAE5
             if (name.Length == 0) throw new InvalidOperationException("Enter a profile name first.");
             // In Direct Mode every effect enable reads 0, so a snapshot now would store "everything off".
             if (Card.GetDirectMode()) throw new InvalidOperationException("Turn Direct Mode off before saving a profile.");
+            // Read everything first and report EVERY unreadable parameter, not just the first:
+            // writing an incomplete snapshot would silently store "everything off" for the rest.
             List<string> lines = new List<string>();
-            lines.Add("# OpenAE5 profile: <feature hex> <param id> <type> <raw value>");
+            List<string> unreadable = new List<string>();
             foreach (Item it in Items)
-                lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + Card.GetRaw(it.Feature, it.Id));
-            Directory.CreateDirectory(Dir());
-            File.WriteAllLines(FileOf(name), lines.ToArray());
+            {
+                try { lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + Card.GetRaw(it.Feature, it.Id)); }
+                catch (Exception ex) { unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")"); }
+            }
+            if (unreadable.Count > 0)
+                throw new InvalidOperationException("Could not save profile, the card would not report: " + string.Join("; ", unreadable.ToArray()) + ". Nothing was written.");
+            lines.Insert(0, "# OpenAE5 profile: <feature hex> <param id> <type> <raw value>");
+            AtomicFile.WriteAllLines(FileOf(name), lines);
         }
 
         // ---- verification ----
@@ -269,20 +276,69 @@ namespace OpenAE5
             return good;
         }
 
+        // Outcome of LoadDetailed: how many values did not end up as intended, which ones, and
+        // whether a failed load was rolled back to the pre-load snapshot.
+        public struct LoadResult
+        {
+            public int Failed;
+            public List<string> Failures;
+            public bool RolledBack;
+        }
+
+        public static string DescribeFailures(LoadResult r)
+        {
+            if (r.Failed == 0 || r.Failures == null || r.Failures.Count == 0) return "";
+            int show = Math.Min(3, r.Failures.Count);
+            return " (" + r.Failed + " values failed: " + string.Join("; ", r.Failures.GetRange(0, show).ToArray()) + (r.Failures.Count > show ? "; ..." : "") + ")";
+        }
+
         // Returns the number of values the card refused. Throws ProfileInvalidException (before changing anything)
         // if the file does not pass verification.
-        public static int Load(string name)
+        public static int Load(string name) { return LoadDetailed(name).Failed; }
+
+        public static LoadResult LoadDetailed(string name)
         {
             List<Checked> verified = ReadVerified(FileOf(name), Card.TryGetRangeRaw);
             // Profile values are only meaningful with the effects active; this also restores the pre-Direct state first.
             if (Card.GetDirectMode()) Card.SetDirectMode(false);
-            int failed = 0;
+            // Snapshot the current values BEFORE writing anything, so a load that fails part-way
+            // through can be rolled back instead of leaving the card half-configured.
+            List<uint> previous = new List<uint>();
+            List<string> unreadable = new List<string>();
             foreach (Checked c in verified)
             {
-                try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, c.Raw); } catch (Exception) { failed++; }
+                try { previous.Add(Card.GetRaw(c.Item.Feature, c.Item.Id)); }
+                catch (Exception ex) { unreadable.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); previous.Add(0); }
             }
-            try { Card.SyncMicState(); } catch (Exception) { failed++; }
-            return failed;
+            if (unreadable.Count > 0)
+                throw new InvalidOperationException("Could not load profile: the card would not report current values for " + string.Join("; ", unreadable.ToArray()) + ", so nothing was changed.");
+            LoadResult result = new LoadResult();
+            result.Failures = new List<string>();
+            List<int> applied = new List<int>(); // indexes into verified/previous, in write order
+            for (int i = 0; i < verified.Count; i++)
+            {
+                Checked c = verified[i];
+                try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, c.Raw); applied.Add(i); }
+                catch (Exception ex) { result.Failed++; result.Failures.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); }
+            }
+            if (result.Failed > 0)
+            {
+                // Roll back every value that did change, newest first, to the pre-load snapshot.
+                // (A SyncMicState-only failure below deliberately does NOT roll back: the profile
+                // itself applied cleanly, so undoing it would be worse than reporting the failure.)
+                result.RolledBack = applied.Count > 0;
+                for (int k = applied.Count - 1; k >= 0; k--)
+                {
+                    Checked c = verified[applied[k]];
+                    try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, previous[applied[k]]); }
+                    catch (Exception ex) { result.Failed++; result.Failures.Add("rollback " + c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); }
+                }
+                try { Card.SyncMicState(); } catch (Exception) { /* reported via the apply failures above */ }
+                return result;
+            }
+            try { Card.SyncMicState(); }
+            catch (Exception ex) { result.Failed++; result.Failures.Add("mic state (" + ex.Message + ")"); }
+            return result;
         }
 
         public static void Delete(string name)
@@ -308,11 +364,7 @@ namespace OpenAE5
                 catch (Exception) { }
                 return null;
             }
-            set
-            {
-                Directory.CreateDirectory(Root());
-                File.WriteAllText(SettingsPath(), "startupProfile=" + (value ?? "") + "\r\n");
-            }
+            set { AtomicFile.WriteAllText(SettingsPath(), "startupProfile=" + (value ?? "") + "\r\n"); }
         }
     }
 

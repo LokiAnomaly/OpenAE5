@@ -162,10 +162,10 @@ namespace OpenAE5
             if (name == null) return;
             try
             {
-                int failed = Profiles.Load(name);
+                Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 ReloadSettings();
                 Refresh();
-                Notify("Profile \"" + name + "\" applied" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+                Notify("Profile \"" + name + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : ""));
             }
             catch (ProfileInvalidException ex) { Fail(ex); }   // damaged profile: retrying won't help
             catch (Exception ex)
@@ -203,10 +203,10 @@ namespace OpenAE5
         {
             try
             {
-                int failed = Profiles.Load(name);
+                Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 ReloadSettings();
                 Refresh();
-                Notify("Profile \"" + name + "\" loaded" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+                Notify("Profile \"" + name + "\" loaded" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : ""));
             }
             catch (Exception ex) { Fail(ex); }
         }
@@ -321,6 +321,8 @@ namespace OpenAE5
             }
         }
 
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
+
         protected override void ExitThreadCore()
         {
             SystemEvents.UserPreferenceChanged -= OnSystemPrefs;
@@ -328,6 +330,11 @@ namespace OpenAE5
             if (panel != null) panel.Dispose();
             tray.Visible = false;
             tray.Dispose();
+            // Icons came from Icon.FromHandle, whose native HICON is not guaranteed to be
+            // released by Icon.Dispose alone, so destroy the handle explicitly (harmless
+            // no-op if Dispose already did) and then dispose the wrappers.
+            if (iconSpeakers != null) { IntPtr h = iconSpeakers.Handle; iconSpeakers.Dispose(); DestroyIcon(h); }
+            if (iconHeadphones != null) { IntPtr h = iconHeadphones.Handle; iconHeadphones.Dispose(); DestroyIcon(h); }
             hotkey.Dispose();
             startupTimer.Dispose();
             marshal.Dispose();

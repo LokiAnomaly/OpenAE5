@@ -7,7 +7,10 @@
 
 // Thin wrapper around ISoundCore for one bound audio endpoint.
 // Keeps one COM connection open; if a call fails it reconnects once and retries.
-// Must be used from a single STA thread (the UI thread).
+// The shared connection is guarded by `gate`: every raw read/write runs under it, so callers on
+// different threads (UI, hotkey, timers) can never race on the connection or release it
+// underneath another call. Higher-level operations (SetDirectMode, SetMicEffect) compose the
+// locked primitives but are not themselves atomic against each other - call them from the UI thread.
 
 using System;
 using System.Collections.Generic;
@@ -25,26 +28,42 @@ namespace OpenAE5
 
         static string endpoint;
         static ISoundCore core;
+        // Guards `core` and `endpoint`. Held only around a single COM call (plus one reconnect),
+        // never across Retry's sleeps, so a denied-and-retrying caller cannot block others for a second.
+        static readonly object gate = new object();
 
-        public static void Init(string endpointId) { endpoint = endpointId; }
+        public static void Init(string endpointId)
+        {
+            lock (gate)
+            {
+                if (endpoint != endpointId) { DropCoreLocked(); endpoint = endpointId; }
+            }
+        }
 
-        // A separate, caller-owned connection (used by "--dump"); the caller must not share it across threads.
-        internal static ISoundCore Connect() { return Open(); }
+        // A separate, caller-owned connection (used by "--dump" and "--watch"); the caller owns it,
+        // must release it, and must not share it with the shared `core` used by the raw accessors.
+        internal static ISoundCore Connect()
+        {
+            string ep;
+            lock (gate) ep = endpoint;
+            return Open(ep);
+        }
 
-        static ISoundCore Open()
+        static ISoundCore Open(string endpointId)
         {
             Type t = Type.GetTypeFromCLSID(Clsid.HdaMgr, true);
             ISoundCore c = (ISoundCore)Activator.CreateInstance(t);
             StHardwareInfo hw = new StHardwareInfo();
             hw.infoType = 0; // endpoint id
             hw.info.endpointId = new ushort[260];
-            for (int i = 0; i < endpoint.Length && i < 259; i++)
-                hw.info.endpointId[i] = endpoint[i];
+            for (int i = 0; i < endpointId.Length && i < 259; i++)
+                hw.info.endpointId[i] = endpointId[i];
             c.BindHardware(ref hw);
             return c;
         }
 
-        static void Reset()
+        // Drops the shared connection. Caller must hold `gate`.
+        static void DropCoreLocked()
         {
             if (core != null)
             {
@@ -52,6 +71,13 @@ namespace OpenAE5
                 core = null;
             }
         }
+
+        // Releases the shared connection (e.g. on exit). Safe to call repeatedly.
+        public static void Close() { lock (gate) DropCoreLocked(); }
+
+        // Reads one parameter through a caller-owned connection (used by --watch, which runs off
+        // the UI thread and therefore must not touch the shared `core`).
+        internal static uint ReadParam(ISoundCore c, uint feature, uint id) { return ReadRaw(c, feature, id); }
 
         static bool IsDenied(Exception ex)
         {
@@ -129,13 +155,17 @@ namespace OpenAE5
             return v.raw;
         }
 
+        // One read attempt on the shared connection, reconnecting once on failure. Caller must hold `gate`.
+        static uint ReadOnce(uint feature, uint id)
+        {
+            if (core == null) core = Open(endpoint);
+            try { return ReadRaw(core, feature, id); }
+            catch (Exception) { DropCoreLocked(); core = Open(endpoint); return ReadRaw(core, feature, id); }
+        }
+
         public static uint GetRaw(uint feature, uint id)
         {
-            return Retry<uint>("read", feature, id, delegate
-            {
-                try { if (core == null) core = Open(); return ReadRaw(core, feature, id); }
-                catch (Exception) { Reset(); core = Open(); return ReadRaw(core, feature, id); }
-            });
+            return Retry<uint>("read", feature, id, delegate { lock (gate) { return ReadOnce(feature, id); } });
         }
 
         static uint ReadDefault(ISoundCore c, uint feature, uint id)
@@ -145,11 +175,19 @@ namespace OpenAE5
             return info.defaultVal.raw;
         }
 
+        // One default-value read on the shared connection, reconnecting once on failure. Caller must hold `gate`.
+        static uint DefaultOnce(uint feature, uint id)
+        {
+            if (core == null) core = Open(endpoint);
+            try { return ReadDefault(core, feature, id); }
+            catch (Exception) { DropCoreLocked(); core = Open(endpoint); return ReadDefault(core, feature, id); }
+        }
+
         // The default value the card reports for a parameter (same raw encoding as GetRaw).
+        // Routed through Retry like the other accessors, so a transient "access denied" is retried too.
         public static uint GetDefaultRaw(uint feature, uint id)
         {
-            try { if (core == null) core = Open(); return ReadDefault(core, feature, id); }
-            catch (Exception) { Reset(); core = Open(); return ReadDefault(core, feature, id); }
+            return Retry<uint>("read default", feature, id, delegate { lock (gate) { return DefaultOnce(feature, id); } });
         }
 
         static void ReadRange(ISoundCore c, uint feature, uint id, out uint min, out uint max)
@@ -160,17 +198,39 @@ namespace OpenAE5
             max = info.maxVal.raw;
         }
 
+        struct RangeResult { public bool Ok; public uint Min; public uint Max; }
+
+        // One range read on the shared connection, reconnecting once on failure. Caller must hold `gate`.
+        static RangeResult RangeOnce(uint feature, uint id)
+        {
+            try
+            {
+                if (core == null) core = Open(endpoint);
+                uint mn, mx;
+                ReadRange(core, feature, id, out mn, out mx);
+                return new RangeResult { Ok = true, Min = mn, Max = mx };
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    DropCoreLocked(); core = Open(endpoint);
+                    uint mn, mx;
+                    ReadRange(core, feature, id, out mn, out mx);
+                    return new RangeResult { Ok = true, Min = mn, Max = mx };
+                }
+                catch (Exception) { return new RangeResult(); }
+            }
+        }
+
         // The range the card reports for a parameter (raw encoding as in GetRaw: floats are IEEE bits).
         // Returns false if the card cannot tell.
         public static bool TryGetRangeRaw(uint feature, uint id, out uint min, out uint max)
         {
-            try
-            {
-                try { if (core == null) core = Open(); ReadRange(core, feature, id, out min, out max); }
-                catch (Exception) { Reset(); core = Open(); ReadRange(core, feature, id, out min, out max); }
-                return true;
-            }
-            catch (Exception) { min = 0; max = 0; return false; }
+            RangeResult r;
+            lock (gate) r = RangeOnce(feature, id);
+            min = r.Min; max = r.Max;
+            return r.Ok;
         }
 
         static uint WriteRaw(ISoundCore c, uint feature, uint id, int type, uint raw)
@@ -182,13 +242,17 @@ namespace OpenAE5
             return ReadRaw(c, feature, id); // read back what the card actually holds
         }
 
+        // One write attempt on the shared connection, reconnecting once on failure. Caller must hold `gate`.
+        static uint WriteOnce(uint feature, uint id, int type, uint raw)
+        {
+            if (core == null) core = Open(endpoint);
+            try { return WriteRaw(core, feature, id, type, raw); }
+            catch (Exception) { DropCoreLocked(); core = Open(endpoint); return WriteRaw(core, feature, id, type, raw); }
+        }
+
         public static uint SetRaw(uint feature, uint id, int type, uint raw)
         {
-            return Retry<uint>("write", feature, id, delegate
-            {
-                try { if (core == null) core = Open(); return WriteRaw(core, feature, id, type, raw); }
-                catch (Exception) { Reset(); core = Open(); return WriteRaw(core, feature, id, type, raw); }
-            });
+            return Retry<uint>("write", feature, id, delegate { lock (gate) { return WriteOnce(feature, id, type, raw); } });
         }
 
         // ---- typed helpers ----
@@ -355,8 +419,11 @@ namespace OpenAE5
         // The speaker layouts the card says it supports (empty if the list cannot be read).
         public static List<uint> GetSpeakerConfigs()
         {
-            try { if (core == null) core = Open(); return ReadSpeakerConfigs(core); }
-            catch (Exception) { Reset(); core = Open(); return ReadSpeakerConfigs(core); }
+            lock (gate)
+            {
+                try { if (core == null) core = Open(endpoint); return ReadSpeakerConfigs(core); }
+                catch (Exception) { DropCoreLocked(); core = Open(endpoint); return ReadSpeakerConfigs(core); }
+            }
         }
 
         // Writes the Direct variant of the layout for this output, but only one the card lists. If the list cannot be
@@ -396,6 +463,69 @@ namespace OpenAE5
         }
         static void Step(string what, Action op) { Step<int>(what, delegate { op(); return 0; }); }
 
+        // State saved when Direct Mode is entered, to restore when it is left. Parsed strictly:
+        // every line must be "<hex feature>=0|1" for a known effect, or "spk"/"out"/"scout" with a
+        // decimal value in range. Malformed lines land in Problems instead of being silently dropped
+        // or crashing the restore with an unchecked hex conversion.
+        public class DirectSavedState
+        {
+            public bool HasConfig; public uint Config;
+            public bool HasOutput; public uint Output;
+            public bool HasScout; public bool Scout;
+            public readonly List<KeyValuePair<uint, bool>> Effects = new List<KeyValuePair<uint, bool>>();
+            public readonly List<string> Problems = new List<string>();
+        }
+
+        public static DirectSavedState ParseDirectSavedState(IEnumerable<string> lines)
+        {
+            DirectSavedState s = new DirectSavedState();
+            if (lines == null) return s;
+            foreach (string rawLine in lines)
+            {
+                string line = (rawLine ?? "").Trim();
+                if (line.Length == 0) continue;
+                string[] kv = line.Split('=');
+                uint val;
+                if (kv.Length != 2 || !uint.TryParse(kv[1].Trim(), out val))
+                {
+                    s.Problems.Add(line);
+                    continue;
+                }
+                string key = kv[0].Trim();
+                if (key == "spk") { s.HasConfig = true; s.Config = val; }
+                else if (key == "out")
+                {
+                    if (val == Headphones || val == Speakers) { s.HasOutput = true; s.Output = val; }
+                    else s.Problems.Add(line);
+                }
+                else if (key == "scout")
+                {
+                    if (val <= 1) { s.HasScout = true; s.Scout = val != 0; }
+                    else s.Problems.Add(line);
+                }
+                else
+                {
+                    uint feature;
+                    if (val <= 1 && uint.TryParse(key, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out feature)
+                        && Array.IndexOf(FxFeatures, feature) >= 0)
+                    {
+                        // Last write wins, preserving file order for first appearance.
+                        int existing = -1;
+                        for (int i = 0; i < s.Effects.Count; i++) if (s.Effects[i].Key == feature) existing = i;
+                        KeyValuePair<uint, bool> entry = new KeyValuePair<uint, bool>(feature, val != 0);
+                        if (existing >= 0) s.Effects[existing] = entry; else s.Effects.Add(entry);
+                    }
+                    else s.Problems.Add(line);
+                }
+            }
+            return s;
+        }
+
+        static void AddDirectNote(string note)
+        {
+            DirectNote = DirectNote.Length > 0 ? DirectNote + "; " + note : note;
+        }
+
         public static bool SetDirectMode(bool direct)
         {
             DirectNote = "";
@@ -416,12 +546,7 @@ namespace OpenAE5
                     try { lines.Add("out=" + GetOutput()); } catch (Exception) { unreadable.Add("out"); }
                     try { lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0)); } catch (Exception) { unreadable.Add("scout"); }
                     if (unreadable.Count > 0) DirectNote = "could not save " + string.Join(", ", unreadable.ToArray()) + " for restoring";
-                    Step("saving state", delegate
-                    {
-                        string path = SavedPath();
-                        Directory.CreateDirectory(Path.GetDirectoryName(path));
-                        File.WriteAllLines(path, lines.ToArray());
-                    });
+                    Step("saving state", delegate { AtomicFile.WriteAllLines(SavedPath(), lines); });
                 }
                 // A feature the card refuses (X-Bass on speakers with a multichannel layout) is retried after the layout change.
                 List<uint> later = new List<uint>();
@@ -443,38 +568,60 @@ namespace OpenAE5
             }
             else
             {
-                Step("master on", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true); });
+                // Parse and validate the saved state BEFORE touching the card, so a damaged file
+                // cannot half-restore. Well-formed entries are still applied; bad lines are reported
+                // in DirectNote instead of being silently ignored.
                 string path = SavedPath();
-                uint output = GetOutput();
-                uint? savedConfig = null; uint savedOutput = output;
+                DirectSavedState saved = null;
                 if (File.Exists(path))
                 {
-                    foreach (string line in File.ReadAllLines(path))
-                    {
-                        string[] kv = line.Split('=');
-                        if (kv.Length != 2) continue;
-                        uint val;
-                        if (!uint.TryParse(kv[1], out val)) continue;
-                        try
-                        {
-                            if (kv[0] == "spk") savedConfig = val;
-                            else if (kv[0] == "out") savedOutput = val;
-                            else if (kv[0] == "scout") SetBool(Feature.EfxMaster, EfxParam.ScoutMode, val != 0);
-                            else SetBool(Convert.ToUInt32(kv[0], 16), FxParam.Enable, val != 0);
-                        }
-                        catch (Exception) { }
-                    }
-                    File.Delete(path);
+                    saved = ParseDirectSavedState(File.ReadAllLines(path));
+                    if (saved.Problems.Count > 0)
+                        AddDirectNote("saved Direct Mode state had " + saved.Problems.Count + " bad line(s): " + string.Join(" | ", saved.Problems.ToArray()));
                 }
+                Step("master on", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true); });
+                List<string> failures = new List<string>();
+                bool attempted = false;
                 try
                 {
-                    uint dflt = SpeakersDefaultConfig();
-                    uint target = savedConfig.HasValue
-                        ? ConfigToRestore(output, savedOutput, savedConfig.Value, dflt)
-                        : ConfigWithoutDirect(GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig), output, dflt);
-                    SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, target);
+                    uint output = GetOutput();
+                    attempted = true;
+                    if (saved != null)
+                    {
+                        foreach (KeyValuePair<uint, bool> kv in saved.Effects)
+                        {
+                            uint ff = kv.Key;
+                            try { SetBool(ff, FxParam.Enable, kv.Value); }
+                            catch (Exception ex) { failures.Add(FeatureName(ff) + " (" + ex.Message + ")"); }
+                        }
+                        if (saved.HasScout)
+                        {
+                            try { SetBool(Feature.EfxMaster, EfxParam.ScoutMode, saved.Scout); }
+                            catch (Exception ex) { failures.Add("Scout Mode (" + ex.Message + ")"); }
+                        }
+                    }
+                    // Speaker layout last, and read back: a write that "succeeded" but did not stick
+                    // is reported instead of silently leaving the Direct layout in place.
+                    try
+                    {
+                        uint dflt = SpeakersDefaultConfig();
+                        uint target = saved != null && saved.HasConfig
+                            ? ConfigToRestore(output, saved.HasOutput ? saved.Output : output, saved.Config, dflt)
+                            : ConfigWithoutDirect(GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig), output, dflt);
+                        SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, target);
+                        uint back = GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig);
+                        if (back != target) failures.Add("speaker layout read back 0x" + back.ToString("X8") + ", expected 0x" + target.ToString("X8"));
+                    }
+                    catch (Exception ex) { failures.Add("speaker layout (" + ex.Message + ")"); }
                 }
-                catch (Exception) { }
+                finally
+                {
+                    // The restore has been attempted (successfully or not); do not resurrect stale
+                    // state on a later toggle. If "master on" or the first read threw, we never
+                    // get past that and the file survives for a retry.
+                    if (attempted) try { if (File.Exists(path)) File.Delete(path); } catch (Exception) { }
+                }
+                if (failures.Count > 0) AddDirectNote("could not restore: " + string.Join("; ", failures.ToArray()));
             }
             return Step<bool>("reading Direct Mode", GetDirectMode);
         }

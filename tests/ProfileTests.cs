@@ -137,6 +137,27 @@ static class T {
     Ok(Card.ConfigWithoutDirect(0x90000000u, Card.Headphones, 258111u) == 0x80000000u, "drop direct flag, headphones");
     Ok(Card.ConfigWithoutDirect(0x10003003u, Card.Speakers, 258111u) == 258111u, "drop direct flag, speakers");
     Ok(Card.ConfigWithoutDirect(258111u, Card.Speakers, 258111u) == 258111u, "no direct flag: unchanged");
+
+    // --- Direct Mode saved-state parsing (strict: bad lines are reported, not applied) ---
+    var good = Card.ParseDirectSavedState(new[] { "10000001=1", "10000020=0", "spk=258111", "out=1", "scout=1" });
+    Ok(good.Problems.Count == 0 && good.Effects.Count == 2 && good.Effects[0].Key == Feature.Cmss3d && good.Effects[0].Value
+       && good.HasConfig && good.Config == 258111u && good.HasOutput && good.Output == Card.Speakers && good.HasScout && good.Scout,
+       "saved state: well-formed file parses fully");
+    var bad = Card.ParseDirectSavedState(new[] { "10000001=1", "ZZZZ=1", "10000001=2", "10000001", "out=9", "scout=2", "10000009=1", "spk=abc" });
+    Ok(bad.Effects.Count == 1 && bad.Effects[0].Value && bad.Problems.Count == 7 && !bad.HasOutput && !bad.HasScout && !bad.HasConfig,
+       "saved state: malformed/unknown/out-of-range lines are problems, not applied (got " + bad.Problems.Count + " problems, " + bad.Effects.Count + " effects)");
+    var dup = Card.ParseDirectSavedState(new[] { "10000001=0", "10000001=1" });
+    Ok(dup.Effects.Count == 1 && dup.Effects[0].Value && dup.Problems.Count == 0, "saved state: duplicate effect, last wins");
+
+    // --- AtomicFile: overwrite leaves exactly the new content and no temp files ---
+    string ap = Path.Combine(Path.GetTempPath(), "openae5-atomic-" + Guid.NewGuid().ToString("N") + ".txt");
+    try {
+      AtomicFile.WriteAllLines(ap, new[] { "one", "two" });
+      Ok(File.ReadAllLines(ap).Length == 2 && File.ReadAllLines(ap)[1] == "two", "atomic write: initial content");
+      AtomicFile.WriteAllLines(ap, new[] { "replaced" });
+      Ok(File.ReadAllLines(ap).Length == 1 && File.ReadAllLines(ap)[0] == "replaced", "atomic write: overwrite replaces, not appends");
+      Ok(Directory.GetFiles(Path.GetDirectoryName(ap), "openae5-atomic-*tmp*").Length == 0, "atomic write: no temp files left behind");
+    } finally { try { File.Delete(ap); } catch (Exception) { } }
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

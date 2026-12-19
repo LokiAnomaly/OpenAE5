@@ -754,10 +754,10 @@ namespace OpenAE5
             string name = lbProfiles.SelectedItem as string ?? Profiles.CleanName(tbProfile.Text);
             try
             {
-                int failed = Profiles.Load(name);
+                Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 LoadFromCard();
                 if (OutputChanged != null) OutputChanged();
-                Say("Loaded profile \"" + name + "\"" + (failed > 0 ? " (" + failed + " values failed)" : ""));
+                Say("Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : ""));
             }
             catch (Exception ex) { Say("Load failed: " + ex.Message); }
         }
