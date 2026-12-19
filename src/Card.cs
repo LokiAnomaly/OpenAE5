@@ -124,7 +124,22 @@ namespace OpenAE5
         // waiting through the retries again. Cleared when the output or Direct Mode changes.
         static readonly Dictionary<uint, int> denied = new Dictionary<uint, int>();
 
-        public static void ForgetDenied() { lock (denied) denied.Clear(); }
+        public static void ForgetDenied() { lock (denied) denied.Clear(); lock (capsGate) caps.Clear(); }
+
+        // Capability probe: does the card answer GetParamInfo for this feature's Enable parameter?
+        // Name matching (FindEndpoint) only says the model string matched; this says the firmware
+        // actually exposes the feature, which is what decides whether a control should be offered.
+        // Results are cached until ForgetDenied() (output / Direct Mode change) clears them.
+        static readonly Dictionary<uint, bool> caps = new Dictionary<uint, bool>();
+        static readonly object capsGate = new object();
+        public static bool SupportsFeature(uint feature)
+        {
+            lock (capsGate) { bool v; if (caps.TryGetValue(feature, out v)) return v; }
+            uint min, max;
+            bool ok = TryGetRangeRaw(feature, FxParam.Enable, out min, out max);
+            lock (capsGate) caps[feature] = ok;
+            return ok;
+        }
 
         public static string FeatureName(uint f)
         {

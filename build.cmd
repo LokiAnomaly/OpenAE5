@@ -9,6 +9,6 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist bin mkdir bin
-"%CSC%" /nologo /target:winexe /platform:x86 /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
+"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
 if errorlevel 1 exit /b 1
 echo Built bin\OpenAE5.exe

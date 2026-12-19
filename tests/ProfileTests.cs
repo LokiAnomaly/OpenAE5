@@ -1,4 +1,4 @@
-using System; using System.IO; using System.Reflection; using System.Collections.Generic;
+using System; using System.IO; using System.Runtime.InteropServices; using System.Collections.Generic;
 using OpenAE5; using OpenAE5.Com;
 
 static class T {
@@ -22,9 +22,7 @@ static class T {
   }
   static Profiles.RangeFn R = Range;
 
-  static MethodInfo check = typeof(Profiles).GetMethod("CheckLine", BindingFlags.NonPublic | BindingFlags.Static);
-  static MethodInfo read = typeof(Profiles).GetMethod("ReadVerified", BindingFlags.NonPublic | BindingFlags.Static);
-  static Profiles.Checked Check(string line) { return (Profiles.Checked)check.Invoke(null, new object[] { line, R }); }
+  static Profiles.Checked Check(string line) { return Profiles.CheckLine(line, R); }
 
   static void Ok(bool cond, string name) { if (cond) pass++; else { fail++; Console.WriteLine("FAIL: " + name); } }
   static void Accept(string name, string line) { var c = Check(line); Ok(c.Error == null && !c.Skip, name + " (error: " + c.Error + ")"); }
@@ -34,8 +32,8 @@ static class T {
   static string TmpFile(string[] lines) { string p = Path.GetTempFileName(); File.WriteAllLines(p, lines); return p; }
   static string ReadErr(string[] lines, out int count) {
     string p = TmpFile(lines);
-    try { var l = (List<Profiles.Checked>)read.Invoke(null, new object[] { p, R }); count = l.Count; return null; }
-    catch (TargetInvocationException e) { count = -1; return e.InnerException.GetType().Name + ": " + e.InnerException.Message; }
+    try { var l = Profiles.ReadVerified(p, R); count = l.Count; return null; }
+    catch (Exception ex) { count = -1; return ex.GetType().Name + ": " + ex.Message; }
     finally { File.Delete(p); }
   }
 
@@ -114,8 +112,9 @@ static class T {
     e = ReadErr(big.ToArray(), out n);
     Ok(e != null && e.Contains("too large"), "70 KB file rejected: " + e);
     string missing = Path.Combine(Path.GetTempPath(), "does-not-exist-" + Guid.NewGuid() + ".txt");
-    try { read.Invoke(null, new object[] { missing, R }); Ok(false, "missing file should throw"); }
-    catch (TargetInvocationException ex) { Ok(ex.InnerException is FileNotFoundException, "missing file -> FileNotFoundException"); }
+    try { Profiles.ReadVerified(missing, R); Ok(false, "missing file should throw"); }
+    catch (FileNotFoundException) { Ok(true, "missing file -> FileNotFoundException"); }
+    catch (Exception ex) { Ok(false, "missing file threw " + ex.GetType().Name + " instead of FileNotFoundException"); }
     // a profile in the format Save() writes today (every Items line) must pass when the card can state ranges
     var all = new List<string>(); all.Add("# OpenAE5 profile");
     all.Add(L(Feature.GraphicEq, 0, ParamType.Bool, 1)); all.Add(L(Feature.GraphicEq, 1, ParamType.Float, F(4.5f)));
@@ -169,10 +168,48 @@ static class T {
     Profiles.RangeFn counting = delegate(uint f, uint id, out uint min, out uint max) { rangeCalls[0]++; return Range(f, id, out min, out max); };
     string cp = TmpFile(new[] { L(Feature.Cmss3d, 1, ParamType.Float, F(0.5f)), L(Feature.Cmss3d, 1, ParamType.Float, F(0.6f)), L(Feature.SmartVolume, 2, ParamType.Dword, 1) });
     try {
-      var verified = (List<Profiles.Checked>)read.Invoke(null, new object[] { cp, counting });
+      var verified = Profiles.ReadVerified(cp, counting);
       Ok(verified.Count == 3 && rangeCalls[0] == 2, "range cache: 3 lines, 2 distinct params, " + rangeCalls[0] + " range lookups (expected 2)");
-    } catch (TargetInvocationException tie) { Ok(false, "range cache: threw " + tie.InnerException); }
+    } catch (Exception ex) { Ok(false, "range cache: threw " + ex); }
     finally { File.Delete(cp); }
+
+    // --- Save (fake card): writes one line per stored parameter, refuses Direct Mode / unreadable cards ---
+    string saveName = "P2Test" + Guid.NewGuid().ToString("N").Substring(0, 8);
+    string saveDir = Path.Combine(Path.GetTempPath(), "openae5-save-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(saveDir);
+    Func<uint, uint, uint> fakeCard = delegate(uint f, uint id) { return 0; }; // every value 0: valid for every type
+    try {
+      Profiles.Save(saveName, fakeCard, false, saveDir);
+      string[] savedLines = File.ReadAllLines(Path.Combine(saveDir, saveName + ".txt"));
+      Ok(savedLines.Length == 42 && savedLines[0].StartsWith("# OpenAE5 profile"), "Save: header + 41 parameter lines (got " + savedLines.Length + ")");
+      Ok(savedLines[1] == L(Feature.GraphicEq, 0, ParamType.Bool, 0), "Save: first line is EQ enable from the fake card");
+    } catch (Exception ex) { Ok(false, "Save round-trip threw " + ex); }
+    try { Profiles.Save(saveName, fakeCard, true, saveDir); Ok(false, "Save in Direct Mode should throw"); }
+    catch (InvalidOperationException) { Ok(true, "Save in Direct Mode refused"); }
+    Func<uint, uint, uint> brokenCard = delegate(uint f, uint id) { throw new Exception("card busy"); };
+    try { Profiles.Save(saveName, brokenCard, false, saveDir); Ok(false, "Save with unreadable card should throw"); }
+    catch (InvalidOperationException) { Ok(true, "Save with unreadable card refused, nothing written"); }
+    Ok(Directory.GetFiles(saveDir).Length == 1, "Save: refused saves leave no extra file behind");
+    try { Directory.Delete(saveDir, true); } catch (Exception) { }
+
+    // --- Card.IsDenied: COM E_ACCESSDENIED, including wrapped in a plain Exception ---
+    Ok(Card.IsDenied(new COMException("Access is denied.", unchecked((int)0x80070005))), "IsDenied: direct E_ACCESSDENIED");
+    Ok(Card.IsDenied(new Exception("wrapped", new COMException("Access is denied.", unchecked((int)0x80070005)))), "IsDenied: denied wrapped as inner exception");
+    Ok(!Card.IsDenied(new COMException("fail", unchecked((int)0x80004005))) && !Card.IsDenied(new Exception("plain")), "IsDenied: other errors are not denied");
+
+    // --- HdaFile.Parse: synthetic OCTET STRING with 2 firmware records ---
+    string hp = Path.Combine(Path.GetTempPath(), "openae5-hda-" + Guid.NewGuid().ToString("N") + ".hda");
+    try {
+      List<byte> bytes = new List<byte>(); bytes.Add(0x04); bytes.Add(72); // OCTET STRING, 4 + 20 + 2*24 bytes
+      bytes.AddRange(new byte[4]); for (int i = 0; i < 20; i++) bytes.Add(0xAA);
+      bytes.AddRange(new byte[] { 0x00, 0x10, 0x00, 0x00 }); for (int i = 0; i < 20; i++) bytes.Add(0x11);
+      bytes.AddRange(new byte[] { 0x00, 0x20, 0x00, 0x00 }); for (int i = 0; i < 20; i++) bytes.Add(0x22);
+      File.WriteAllBytes(hp, bytes.ToArray());
+      HdaFile hf = HdaFile.Parse(hp);
+      Ok(hf.RecordCount == 2 && hf.MinAddress == 0x100000u && hf.MaxAddress == 0x200000u && hf.PayloadOffset == 0 && hf.Header20.Length == 40,
+         "HdaFile.Parse: 2 records, addresses and header decoded");
+    } catch (Exception ex) { Ok(false, "HdaFile.Parse threw " + ex); }
+    finally { try { File.Delete(hp); } catch (Exception) { } }
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

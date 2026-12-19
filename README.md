@@ -15,7 +15,7 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), Dialog Plus | works |
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
-| Other cards (AE-3, AE-7, AE-9) are now matched by name | untested - run `OpenAE5.exe --dump` and send it |
+| Other cards (AE-3, AE-7, AE-9) are now matched by name | untested - run `OpenAE5.exe --dump --redact` and send it (the dump includes a feature-capability probe) |
 
 `OpenAE5.exe --watch` is a read-only logger for debugging: it records every change of the effect and microphone parameters while you use Sound Blaster Command, and saves `OpenAE5-watch.txt` on the desktop.
 | Remember headphone gain | new; reads and writes the card's own setting, effect not yet checked |
@@ -26,7 +26,7 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Start with Windows (per-user Run key) | works |
 | Single instance (starting the exe again opens the settings window of the running copy) | implemented |
 | Scout Mode toggle (tray + Output tab; forced off and greyed out in Direct Mode, restored on exit) | works; unknown whether it changes other parameters |
-| Speaker calibrator | not implemented: needs a tester with a multichannel speaker setup, see [CONTRIBUTING](CONTRIBUTING.md) |
+| Speaker calibrator | not implemented: probed in `--dump` only (feature `0x10000100`, parameters unknown); needs a tester with a multichannel speaker setup, see [CONTRIBUTING](CONTRIBUTING.md) |
 | RGB lighting | not planned, use [OpenRGB](https://openrgb.org) |
 
 The echo canceller's "Auto delay" and "Acoustic delay" settings are not offered: writing them fails (E_FAIL) on the AE-5 Plus, so AEC works only as an on/off switch.
@@ -41,7 +41,7 @@ hand-edited file can never leave the card half-configured. Lines from older prof
 ignored.
 A profile stores EQ, SBX effects, microphone effects, headphone gain and DAC filter, but not the output or Direct Mode; loading one leaves Direct Mode.
 
-Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9, AE-3) are detected by name but may differ. Reports welcome.
+Only tested on an AE-5 Plus. Other models (AE-5, AE-7, AE-9, AE-3) are detected by name but may differ. Reports welcome. See [CHANGELOG.md](CHANGELOG.md) for the per-model testing status and release notes.
 
 ## Download
 

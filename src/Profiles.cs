@@ -120,25 +120,32 @@ namespace OpenAE5
             return l;
         }
 
-        public static void Save(string name)
+        public static void Save(string name) { Save(name, Card.GetRaw, Card.GetDirectMode()); }
+
+        // Testable core: `getRaw` reads one parameter (the real card, or a fake in tests) and
+        // `directMode` reports whether a snapshot would read "everything off".
+        internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode) { Save(name, getRaw, directMode, null); }
+
+        // `dir` overrides the profiles folder (tests write to a temp dir instead of %APPDATA%).
+        internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode, string dir)
         {
             name = CleanName(name);
             if (name.Length == 0) throw new InvalidOperationException("Enter a profile name first.");
             // In Direct Mode every effect enable reads 0, so a snapshot now would store "everything off".
-            if (Card.GetDirectMode()) throw new InvalidOperationException("Turn Direct Mode off before saving a profile.");
+            if (directMode) throw new InvalidOperationException("Turn Direct Mode off before saving a profile.");
             // Read everything first and report EVERY unreadable parameter, not just the first:
             // writing an incomplete snapshot would silently store "everything off" for the rest.
             List<string> lines = new List<string>();
             List<string> unreadable = new List<string>();
             foreach (Item it in Items)
             {
-                try { lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + Card.GetRaw(it.Feature, it.Id)); }
+                try { lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + getRaw(it.Feature, it.Id)); }
                 catch (Exception ex) { unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")"); }
             }
             if (unreadable.Count > 0)
                 throw new InvalidOperationException("Could not save profile, the card would not report: " + string.Join("; ", unreadable.ToArray()) + ". Nothing was written.");
             lines.Insert(0, "# OpenAE5 profile: <feature hex> <param id> <type> <raw value>");
-            AtomicFile.WriteAllLines(FileOf(name), lines);
+            AtomicFile.WriteAllLines(dir == null ? FileOf(name) : Path.Combine(dir, name + ".txt"), lines);
         }
 
         // ---- verification ----
@@ -261,7 +268,7 @@ namespace OpenAE5
         struct RangeResult { public bool Ok; public uint Min; public uint Max; }
 
         // Reads and fully verifies a profile file. Throws ProfileInvalidException and touches nothing on any problem.
-        static List<Checked> ReadVerified(string path, RangeFn range)
+        internal static List<Checked> ReadVerified(string path, RangeFn range)
         {
             range = CacheRange(range);
             FileInfo fi = new FileInfo(path);

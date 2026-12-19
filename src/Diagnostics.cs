@@ -28,10 +28,10 @@ namespace OpenAE5
     {
         static readonly string[] TypeNames = { "Float", "Bool", "Dword", "LongInt", "Select", "VarSize" };
 
-        public static int Run(string endpointArg)
+        public static int Run(string endpointArg, bool redact)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("OpenAE5 dump");
+            sb.AppendLine("OpenAE5 dump" + (redact ? " (redacted)" : ""));
             sb.AppendLine("App version : " + Assembly.GetExecutingAssembly().GetName().Version);
             sb.AppendLine("Windows     : " + Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " (64-bit)" : " (32-bit)"));
             sb.AppendLine("Time (UTC)  : " + DateTime.UtcNow.ToString("u"));
@@ -59,6 +59,15 @@ namespace OpenAE5
             }
             else
             {
+                sb.AppendLine();
+                sb.AppendLine("== Feature capability probe (GetParamInfo on param 0) ==");
+                try
+                {
+                    Card.Init(endpoint);
+                    foreach (uint f in new uint[] { Feature.DeviceControl, Feature.ProcessingControl, Feature.Cmss3d, Feature.DialogPlus, Feature.SmartVolume, Feature.Crystalizer, Feature.GraphicEq, Feature.XBass, Feature.EfxMaster, Feature.SpeakerCalibrator, Feature.VoiceFx, Feature.NoiseReduction, Feature.Aec, Feature.MicSmartVolume })
+                        sb.AppendLine("  " + f.ToString("X8") + " " + Card.FeatureName(f) + ": " + (Card.SupportsFeature(f) ? "supported" : "not supported"));
+                }
+                catch (Exception ex) { sb.AppendLine("  (probe failed: " + ex.Message + ")"); }
                 try { AppendParameters(sb, endpoint); }
                 catch (Exception ex) { sb.AppendLine("Could not open the card: " + ex.GetType().Name + ": " + ex.Message); }
             }
@@ -73,7 +82,8 @@ namespace OpenAE5
             AppendRegistry(sb);
 
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OpenAE5-dump.txt");
-            try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); }
+            string report = redact ? Redact(sb.ToString()) : sb.ToString();
+            try { File.WriteAllText(path, report, Encoding.UTF8); }
             catch (Exception ex)
             {
                 MessageBox.Show("Could not write " + path + ":\n" + ex.Message, "OpenAE5 dump");
@@ -165,6 +175,23 @@ namespace OpenAE5
                 try { core = Card.Connect(); value = Card.ReadParam(core, feature, id); return true; }
                 catch (Exception) { value = 0; return false; }
             }
+        }
+
+        // Masks hardware identifiers before the report is written: GUIDs anywhere, and the
+        // instance serial (last backslash segment) of PCI/HDAUDIO/USB device paths.
+        static string Redact(string text)
+        {
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}", "{GUID-REDACTED}");
+            string[] lines = text.Split(new char[] { '\n' }, StringSplitOptions.None);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].StartsWith("PCI\\") || lines[i].StartsWith("HDAUDIO\\") || lines[i].StartsWith("USB\\"))
+                {
+                    int cut = lines[i].LastIndexOf('\\');
+                    if (cut > 0) lines[i] = lines[i].Substring(0, cut + 1) + "<redacted>";
+                }
+            }
+            return string.Join("\n", lines);
         }
 
         static void AppendEnum(StringBuilder sb, string bus, string needle)

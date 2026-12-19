@@ -22,9 +22,18 @@ namespace OpenAE5
                 return 1;
             }
 
-            // "--dump [endpoint]": write a read-only parameter report for bug reports / new-card support, then exit.
+            // "--dump [--redact] [endpoint]": write a read-only parameter report for bug reports / new-card support, then exit.
+            // --redact masks hardware ids (GUIDs and PCI instance serials) before the file is written.
             if (args.Length > 0 && args[0] == "--dump")
-                return Diagnostics.Run(args.Length > 1 ? args[1] : null);
+            {
+                bool redact = false; string endpoint = null;
+                for (int i = 1; i < args.Length; i++)
+                {
+                    if (args[i] == "--redact") redact = true;
+                    else if (endpoint == null) endpoint = args[i];
+                }
+                return Diagnostics.Run(endpoint, redact);
+            }
 
             // "--watch [endpoint]": log changes on the card while another app is used (read-only), then exit.
             if (args.Length > 0 && args[0] == "--watch")

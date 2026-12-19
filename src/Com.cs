@@ -31,6 +31,7 @@ namespace OpenAE5.Com
         public const uint GraphicEq = 0x10000010;
         public const uint XBass = 0x10000020;
         public const uint EfxMaster = 0x60000001;
+        public const uint SpeakerCalibrator = 0x10000100; // untested: parameters unknown, probe only (see Card.SupportsFeature)
         // Microphone ("VIP") effects
         public const uint VoiceFx = 0x20000001;
         public const uint NoiseReduction = 0x20000004;
