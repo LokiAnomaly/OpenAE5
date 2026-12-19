@@ -26,7 +26,8 @@ namespace OpenAE5
         bool loading, loaded;
         int retries;
         readonly Timer retry = new Timer();
-        readonly Lbl status = new Lbl();
+        readonly TextBox logBox = new TextBox();
+        const int LogPage = 5;   // navigation index of the Log page
         readonly FlatRadio rbSpeakers = new FlatRadio();
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
@@ -50,7 +51,7 @@ namespace OpenAE5
         readonly FlatCombo cbClick = new FlatCombo();
         readonly List<Action> fxLoaders = new List<Action>();   // each re-reads one effect control from the card
         Panel tpEq, tpFx, tpMic;
-        readonly TabHost tabs = new TabHost();
+        readonly NavHost tabs = new NavHost();
 
         public SettingsForm()
         {
@@ -61,21 +62,17 @@ namespace OpenAE5
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            ClientSize = new Size(460, 602);   // tall enough for the 10 EQ bands plus the reset strip
-            Font = new Font("Segoe UI", 9f);
+            ClientSize = new Size(724, 640);   // left navigation + cards; the EQ page fits without scrolling
+            Font = Theme.UiFont(9.5f);
 
             BuildOutputTab();
             tpEq = BuildEqTab();
             tpFx = BuildEffectsTab();
             tpMic = BuildMicTab();
             BuildProfilesTab();
+            BuildLogTab();
             Controls.Add(tabs);
 
-            status.Dock = DockStyle.Bottom;
-            status.Height = 44;   // two lines: card errors can be long
-            status.Padding = new Padding(8, 5, 8, 3);
-            status.TextAlign = ContentAlignment.TopLeft;
-            Controls.Add(status);
 
             Theme.Apply(this);
             Theme.Changed += OnTheme;
@@ -99,21 +96,93 @@ namespace OpenAE5
             base.Dispose(disposing);
         }
 
+        // ---------------- card helpers ----------------
+        // Every page is a stack of cards (see CardTable). Row heights are fixed, so a card knows its own height.
+        const int RowToggle = 44, RowToggleSub = 56, RowSlider = 36, RowCombo = 48;
+
+        CardStack NewPage(string name, string glyph, out Panel page)
+        {
+            page = tabs.AddPage(name, glyph);
+            CardStack stack = new CardStack();
+            page.Controls.Add(stack);
+            return stack;
+        }
+
+        // label | slider | value, for effects and the equalizer
+        CardTable SliderCard(CardStack stack, int labelWidth)
+        {
+            CardTable t = new CardTable();
+            t.ColumnCount = 3;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+            stack.AddCard(t);
+            return t;
+        }
+
+        // title (with description) | control, for the output and profile pages
+        CardTable PairCard(CardStack stack, int controlWidth)
+        {
+            CardTable t = new CardTable();
+            t.ColumnCount = 2;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, controlWidth));
+            stack.AddCard(t);
+            return t;
+        }
+
+        // A row with a title and grey description on the left and a control on the right.
+        void AddPairRow(CardTable t, string title, string sub, Control c, int height)
+        {
+            int r = t.NewRow(height);
+            RowTitle l = new RowTitle();
+            l.Text = title;
+            l.Sub = sub;
+            l.Dock = DockStyle.Fill;
+            t.Controls.Add(l, 0, r);
+            c.Margin = new Padding(8, 0, 0, 0);
+            if (c is ComboBox || c is TextBox) c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            else if (c is FlowLayoutPanel) c.Dock = DockStyle.Fill;   // fill the cell; its children are sized explicitly (see BuildOutputTab)
+            else if (c is Button || c is Swatch) c.Anchor = AnchorStyles.Right;
+            t.Controls.Add(c, 1, r);
+        }
+
+        // a switch row that spans the whole card
+        FlatCheck AddSwitchRow(CardTable t, FlatCheck cb, string title, string sub)
+        {
+            int r = t.NewRow(sub == null ? RowToggle : RowToggleSub);
+            cb.Text = title;
+            cb.Sub = sub;
+            cb.Dock = DockStyle.Fill;
+            cb.Margin = new Padding(0);
+            t.Controls.Add(cb, 0, r);
+            t.SetColumnSpan(cb, t.ColumnCount);
+            return cb;
+        }
+
         // ---------------- Output / headphones ----------------
         Panel BuildOutputTab()
         {
-            Panel page = tabs.AddPage("Output");
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.ColumnCount = 2;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.Padding = new Padding(10);
+            Panel page;
+            CardStack stack = NewPage("Output", "\uE767", out page);
 
+            // Give the radios the form's font explicitly. Without this they inherit it lazily,
+            // so a FlowLayoutPanel measuring them before the first layout used the wrong font
+            // and sized "Headphones" too narrowly (Glyph.Draw then clipped it with an ellipsis).
+            rbSpeakers.Font = Font;
+            rbHeadphones.Font = Font;
             rbSpeakers.Text = "Speakers";
             rbHeadphones.Text = "Headphones";
+            // Reserve exactly the measured text+indicator width for each radio: the panel
+            // fills its cell, so it must never shrink a radio below what its label needs.
+            rbSpeakers.MinimumSize = rbSpeakers.GetPreferredSize(Size.Empty);
+            rbHeadphones.MinimumSize = rbHeadphones.GetPreferredSize(Size.Empty);
             FlowLayoutPanel outPanel = new FlowLayoutPanel();
-            outPanel.AutoSize = true;
+            outPanel.Dock = DockStyle.Fill;
+            outPanel.WrapContents = false;
+            outPanel.Padding = new Padding(0);
+            rbSpeakers.Margin = new Padding(0, 3, 12, 3);
+            rbHeadphones.Margin = new Padding(0, 3, 0, 3);
             outPanel.Controls.Add(rbSpeakers);
             outPanel.Controls.Add(rbHeadphones);
             rbSpeakers.CheckedChanged += delegate { if (rbSpeakers.Checked) WriteOutput(Card.Speakers); };
@@ -131,33 +200,33 @@ namespace OpenAE5
             cbDac.Items.AddRange(new object[] { "Fast roll-off", "Slow roll-off", "Minimum phase" });
             cbDac.SelectedIndexChanged += delegate { WriteCombo(cbDac, DevParam.DacFilterTypeSelect, "DAC filter"); };
 
-            cbRetain.Text = "Remember headphone gain";
-            cbRetain.AutoSize = true;
             tips.SetToolTip(cbRetain, "The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.");
             cbRetain.CheckedChanged += delegate { WriteDeviceBool(cbRetain, DevParam.RetainHpLoad, "Remember headphone gain"); };
-
-            cbDirect.Text = "Direct Mode (bypass all effects and EQ)";
-            cbDirect.AutoSize = true;
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
-
-            cbScout.Text = "Scout Mode";
-            cbScout.AutoSize = true;
             cbScout.CheckedChanged += delegate { WriteScout(); };
 
-            AddRow(t, "Output", outPanel);
-            AddRow(t, "Direct Mode", cbDirect);
-            AddRow(t, "Scout Mode", cbScout);
-            AddRow(t, "Line-out mode", cbLineOut);
-            AddRow(t, "Headphone gain", cbLoad);
-            AddRow(t, "", cbRetain);
-            AddRow(t, "DAC filter", cbDac);
+            // Measured, not a fixed 260: radios + 12px gap + AddPairRow's 8px left margin + 4px slack.
+            // This keeps "Headphones" unclipped at any font/DPI the form is built with, and
+            // returns the title column the space instead of a hard-coded overshoot.
+            CardTable c1 = PairCard(stack, rbSpeakers.MinimumSize.Width + rbHeadphones.MinimumSize.Width + 12 + 8 + 4);
+            AddPairRow(c1, "Output", "Which jack the card plays through", outPanel, RowCombo);
 
-            // filler row soaks up the leftover height so the fixed-height rows above stay aligned
-            t.RowCount = t.RowCount + 1;
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            CardTable c2 = PairCard(stack, 260);
+            c2.Divider(AddSwitchRowIndex(c2, cbDirect, "Direct Mode", "Bypass all effects and the equalizer"));
+            AddSwitchRowIndex(c2, cbScout, "Scout Mode", "Brings out quiet sounds such as footsteps");
 
-            page.Controls.Add(t);
+            CardTable c3 = PairCard(stack, 260);
+            AddPairRow(c3, "Line-out mode", null, cbLineOut, RowCombo); c3.Divider(0);
+            AddPairRow(c3, "Headphone gain", "Level for your headphones", cbLoad, RowCombo); c3.Divider(1);
+            c3.Divider(AddSwitchRowIndex(c3, cbRetain, "Remember headphone gain", null));
+            AddPairRow(c3, "DAC filter", "Filter used by the converter", cbDac, RowCombo);
             return page;
+        }
+
+        int AddSwitchRowIndex(CardTable t, FlatCheck cb, string title, string sub)
+        {
+            AddSwitchRow(t, cb, title, sub);
+            return t.RowCount - 1;
         }
 
         // ---------------- Effects (SBX) ----------------
@@ -185,30 +254,22 @@ namespace OpenAE5
 
         Panel BuildEffectsTab()
         {
-            Panel page = tabs.AddPage("Effects");
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.ColumnCount = 3;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-            t.Padding = new Padding(8);
-            int r = 0;
+            Panel page;
+            CardStack stack = NewPage("Effects", "\uE945", out page);
             foreach (EffectDef def in Effects)
             {
-                AddFxHeader(t, ref r, def.Name, def.Feature);
-                foreach (FxSliderDef s in def.Sliders)
-                    AddFxSlider(t, ref r, s.Name, def.Feature, s.ParamId, s.Min, s.Max, s.Scale, "");
+                CardTable t = SliderCard(stack, 120);
+                AddFxHeader(t, def.Name, def.Feature);
+                foreach (FxSliderDef sl in def.Sliders)
+                    AddFxSlider(t, sl.Name, def.Feature, sl.ParamId, sl.Min, sl.Max, sl.Scale);
                 if (def.HasMode)
-                    AddFxMode(t, ref r, "Mode", def.Feature, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
+                    AddFxMode(t, "Mode", def.Feature, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
             }
-            AddFiller(t);
-            page.Controls.Add(t);
             page.Controls.Add(ResetBar(Profiles.EffectItems, "Effects"));
             return page;
         }
 
-        // The mic check boxes, re-read after a click so they always show what the card really holds.
+        // The mic switches, re-read after a click so they always show what the card really holds.
         readonly List<Action> micChecks = new List<Action>();
         void RefreshMicChecks()
         {
@@ -218,9 +279,11 @@ namespace OpenAE5
             finally { loading = was; }
         }
 
-        void AddFxHeader(TableLayoutPanel t, ref int row, string name, uint feature)
+        // The title row of an effect: its name and an on/off switch. A line under it separates it from the sliders.
+        void AddFxHeader(CardTable t, string name, uint feature)
         {
-            AddToggle(t, ref row, name, feature, FxParam.Enable, true);
+            int row = AddToggle(t, name, null, feature, FxParam.Enable);
+            t.Divider(row);
         }
 
         static bool IsMicFeature(uint feature)
@@ -229,14 +292,11 @@ namespace OpenAE5
                 || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx;
         }
 
-        // A bool parameter shown as a check box that spans the whole row.
-        void AddToggle(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, bool bold)
+        // A bool parameter shown as a switch that spans the whole card. Returns its row.
+        int AddToggle(CardTable t, string name, string sub, uint feature, uint paramId)
         {
-            t.RowCount = row + 1;
             FlatCheck cb = new FlatCheck();
-            cb.Text = name;
-            cb.AutoSize = true;
-            if (bold) cb.Font = new Font(Font, FontStyle.Bold);
+            int row = AddSwitchRowIndex(t, cb, name, sub);
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
@@ -252,21 +312,18 @@ namespace OpenAE5
             fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             if (paramId == FxParam.Enable && IsMicFeature(feature))
                 micChecks.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
-            t.Controls.Add(cb, 0, row);
-            t.SetColumnSpan(cb, 3);
             Reg(feature, cb);
-            row++;
+            return row;
         }
 
-        // A float parameter shown on a trackbar: bar position = value * scale (scale 100 for 0..1, 1 for Hz).
-        void AddFxSlider(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId,
-                         float min, float max, int scale, string fmt)
+        // A float parameter shown on a slider: bar position = value * scale (scale 100 for 0..1, 1 for Hz).
+        void AddFxSlider(CardTable t, string name, uint feature, uint paramId, float min, float max, int scale)
         {
-            t.RowCount = row + 1;
+            int row = t.NewRow(RowSlider);
             Label l = new Lbl();
             l.Text = name;
             l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleRight;
+            l.TextAlign = ContentAlignment.MiddleLeft;
             Slider bar = new Slider();
             bar.Minimum = (int)Math.Round(min * scale);
             bar.Maximum = (int)Math.Round(max * scale);
@@ -296,7 +353,6 @@ namespace OpenAE5
             t.Controls.Add(bar, 1, row);
             t.Controls.Add(val, 2, row);
             Reg(feature, l, bar, val);
-            row++;
         }
 
         // Controls of each effect, so they can be greyed out when the card refuses that effect (X-Bass on speakers,
@@ -322,16 +378,6 @@ namespace OpenAE5
             }
         }
 
-        // Gives every existing row its natural height and adds an empty last row that soaks up the spare space,
-        // so the leftover height does not stretch the last real row.
-        static void AddFiller(TableLayoutPanel t)
-        {
-            int rows = t.RowCount;
-            for (int i = 0; i < rows; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            t.RowCount = rows + 1;
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        }
-
         // Bottom strip with a "Reset to defaults" button for one tab's parameters.
         Panel ResetBar(List<Profiles.Item> items, string what)
         {
@@ -342,11 +388,10 @@ namespace OpenAE5
         {
             Panel bar = new Panel();
             bar.Dock = DockStyle.Bottom;
-            bar.Height = 38;
-            Button b = new Button();
+            bar.Height = 48;
+            Button b = new FlatButton();
             b.Text = text;
-            b.AutoSize = true;
-            b.Location = new Point(10, 6);
+            b.SetBounds(16, 8, 140, 32);
             b.Click += delegate { click(); };
             bar.Controls.Add(b);
             return bar;
@@ -388,46 +433,32 @@ namespace OpenAE5
 
         Panel BuildMicTab()
         {
-            Panel page = tabs.AddPage("Microphone");
-            Panel scroll = new Panel();
-            scroll.Dock = DockStyle.Fill;
-            scroll.AutoScroll = true;
-
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Top;
-            t.AutoSize = true;
-            t.ColumnCount = 3;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-            t.Padding = new Padding(8);
-            int r = 0;
+            Panel page;
+            CardStack stack = NewPage("Microphone", "\uE720", out page);
 
             // Same names and order as Command's "Voice Clarity" group; contents as data (see Effects).
             foreach (MicDef def in MicEffects)
             {
-                AddFxHeader(t, ref r, def.Name, def.Feature);
-                foreach (MicRangeDef s in def.Ranges)
-                    AddRangeSlider(t, ref r, s.Name, def.Feature, s.ParamId, s.Min, s.Max, s.Step, s.Display, s.NumFmt, s.Unit);
+                CardTable t = SliderCard(stack, 130);
+                AddFxHeader(t, def.Name, def.Feature);
+                foreach (MicRangeDef r in def.Ranges)
+                    AddRangeSlider(t, r.Name, def.Feature, r.ParamId, r.Min, r.Max, r.Step, r.Display, r.NumFmt, r.Unit);
             }
-
-            scroll.Controls.Add(t);
-            page.Controls.Add(scroll);
             page.Controls.Add(ResetBar(Profiles.MicItems, "Microphone"));
             return page;
         }
 
         // A float parameter on a trackbar. The bar runs in `step` increments from min to max;
         // the label shows value * display (e.g. 100 for percent) in the given number format plus a unit.
-        void AddRangeSlider(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId,
+        void AddRangeSlider(CardTable t, string name, uint feature, uint paramId,
                             float min, float max, float step, float display, string numFmt, string unit)
         {
-            t.RowCount = row + 1;
+            int row = t.NewRow(RowSlider);
             int steps = (int)Math.Round((max - min) / step);
             Label l = new Lbl();
             l.Text = name;
             l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleRight;
+            l.TextAlign = ContentAlignment.MiddleLeft;
             Slider bar = new Slider();
             bar.Minimum = 0;
             bar.Maximum = steps;
@@ -457,20 +488,20 @@ namespace OpenAE5
             t.Controls.Add(bar, 1, row);
             t.Controls.Add(val, 2, row);
             Reg(feature, l, bar, val);
-            row++;
         }
 
-        void AddFxMode(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, string[] modes)
+        void AddFxMode(CardTable t, string name, uint feature, uint paramId, string[] modes)
         {
-            t.RowCount = row + 1;
+            int row = t.NewRow(RowCombo);
             Label l = new Lbl();
             l.Text = name;
             l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleRight;
+            l.TextAlign = ContentAlignment.MiddleLeft;
             ComboBox cb = new FlatCombo();
             cb.DropDownStyle = ComboBoxStyle.DropDownList;
             cb.Items.AddRange(modes);
-            cb.Dock = DockStyle.Fill;
+            cb.Anchor = AnchorStyles.Left;
+            cb.Width = 200;
             cb.SelectedIndexChanged += delegate
             {
                 if (loading || cb.SelectedIndex < 0) return;
@@ -481,72 +512,47 @@ namespace OpenAE5
             t.Controls.Add(l, 0, row);
             t.Controls.Add(cb, 1, row);
             Reg(feature, l, cb);
-            row++;
-        }
-
-        static void AddRow(TableLayoutPanel t, string label, Control c)
-        {
-            int r = t.RowCount;
-            t.RowCount = r + 1;
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-            Label l = new Lbl();
-            l.Text = label;
-            l.AutoSize = false;
-            l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleLeft;
-            c.Dock = c is ComboBox ? DockStyle.Fill : DockStyle.None;
-            t.Controls.Add(l, 0, r);
-            t.Controls.Add(c, 1, r);
         }
 
         // ---------------- Equalizer ----------------
         Panel BuildEqTab()
         {
-            Panel page = tabs.AddPage("Equalizer");
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.ColumnCount = 3;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-            t.Padding = new Padding(8);
+            Panel page;
+            CardStack stack = NewPage("Equalizer", "\uE9E9", out page);
+            CardTable t = SliderCard(stack, 70);
 
-            cbEqOn.Text = "Enable equalizer";
-            cbEqOn.AutoSize = true;
+            int hdr = AddSwitchRowIndex(t, cbEqOn, "Enable equalizer", null);
+            t.Divider(hdr);
             cbEqOn.CheckedChanged += delegate
             {
                 if (loading) return;
                 try { Card.SetBool(Feature.GraphicEq, EqParam.Enable, cbEqOn.Checked); Say("EQ " + (cbEqOn.Checked ? "on" : "off")); }
                 catch (Exception ex) { Say("EQ enable failed: " + ex.Message); }
             };
-            t.Controls.Add(cbEqOn, 0, 0);
-            t.SetColumnSpan(cbEqOn, 3);
 
             tbPreamp.Minimum = -24; tbPreamp.Maximum = 24; tbPreamp.FillFromZero = true; // 0.5 dB steps, +-12 dB
-            AddSlider(t, 1, "Preamp", tbPreamp, lblPreamp, EqParam.Preamp);
+            AddSlider(t, "Preamp", tbPreamp, lblPreamp, EqParam.Preamp);
             for (int i = 0; i < EqParam.BandCount; i++)
             {
                 tbBands[i] = new Slider();
                 lblBands[i] = new Lbl();
                 tbBands[i].Minimum = -24; tbBands[i].Maximum = 24; tbBands[i].FillFromZero = true; // 0.5 dB steps, +-12 dB (Command clamps at 12)
-                AddSlider(t, 2 + i, BandNames[i], tbBands[i], lblBands[i], EqParam.Band0 + (uint)i);
+                AddSlider(t, BandNames[i], tbBands[i], lblBands[i], EqParam.Band0 + (uint)i);
             }
 
-            AddFiller(t);
-            page.Controls.Add(t);
             page.Controls.Add(ResetBar("Reset to flat", ResetEq));   // bottom strip, always visible
             return page;
         }
 
-        void AddSlider(TableLayoutPanel t, int row, string name, Slider bar, Lbl val, uint paramId)
+        void AddSlider(CardTable t, string name, Slider bar, Lbl val, uint paramId)
         {
-            t.RowCount = Math.Max(t.RowCount, row + 1);
+            int row = t.NewRow(32);
             Label l = new Lbl();
             l.Text = name;
             l.Dock = DockStyle.Fill;
             l.TextAlign = ContentAlignment.MiddleLeft;
             bar.Dock = DockStyle.Fill;
-            bar.Height = 32;
+            bar.Height = 30;
             val.Dock = DockStyle.Fill;
             val.TextAlign = ContentAlignment.MiddleRight;
             val.Text = "0.0 dB";
@@ -608,7 +614,7 @@ namespace OpenAE5
 
                 uint o = Card.GetOutput();
                 rbSpeakers.Checked = (o == Card.Speakers);
-                rbHeadphones.Checked = (o != Card.Speakers);
+                rbHeadphones.Checked = (o == Card.Headphones);   // unknown values leave both unchecked instead of claiming Headphones
                 SelectClamped(cbLineOut, Card.GetDword(Feature.DeviceControl, DevParam.LineOutConfig));
                 SelectClamped(cbLoad, Card.GetDword(Feature.DeviceControl, DevParam.HpLoadSelect));
                 SelectClamped(cbDac, Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect));
@@ -705,39 +711,53 @@ namespace OpenAE5
         // ---------------- Profiles ----------------
         Panel BuildProfilesTab()
         {
-            Panel page = tabs.AddPage("Profiles");
-            Label help = new Lbl();
-            help.Text = "A profile stores the EQ, effects, headphone gain and DAC filter (not the output or Direct Mode). "
-                      + "Profiles are also in the tray menu.";
-            help.SetBounds(12, 10, 420, 34);
+            Panel page;
+            CardStack stack = NewPage("Profiles", "\uE77B", out page);
 
-            lbProfiles.SetBounds(12, 50, 420, 150);
+            // card 1: the profile list
+            CardTable c1 = PairCard(stack, 220);
+            int r = c1.NewRow(48);
+            RowTitle help = new RowTitle();
+            help.Text = "Saved profiles";
+            help.Sub = "EQ, effects, microphone, gain and DAC filter. Also in the tray menu.";
+            help.Dock = DockStyle.Fill;
+            c1.Controls.Add(help, 0, r);
+            c1.SetColumnSpan(help, 2);
+            c1.Divider(r);
+
+            r = c1.NewRow(140);
+            lbProfiles.Dock = DockStyle.Fill;
+            lbProfiles.Margin = new Padding(0, 8, 0, 8);
             lbProfiles.SelectedIndexChanged += delegate
             {
                 if (lbProfiles.SelectedItem != null) tbProfile.Text = (string)lbProfiles.SelectedItem;
                 SyncStartupCheck();
             };
+            c1.Controls.Add(lbProfiles, 0, r);
+            c1.SetColumnSpan(lbProfiles, 2);
 
-            Label nl = new Lbl();
-            nl.Text = "Name";
-            nl.SetBounds(12, 214, 50, 22);
-            nl.TextAlign = ContentAlignment.MiddleLeft;
-            tbProfile.SetBounds(64, 214, 368, 24);
             tbProfile.MaxLength = 40;
+            AddPairRow(c1, "Profile name", null, tbProfile, 44);
 
-            Button save = new Button(); save.Text = "Save current settings"; save.SetBounds(12, 248, 150, 28);
-            Button load = new Button(); load.Text = "Load"; load.SetBounds(170, 248, 80, 28);
-            Button del = new Button(); del.Text = "Delete"; del.SetBounds(258, 248, 80, 28);
+            r = c1.NewRow(48);
+            FlowLayoutPanel buttons = new FlowLayoutPanel();
+            buttons.Dock = DockStyle.Fill;
+            buttons.WrapContents = false;
+            Button save = new FlatButton(); save.Text = "Save current settings"; save.Tag = "accent"; save.Size = new Size(170, 32);
+            Button load = new FlatButton(); load.Text = "Load"; load.Size = new Size(84, 32);
+            Button del = new FlatButton(); del.Text = "Delete"; del.Size = new Size(84, 32);
             save.Click += delegate { SaveProfile(); };
             load.Click += delegate { LoadProfile(); };
             del.Click += delegate { DeleteProfile(); };
+            buttons.Controls.Add(save); buttons.Controls.Add(load); buttons.Controls.Add(del);
+            c1.Controls.Add(buttons, 0, r);
+            c1.SetColumnSpan(buttons, 2);
 
-            cbStartupProfile.Text = "Apply the selected profile when OpenAE5 starts";
-            cbStartupProfile.SetBounds(12, 294, 420, 22);
+            // card 2: startup
+            CardTable c2 = PairCard(stack, 220);
+            c2.Divider(AddSwitchRowIndex(c2, cbStartupProfile, "Apply the selected profile at start", "Loaded every time OpenAE5 starts"));
             cbStartupProfile.CheckedChanged += delegate { SetStartupProfile(); };
-
-            cbAutostart.Text = "Start OpenAE5 with Windows";
-            cbAutostart.SetBounds(12, 322, 420, 22);
+            AddSwitchRowIndex(c2, cbAutostart, "Start OpenAE5 with Windows", "Runs in the tray after you sign in");
             cbAutostart.CheckedChanged += delegate
             {
                 if (syncing) return;
@@ -745,21 +765,23 @@ namespace OpenAE5
                 catch (Exception ex) { Say("Autostart failed: " + ex.Message); SyncAutostart(); }
             };
 
-            Lbl tl = new Lbl(); tl.Text = "Theme"; tl.SetBounds(12, 366, 110, 24); tl.TextAlign = ContentAlignment.MiddleLeft;
+            // card 3: appearance
+            CardTable c3 = PairCard(stack, 220);
             cbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
             cbTheme.Items.AddRange(new object[] { "Follow Windows", "Light", "Dark" });
-            cbTheme.SetBounds(130, 366, 160, 24);
             cbTheme.SelectedIndex = (int)Theme.Mode;
             cbTheme.SelectedIndexChanged += delegate { if (!syncing) Theme.Mode = (ThemeMode)cbTheme.SelectedIndex; };
+            AddPairRow(c3, "Theme", "Light, dark or like Windows", cbTheme, RowCombo); c3.Divider(0);
 
-            Lbl cl = new Lbl(); cl.Text = "Tray icon click"; cl.SetBounds(12, 398, 110, 24); cl.TextAlign = ContentAlignment.MiddleLeft;
             cbClick.DropDownStyle = ComboBoxStyle.DropDownList;
             cbClick.Items.AddRange(new object[] { "Open quick panel", "Switch output" });
-            cbClick.SetBounds(130, 398, 160, 24);
             cbClick.SelectedIndex = (int)AppSettings.LeftClick;
             cbClick.SelectedIndexChanged += delegate { if (!syncing) AppSettings.LeftClick = (TrayClick)cbClick.SelectedIndex; };
+            AddPairRow(c3, "Tray icon click", "Left click on the tray icon", cbClick, RowCombo); c3.Divider(1);
 
-            page.Controls.AddRange(new Control[] { help, lbProfiles, nl, tbProfile, save, load, del, cbStartupProfile, cbAutostart, tl, cbTheme, cl, cbClick });
+            Swatch sw = new Swatch();
+            sw.Size = new Size(32, 32);
+            AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowCombo);
             return page;
         }
 
@@ -900,11 +922,52 @@ namespace OpenAE5
             catch (Exception ex) { Say(what + " failed: " + ex.Message); }
         }
 
+        // Every message goes to the Log page (newest at the bottom). A message that looks like an error also
+        // puts a dot on the Log entry in the navigation until you open it.
+        string lastLogged = "";
         void Say(string s)
         {
             s = s.Replace("(Exception from HRESULT: ", "(");   // drop the .NET boilerplate, keep the code
-            status.Text = s;
-            tips.SetToolTip(status, s);   // the full text stays readable on hover
+            if (s == lastLogged) return;   // the window re-reads the card whenever it is activated; don't repeat the same line
+            lastLogged = s;
+            if (logBox.TextLength > 60000) logBox.Text = logBox.Text.Substring(logBox.TextLength - 30000);
+            logBox.AppendText(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + s + "\r\n");
+            string l = s.ToLowerInvariant();
+            if (tabs.Selected != LogPage && (l.Contains("fail") || l.Contains("could not") || l.Contains("denied") || l.Contains("error") || l.Contains("refused")))
+                tabs.SetBadge(LogPage, true);
+        }
+
+        // ---------------- Log ----------------
+        Panel BuildLogTab()
+        {
+            Panel page = tabs.AddPage("Log", "\uE8A5");
+            Panel body = new Panel();
+            body.Dock = DockStyle.Fill;
+            body.Padding = new Padding(16, 2, 16, 8);
+            body.Tag = "page";
+            logBox.Multiline = true;
+            logBox.ReadOnly = true;
+            logBox.ScrollBars = ScrollBars.Vertical;
+            logBox.WordWrap = true;
+            logBox.Dock = DockStyle.Fill;
+            try { logBox.Font = new Font("Consolas", 9f); } catch (Exception) { }
+            body.Controls.Add(logBox);
+            page.Controls.Add(body);
+
+            Panel bar = new Panel();
+            bar.Dock = DockStyle.Bottom;
+            bar.Height = 48;
+            Button copy = new FlatButton(); copy.Text = "Copy log"; copy.SetBounds(16, 8, 120, 32);
+            Button clear = new FlatButton(); clear.Text = "Clear"; clear.SetBounds(144, 8, 96, 32);
+            copy.Click += delegate
+            {
+                try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.Text); }
+                catch (Exception ex) { Say("Could not copy the log: " + ex.Message); }
+            };
+            clear.Click += delegate { logBox.Clear(); };
+            bar.Controls.Add(copy); bar.Controls.Add(clear);
+            page.Controls.Add(bar);
+            return page;
         }
     }
 }

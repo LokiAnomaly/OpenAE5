@@ -23,5 +23,32 @@ namespace OpenAE5
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct OsVersionInfo
+        {
+            public int Size, Major, Minor, Build, Platform;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string CsdVersion;
+        }
+
+        [DllImport("ntdll.dll")]
+        static extern int RtlGetVersion(ref OsVersionInfo info);
+
+        static int build = -1;
+
+        // Windows build number (22000 or higher is Windows 11). Environment.OSVersion lies for apps without a
+        // compatibility manifest, so ask ntdll directly. 0 when it cannot be determined (e.g. not Windows).
+        public static int OsBuild()
+        {
+            if (build >= 0) return build;
+            try
+            {
+                OsVersionInfo v = new OsVersionInfo();
+                v.Size = Marshal.SizeOf(typeof(OsVersionInfo));
+                build = RtlGetVersion(ref v) == 0 ? v.Build : 0;
+            }
+            catch (Exception) { build = 0; }
+            return build;
+        }
     }
 }

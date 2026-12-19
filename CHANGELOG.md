@@ -6,6 +6,25 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## 1.1.0 (unreleased)
 
+### Fixes
+- Output tab: "Headphones" radio label was clipped ("Headphon...") because the fixed 260px column + AutoSize
+  FlowLayoutPanel squeezed the last radio below its measured width. The Output row now reserves the measured
+  width of both radios and the panel fills its cell, so neither label can be clipped.
+- `Theme.Px` no longer caches the first monitor's DPI scale; it is read fresh, so owner-drawn controls stay
+  correct after a monitor/DPI change.
+- Tray "Scout Mode" toggle no longer calls `Card.GetDirectMode()` outside its try/catch.
+
+### Windows 11 Settings look
+- Left navigation with icons (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10) and the page title on top,
+  instead of tabs. Settings are grouped on rounded cards with title, description and the control on the right.
+- Toggle switches replace check boxes; rounded buttons and drop-downs; WinUI-style slider thumb.
+- The accent colour is read from Windows (`Explorer\Accent\AccentPalette`, light and dark shade like Windows 11
+  uses, with DWM and default-blue fallbacks) and follows changes while the app runs.
+- Status messages moved from the bottom bar to a Log page (timestamps, Copy log, Clear). A dot on its navigation
+  entry shows when a new error was logged.
+- Segoe UI Variable text on Windows 11, Segoe UI on Windows 10. Mica title bar on Windows 11 (build 22000+);
+  on Windows 10 the title bar is the plain dark or light one. The window body is a solid colour on both.
+
 ### Reliability (P0)
 - Thread-safe card access: all COM calls run under one lock, `--watch` uses its own connection.
 - Atomic persistence for Direct Mode state and profiles (temp file + replace), with validation

@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -85,9 +86,14 @@ namespace OpenAE5
 
     static class Theme
     {
-        public static Color Back, Surface, Field, Border, Text, Muted, Accent, Hover, Press;
-        public static readonly Color OnAccent = Color.White;
+        // Back = window, Surface = card, Field = input fill, Border = input outline, CardEdge = card outline,
+        // Strong = switch/radio outline, Track = slider rail, Thumb = slider thumb, Nav* = navigation item fills.
+        public static Color Back, Surface, Field, Border, CardEdge, Text, Muted, Accent, OnAccent, Hover, Press;
+        public static Color Strong, Track, Thumb, NavSel, NavHover;
         public static bool Dark { get; private set; }
+
+        // Windows 11 (build 22000 and up) gets Mica on the title bar and the newer shapes; Windows 10 gets the flat fallback.
+        public static bool Win11 { get { return NativeMethods.OsBuild() >= 22000; } }
         public static event Action Changed;
 
         static Theme() { Resolve(); }
@@ -98,13 +104,13 @@ namespace OpenAE5
             set { AppSettings.Mode = value; Resolve(); RaiseChanged(); }
         }
 
-        // Called when Windows' own light/dark setting changes: only matters in "System" mode.
+        // Called when a Windows setting changes: light/dark (in "System" mode) or the accent colour (always).
         public static void SystemChanged()
         {
-            if (AppSettings.Mode != ThemeMode.System) return;
             bool was = Dark;
+            int accent = Accent.ToArgb();
             Resolve();
-            if (was != Dark) RaiseChanged();
+            if (was != Dark || accent != Accent.ToArgb()) RaiseChanged();
         }
 
         static void RaiseChanged() { Action a = Changed; if (a != null) a(); }
@@ -126,30 +132,137 @@ namespace OpenAE5
         {
             ThemeMode m = AppSettings.Mode;
             Dark = m == ThemeMode.Dark || (m == ThemeMode.System && SystemIsDark());
+            // Neutrals follow the Windows 11 Settings app; the accent is read from the user's Windows setting.
             if (Dark)
             {
-                Back = Color.FromArgb(0x16, 0x1A, 0x26);
-                Surface = Color.FromArgb(0x1E, 0x23, 0x33);
-                Field = Color.FromArgb(0x29, 0x2F, 0x44);
-                Border = Color.FromArgb(0x3A, 0x41, 0x5A);
-                Text = Color.FromArgb(0xE6, 0xE9, 0xF2);
-                Muted = Color.FromArgb(0x84, 0x8C, 0xA3);
-                Accent = Color.FromArgb(0x3B, 0x9B, 0xF0);
-                Hover = Color.FromArgb(0x33, 0x3A, 0x54);
-                Press = Color.FromArgb(0x3D, 0x45, 0x63);
+                Back = Color.FromArgb(0x20, 0x20, 0x20);
+                Surface = Color.FromArgb(0x2B, 0x2B, 0x2B);
+                Field = Color.FromArgb(0x32, 0x32, 0x32);
+                Border = Color.FromArgb(0x4D, 0x4D, 0x4D);
+                CardEdge = Color.FromArgb(0x38, 0x38, 0x38);
+                Text = Color.FromArgb(0xFF, 0xFF, 0xFF);
+                Muted = Color.FromArgb(0xAE, 0xAE, 0xAE);
+                Hover = Color.FromArgb(0x38, 0x38, 0x38);
+                Press = Color.FromArgb(0x2F, 0x2F, 0x2F);
+                Strong = Color.FromArgb(0xCF, 0xCF, 0xCF);
+                Track = Color.FromArgb(0x6B, 0x6B, 0x6B);
+                Thumb = Color.FromArgb(0x45, 0x45, 0x45);
+                NavSel = Color.FromArgb(0x2E, 0x2E, 0x2E);
+                NavHover = Color.FromArgb(0x28, 0x28, 0x28);
             }
             else
             {
-                Back = Color.FromArgb(0xE9, 0xEB, 0xF2);
-                Surface = Color.FromArgb(0xF8, 0xF9, 0xFC);
-                Field = Color.White;
-                Border = Color.FromArgb(0xC3, 0xC9, 0xD8);
-                Text = Color.FromArgb(0x1B, 0x1F, 0x2A);
-                Muted = Color.FromArgb(0x7A, 0x80, 0x93);
-                Accent = Color.FromArgb(0x1F, 0x78, 0xD6);
-                Hover = Color.FromArgb(0xE2, 0xE6, 0xF0);
-                Press = Color.FromArgb(0xD2, 0xD8, 0xE6);
+                Back = Color.FromArgb(0xF3, 0xF3, 0xF3);
+                Surface = Color.FromArgb(0xFB, 0xFB, 0xFB);
+                Field = Color.FromArgb(0xFD, 0xFD, 0xFD);
+                Border = Color.FromArgb(0xC9, 0xC9, 0xC9);
+                CardEdge = Color.FromArgb(0xE5, 0xE5, 0xE5);
+                Text = Color.FromArgb(0x1A, 0x1A, 0x1A);
+                Muted = Color.FromArgb(0x60, 0x60, 0x60);
+                Hover = Color.FromArgb(0xF0, 0xF0, 0xF0);
+                Press = Color.FromArgb(0xE6, 0xE6, 0xE6);
+                Strong = Color.FromArgb(0x5C, 0x5C, 0x5C);
+                Track = Color.FromArgb(0xB8, 0xB8, 0xB8);
+                Thumb = Color.FromArgb(0xFF, 0xFF, 0xFF);
+                NavSel = Color.FromArgb(0xE8, 0xE8, 0xE8);
+                NavHover = Color.FromArgb(0xEC, 0xEC, 0xEC);
             }
+            Accent = ReadAccent(Dark);
+            OnAccent = Luma(Accent) > 0.6 ? Color.Black : Color.White;
+        }
+
+        static double Luma(Color c) { return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0; }
+
+        public static Color Mix(Color a, Color b, double t)
+        {
+            return Color.FromArgb((int)Math.Round(a.R + (b.R - a.R) * t), (int)Math.Round(a.G + (b.G - a.G) * t), (int)Math.Round(a.B + (b.B - a.B) * t));
+        }
+
+        // The user's Windows accent colour. Windows keeps a palette of seven shades of it
+        // (HKCU\...\Explorer\Accent\AccentPalette: 4 bytes R,G,B,0 each: Light3, Light2, Light1, base, Dark1, Dark2, Dark3).
+        // Windows 11 draws accent fills with Light2 on dark and Dark1 on light backgrounds; we do the same.
+        // Falls back to the DWM accent (with our own shade), then to the default Windows blue.
+        static Color ReadAccent(bool dark)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"))
+                {
+                    byte[] pal = k == null ? null : k.GetValue("AccentPalette") as byte[];
+                    if (pal != null && pal.Length >= 28)
+                    {
+                        int i = (dark ? 1 : 4) * 4;
+                        return Color.FromArgb(pal[i], pal[i + 1], pal[i + 2]);
+                    }
+                }
+            }
+            catch (Exception) { }
+            Color baseColor;
+            if (TryDwmColor("AccentColor", true, out baseColor) || TryDwmColor("ColorizationColor", false, out baseColor))
+                return dark ? Mix(baseColor, Color.White, 0.35) : Mix(baseColor, Color.Black, 0.2);
+            return dark ? Color.FromArgb(0x4C, 0xC2, 0xFF) : Color.FromArgb(0x00, 0x67, 0xC0);   // Windows default blue
+        }
+
+        // AccentColor is stored as ABGR, ColorizationColor as ARGB.
+        static bool TryDwmColor(string name, bool abgr, out Color c)
+        {
+            c = Color.Empty;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"))
+                {
+                    object v = k == null ? null : k.GetValue(name);
+                    if (!(v is int)) return false;
+                    uint u = unchecked((uint)(int)v);
+                    c = abgr ? Color.FromArgb((int)(u & 0xFF), (int)((u >> 8) & 0xFF), (int)((u >> 16) & 0xFF))
+                             : Color.FromArgb((int)((u >> 16) & 0xFF), (int)((u >> 8) & 0xFF), (int)(u & 0xFF));
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        // ---- fonts and scale ----
+        // Segoe UI Variable is the Windows 11 text font; Windows 10 has Segoe UI. Icons come from Segoe Fluent Icons
+        // (Windows 11) or Segoe MDL2 Assets (Windows 10); with neither installed the navigation simply has no icons.
+        static HashSet<string> fonts;
+        static bool Has(string family)
+        {
+            if (fonts == null)
+            {
+                HashSet<string> h = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try { using (InstalledFontCollection c = new InstalledFontCollection()) foreach (FontFamily f in c.Families) h.Add(f.Name); }
+                catch (Exception) { }
+                fonts = h;
+            }
+            return fonts.Contains(family);
+        }
+
+        public static string UiFamily { get { return Has("Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI"; } }
+        public static Font UiFont(float pt) { return new Font(UiFamily, pt, FontStyle.Regular); }
+        public static Font TitleFont(float pt)
+        {
+            if (Has("Segoe UI Semibold")) return new Font("Segoe UI Semibold", pt, FontStyle.Regular);
+            return new Font(UiFamily, pt, FontStyle.Bold);
+        }
+        public static Font IconFont(float pt)
+        {
+            if (Has("Segoe Fluent Icons")) return new Font("Segoe Fluent Icons", pt, FontStyle.Regular);
+            if (Has("Segoe MDL2 Assets")) return new Font("Segoe MDL2 Assets", pt, FontStyle.Regular);
+            return null;
+        }
+
+        // Pixels at the current display scale, for the controls that draw themselves.
+        // Read fresh on every call: .NET 4.0 has no DPI-changed event, so a cached value froze the
+        // first monitor's scale and stayed wrong after a monitor / DPI change. This is paint-time
+        // only, so the extra GetDC is negligible.
+        public static int Px(int v)
+        {
+            float scale = 1f;
+            try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f; }
+            catch (Exception) { scale = 1f; }
+            if (scale < 1f) scale = 1f;
+            return (int)Math.Round(v * scale);
         }
 
         // ---- recolouring ----
@@ -165,8 +278,8 @@ namespace OpenAE5
         static void Apply(Control c, Color bg)
         {
             string tag = c.Tag as string;
-            if (tag == "page") bg = Surface;
-            if (tag == "popup") bg = Surface;
+            if (tag == "page") bg = Back;
+            if (tag == "card" || tag == "popup") bg = Surface;
 
             if (c is Button)
             {
@@ -187,6 +300,14 @@ namespace OpenAE5
                 }
                 b.FlatAppearance.MouseOverBackColor = Hover;
                 b.FlatAppearance.MouseDownBackColor = Press;
+                if (tag == "accent")   // the one primary button of a page
+                {
+                    b.FlatAppearance.BorderSize = 0;
+                    b.BackColor = Accent;
+                    b.ForeColor = OnAccent;
+                    b.FlatAppearance.MouseOverBackColor = Mix(Accent, Dark ? Color.Black : Color.White, 0.12);
+                    b.FlatAppearance.MouseDownBackColor = Mix(Accent, Dark ? Color.Black : Color.White, 0.25);
+                }
             }
             else if (c is ComboBox)
             {
@@ -195,7 +316,7 @@ namespace OpenAE5
                 cb.BackColor = Field;
                 cb.ForeColor = Text;
                 cb.DrawMode = DrawMode.OwnerDrawFixed;
-                cb.ItemHeight = 18;
+                cb.ItemHeight = Theme.Px(28);
                 cb.DrawItem -= DrawComboItem;
                 cb.DrawItem += DrawComboItem;
             }
@@ -205,6 +326,7 @@ namespace OpenAE5
                 tb.BorderStyle = BorderStyle.FixedSingle;
                 tb.BackColor = Field;
                 tb.ForeColor = Text;
+                if (tb.Multiline) ScrollBars(tb);
             }
             else if (c is ListBox)
             {
@@ -271,6 +393,12 @@ namespace OpenAE5
                 int on = Dark ? 1 : 0;
                 if (NativeMethods.DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0)   // DWMWA_USE_IMMERSIVE_DARK_MODE (19 before build 18985)
                     NativeMethods.DwmSetWindowAttribute(f.Handle, 19, ref on, 4);
+                if (f.FormBorderStyle != FormBorderStyle.None)
+                {
+                    int build = NativeMethods.OsBuild();
+                    if (build >= 22621) { int mica = 2; NativeMethods.DwmSetWindowAttribute(f.Handle, 38, ref mica, 4); }        // DWMWA_SYSTEMBACKDROP_TYPE = Mica
+                    else if (build >= 22000) { int mica = 1; NativeMethods.DwmSetWindowAttribute(f.Handle, 1029, ref mica, 4); } // early Windows 11: DWMWA_MICA_EFFECT
+                }   // Windows 10: nothing more, the plain dark/light title bar above is the fallback
                 if (redraw && f.Visible)   // make the already visible caption repaint now
                 {
                     NativeMethods.SendMessage(f.Handle, 0x86, IntPtr.Zero, IntPtr.Zero);        // WM_NCACTIVATE off

@@ -5,7 +5,8 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Small owner-drawn controls that follow Theme: label, slider, check box, radio button, tab strip, confirm dialog.
+// Small owner-drawn controls that follow Theme and the Windows 11 Settings look: label, slider, toggle switch,
+// radio button, rounded button and drop-down, cards, left navigation, confirm dialog.
 // They keep the members the settings window already used (Text, Checked, Value, ValueChanged...), so the
 // window code reads the same as with the stock controls.
 
@@ -80,8 +81,8 @@ namespace OpenAE5
             if (h != null) h(this, EventArgs.Empty);
         }
 
-        float X0 { get { return 10f; } }
-        float X1 { get { return Math.Max(X0 + 1, Width - 10f); } }
+        float X0 { get { return Theme.Px(12); } }
+        float X1 { get { return Math.Max(X0 + 1, Width - Theme.Px(12)); } }
 
         float PosOf(int v)
         {
@@ -102,7 +103,7 @@ namespace OpenAE5
             float cy = Height / 2f;
             Color fill = Enabled ? Theme.Accent : Theme.Muted;
             using (GraphicsPath track = Theme.RoundRect(new RectangleF(X0, cy - 2, X1 - X0, 4), 2))
-            using (SolidBrush b = new SolidBrush(Theme.Border))
+            using (SolidBrush b = new SolidBrush(Theme.Track))
                 g.FillPath(b, track);
 
             float p = PosOf(val);
@@ -113,14 +114,17 @@ namespace OpenAE5
                 using (SolidBrush b = new SolidBrush(fill))
                     g.FillPath(b, bar);
             if (FillFromZero && min < 0 && max > 0)   // small tick at 0 dB
-                using (Pen tick = new Pen(Theme.Muted, 1f)) g.DrawLine(tick, PosOf(0), cy - 6, PosOf(0), cy - 4);
+                using (Pen tick = new Pen(Theme.Muted, 1f)) g.DrawLine(tick, PosOf(0), cy - 7, PosOf(0), cy - 5);
 
-            float r = dragging ? 8f : hover ? 7.5f : 7f;
-            using (SolidBrush b = new SolidBrush(fill)) g.FillEllipse(b, p - r, cy - r, r * 2, r * 2);
-            using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillEllipse(b, p - r + 3, cy - r + 3, r * 2 - 6, r * 2 - 6);
+            // WinUI thumb: a round 20 px knob with a smaller accent dot that grows on hover and shrinks while dragging.
+            float r = Theme.Px(10);
+            float dot = dragging ? r * 0.45f : hover ? r * 0.7f : r * 0.6f;
+            using (SolidBrush b = new SolidBrush(Theme.Thumb)) g.FillEllipse(b, p - r, cy - r, r * 2, r * 2);
+            using (Pen edge = new Pen(Theme.Dark ? Theme.CardEdge : Theme.Border, 1f)) g.DrawEllipse(edge, p - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillEllipse(b, p - dot, cy - dot, dot * 2, dot * 2);
             if (Focused && ShowFocusCues)
-                using (Pen ring = new Pen(Theme.Muted, 1f) { DashStyle = DashStyle.Dot })
-                    g.DrawEllipse(ring, p - r - 3, cy - r - 3, (r + 3) * 2, (r + 3) * 2);
+                using (Pen ring = new Pen(Theme.Accent, 1.5f))
+                    g.DrawEllipse(ring, p - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -196,10 +200,27 @@ namespace OpenAE5
         }
     }
 
-    // Drop-down list whose frame and arrow button follow the theme (the stock flat ComboBox always draws a system-grey button).
+    // Drop-down list with rounded corners whose frame and chevron follow the theme (the stock flat ComboBox
+    // always draws a system-grey button). The window region clips the corners; the overlay draws the border.
     class FlatCombo : ComboBox
     {
         const int WM_PAINT = 0x000F;
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            try
+            {
+                if (Width > 8 && Height > 8)
+                    using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), 4))
+                    {
+                        Region old = Region;
+                        Region = new Region(p);
+                        if (old != null) old.Dispose();
+                    }
+            }
+            catch (Exception) { }
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -211,13 +232,14 @@ namespace OpenAE5
                     using (Graphics g = CreateGraphics())
                     {
                         g.SmoothingMode = SmoothingMode.AntiAlias;
-                        Color edge = !Enabled ? Theme.Border : Focused || DroppedDown ? Theme.Accent : Theme.Border;
-                        Rectangle btn = new Rectangle(Width - 19, 1, 18, Height - 2);
+                        Color edge = !Enabled ? Theme.CardEdge : Focused || DroppedDown ? Theme.Accent : Theme.Border;
+                        Rectangle btn = new Rectangle(Width - Theme.Px(26), 2, Theme.Px(24), Height - 4);
                         using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillRectangle(b, btn);
                         float cx = btn.X + btn.Width / 2f, cy = btn.Y + btn.Height / 2f;
-                        using (Pen p = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.6f))
+                        using (Pen p = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                             g.DrawLines(p, new PointF[] { new PointF(cx - 3.5f, cy - 1.5f), new PointF(cx, cy + 2f), new PointF(cx + 3.5f, cy - 1.5f) });
-                        using (Pen p = new Pen(edge, 1f)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+                        using (GraphicsPath path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
+                        using (Pen p = new Pen(edge, 1f)) g.DrawPath(p, path);
                     }
                 }
                 catch (Exception) { }
@@ -233,7 +255,7 @@ namespace OpenAE5
             g.Clear(c.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = c.Enabled;
-            const int size = 15;
+            const int size = 18;
             int y = (c.Height - size) / 2;
             RectangleF box = new RectangleF(1.5f, y + 0.5f, size - 1, size - 1);
             Color edge = !on ? Theme.Border : (isChecked || hover) ? Theme.Accent : Theme.Muted;
@@ -242,11 +264,18 @@ namespace OpenAE5
 
             if (radio)
             {
-                using (SolidBrush b = new SolidBrush(on ? Theme.Field : Theme.Surface)) g.FillEllipse(b, box);
-                using (Pen p = new Pen(edge, 1.3f)) g.DrawEllipse(p, box);
+                // Windows 11: unchecked = thin outline; checked = accent disc with a smaller light dot.
                 if (isChecked)
-                    using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Muted))
-                        g.FillEllipse(b, box.X + 3.5f, box.Y + 3.5f, box.Width - 7, box.Height - 7);
+                {
+                    using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Border)) g.FillEllipse(b, box);
+                    using (SolidBrush b = new SolidBrush(on ? Theme.OnAccent : Theme.Muted))
+                        g.FillEllipse(b, box.X + 4f, box.Y + 4f, box.Width - 8, box.Height - 8);
+                }
+                else
+                {
+                    using (SolidBrush b = new SolidBrush(on ? Theme.Field : Theme.Surface)) g.FillEllipse(b, box);
+                    using (Pen p = new Pen(on ? (hover ? Theme.Text : Theme.Strong) : Theme.Border, 1.2f)) g.DrawEllipse(p, box);
+                }
             }
             else
             {
@@ -266,7 +295,7 @@ namespace OpenAE5
             if (c.Focused && Control_ShowFocus(c))
             {
                 Size ts = TextRenderer.MeasureText(c.Text, c.Font);
-                ControlPaint.DrawFocusRectangle(g, new Rectangle(size + 6, Math.Max(0, (c.Height - ts.Height) / 2 - 1), Math.Min(ts.Width + 4, textRect.Width + 2), ts.Height + 2), c.ForeColor, c.BackColor);
+                ControlPaint.DrawFocusRectangle(g, new Rectangle(size + 6, Math.Max(0, (c.Height - ts.Height) / 2 - 1), Math.Min(ts.Width + 4, textRect.Width + 2), ts.Height + 2), Theme.Accent, c.BackColor);
             }
         }
 
@@ -275,17 +304,78 @@ namespace OpenAE5
         public static Size Preferred(Control c)
         {
             Size ts = TextRenderer.MeasureText(string.IsNullOrEmpty(c.Text) ? " " : c.Text, c.Font);
-            return new Size(15 + 8 + ts.Width + 6, Math.Max(20, ts.Height + 4));
+            return new Size(18 + 8 + ts.Width + 6, Math.Max(24, ts.Height + 6));
         }
     }
 
+    // Windows 11 toggle switch. The title sits on the left, an optional grey description under it, and the
+    // switch (with an On/Off word when there is room) on the right edge. Same members as a CheckBox.
     class FlatCheck : CheckBox
     {
         bool hover;
+        public string Sub;   // optional second line
         public bool FocusCues { get { return ShowFocusCues; } }
-        public FlatCheck() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
-        protected override void OnPaint(PaintEventArgs e) { Glyph.Draw(this, e.Graphics, false, Checked, hover); }
-        public override Size GetPreferredSize(Size proposedSize) { return Glyph.Preferred(this); }
+        public FlatCheck() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool on = Enabled;
+            int sw = Theme.Px(40), sh = Theme.Px(20);
+            Rectangle track = new Rectangle(Width - sw - Theme.Px(2), (Height - sh) / 2, sw, sh);
+
+            // state word ("On"/"Off") left of the switch when the row is wide enough
+            int textRight = track.X - Theme.Px(10);
+            if (Width >= Theme.Px(230))
+            {
+                Rectangle w = new Rectangle(track.X - Theme.Px(44), 0, Theme.Px(38), Height);
+                TextRenderer.DrawText(g, Checked ? "On" : "Off", Font, w, on ? Theme.Text : Theme.Muted,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                textRight = w.X - Theme.Px(6);
+            }
+
+            Color fg = on ? ForeColor : Theme.Muted;
+            Rectangle area = new Rectangle(Theme.Px(2), 0, Math.Max(1, textRight - Theme.Px(2)), Height);
+            const TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            if (string.IsNullOrEmpty(Sub))
+                TextRenderer.DrawText(g, Text, Font, area, fg, tf | TextFormatFlags.VerticalCenter);
+            else
+            {
+                int th = TextRenderer.MeasureText("Ag", Font).Height;
+                using (Font small = new Font(Font.FontFamily, Math.Max(7f, Font.Size - 1f)))
+                {
+                    int sh2 = TextRenderer.MeasureText("Ag", small).Height;
+                    int top = (Height - th - sh2 - 1) / 2;
+                    TextRenderer.DrawText(g, Text, Font, new Rectangle(area.X, top, area.Width, th), fg, tf | TextFormatFlags.Top);
+                    TextRenderer.DrawText(g, Sub, small, new Rectangle(area.X, top + th + 1, area.Width, sh2), Theme.Muted, tf | TextFormatFlags.Top);
+                }
+            }
+
+            // the switch
+            using (GraphicsPath tp = Theme.RoundRect(new RectangleF(track.X + 0.5f, track.Y + 0.5f, track.Width - 1, track.Height - 1), track.Height / 2f))
+            {
+                if (Checked)
+                    using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Border)) g.FillPath(b, tp);
+                else
+                    using (Pen p = new Pen(on ? (hover ? Theme.Text : Theme.Strong) : Theme.Border, 1.2f)) g.DrawPath(p, tp);
+            }
+            float d = (hover && on ? 14f : 12f) * track.Height / 20f;
+            float cy = track.Y + track.Height / 2f;
+            float cx = Checked ? track.Right - track.Height / 2f - 1f : track.X + track.Height / 2f + 1f;
+            using (SolidBrush b = new SolidBrush(Checked ? (on ? Theme.OnAccent : Theme.Muted) : (on ? Theme.Strong : Theme.Border)))
+                g.FillEllipse(b, cx - d / 2f, cy - d / 2f, d, d);
+            if (Focused && ShowFocusCues)
+                using (GraphicsPath fp = Theme.RoundRect(new RectangleF(track.X - 3, track.Y - 3, track.Width + 6, track.Height + 6), track.Height / 2f + 3))
+                using (Pen p = new Pen(Theme.Accent, 1.5f)) g.DrawPath(p, fp);
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            Size ts = TextRenderer.MeasureText(string.IsNullOrEmpty(Text) ? " " : Text, Font);
+            return new Size(ts.Width + Theme.Px(40 + 18), string.IsNullOrEmpty(Sub) ? Math.Max(Theme.Px(28), ts.Height + 8) : Theme.Px(48));
+        }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
         protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
@@ -298,7 +388,7 @@ namespace OpenAE5
     {
         bool hover;
         public bool FocusCues { get { return ShowFocusCues; } }
-        public FlatRadio() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
+        public FlatRadio() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
         protected override void OnPaint(PaintEventArgs e) { Glyph.Draw(this, e.Graphics, true, Checked, hover); }
         public override Size GetPreferredSize(Size proposedSize) { return Glyph.Preferred(this); }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
@@ -309,32 +399,46 @@ namespace OpenAE5
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     }
 
-    // Tab strip with plain Panel pages. Draws the header itself, so it can be dark.
-    class TabHost : Control
+    // Windows 11 Settings style navigation: a list of pages on the left (icon + name, accent bar on the selected one),
+    // the page title on top of the content. Pages are plain Panels, like the tabs before.
+    class NavHost : Control
     {
-        const int HeaderH = 36;
+        static int HeaderH { get { return Theme.Px(60); } }
+        static int NavW { get { return Theme.Px(188); } }
+        static int ItemH { get { return Theme.Px(40); } }
         readonly List<string> names = new List<string>();
+        readonly List<string> icons = new List<string>();
         readonly List<Panel> pages = new List<Panel>();
         int sel, hot = -1;
+        readonly HashSet<int> badges = new HashSet<int>();
 
-        public TabHost()
+        public int Selected { get { return sel; } }
+
+        // A small accent dot on a navigation entry (used for "new error in the log").
+        public void SetBadge(int index, bool on)
+        {
+            if (on ? badges.Add(index) : badges.Remove(index)) Invalidate();
+        }
+
+        public NavHost()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                    | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             TabStop = true;
             Dock = DockStyle.Fill;
-            Padding = new Padding(0, HeaderH, 0, 0);
         }
 
-        public override Rectangle DisplayRectangle { get { return new Rectangle(0, HeaderH, Width, Math.Max(0, Height - HeaderH)); } }
+        public override Rectangle DisplayRectangle { get { return new Rectangle(NavW, HeaderH, Math.Max(0, Width - NavW), Math.Max(0, Height - HeaderH)); } }
 
-        public Panel AddPage(string name)
+        // glyph: a code point of Segoe Fluent Icons / Segoe MDL2 Assets, e.g. "\uE767" (volume)
+        public Panel AddPage(string name, string glyph)
         {
             Panel p = new Panel();
             p.Dock = DockStyle.Fill;
             p.Tag = "page";
             p.Visible = pages.Count == 0;
             names.Add(name);
+            icons.Add(glyph);
             pages.Add(p);
             Controls.Add(p);
             Invalidate();
@@ -345,55 +449,77 @@ namespace OpenAE5
         {
             if (i < 0 || i >= pages.Count || i == sel) return;
             sel = i;
+            badges.Remove(i);
             for (int k = 0; k < pages.Count; k++) pages[k].Visible = k == sel;
             Invalidate();
         }
 
-        Rectangle TabRect(int i)
+        Rectangle ItemRect(int i)
         {
-            int x = 10;
-            for (int k = 0; k < i; k++) x += TextRenderer.MeasureText(names[k], Font).Width + 30;
-            return new Rectangle(x, 0, TextRenderer.MeasureText(names[i], Font).Width + 30, HeaderH);
+            int m = Theme.Px(8);
+            return new Rectangle(m, Theme.Px(10) + i * (ItemH + Theme.Px(2)), NavW - 2 * m, ItemH);
         }
 
-        int HitTab(Point p)
+        int HitItem(Point p)
         {
-            if (p.Y >= HeaderH) return -1;
-            for (int i = 0; i < names.Count; i++) if (TabRect(i).Contains(p)) return i;
+            for (int i = 0; i < names.Count; i++) if (ItemRect(i).Contains(p)) return i;
             return -1;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
-            using (Pen line = new Pen(Theme.Border)) g.DrawLine(line, 0, HeaderH - 1, Width, HeaderH - 1);
-            for (int i = 0; i < names.Count; i++)
+            g.Clear(Theme.Back);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Font icon = Theme.IconFont(11f);
+            using (Font body = Theme.UiFont(9.75f))
             {
-                Rectangle r = TabRect(i);
-                Color c = i == sel ? Theme.Text : i == hot ? Theme.Text : Theme.Muted;
-                TextRenderer.DrawText(g, names[i], Font, r, c,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                if (i == sel)
-                    using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, r.X + 8, HeaderH - 3, r.Width - 16, 3);
-                if (i == sel && Focused && ShowFocusCues)
-                    ControlPaint.DrawFocusRectangle(g, new Rectangle(r.X + 4, 5, r.Width - 8, HeaderH - 12), Theme.Text, BackColor);
+                for (int i = 0; i < names.Count; i++)
+                {
+                    Rectangle r = ItemRect(i);
+                    if (i == sel || i == hot)
+                        using (GraphicsPath gp = Theme.RoundRect(r, Theme.Px(4)))
+                        using (SolidBrush b = new SolidBrush(i == sel ? Theme.NavSel : Theme.NavHover))
+                            g.FillPath(b, gp);
+                    if (i == sel)
+                        using (GraphicsPath pill = Theme.RoundRect(new RectangleF(r.X + Theme.Px(3), r.Y + (r.Height - Theme.Px(16)) / 2f, Theme.Px(3), Theme.Px(16)), Theme.Px(2)))
+                        using (SolidBrush b = new SolidBrush(Theme.Accent))
+                            g.FillPath(b, pill);
+                    int textX = r.X + Theme.Px(16);
+                    if (icon != null)
+                    {
+                        TextRenderer.DrawText(g, icons[i], icon, new Rectangle(r.X + Theme.Px(12), r.Y, Theme.Px(24), r.Height), Theme.Text,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                        textX = r.X + Theme.Px(44);
+                    }
+                    TextRenderer.DrawText(g, names[i], body, new Rectangle(textX, r.Y, r.Right - textX, r.Height), Theme.Text,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                    if (badges.Contains(i))
+                        using (SolidBrush b = new SolidBrush(Theme.Accent))
+                            g.FillEllipse(b, r.Right - Theme.Px(20), r.Y + (r.Height - Theme.Px(8)) / 2f, Theme.Px(8), Theme.Px(8));
+                    if (i == sel && Focused && ShowFocusCues)
+                        ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(r, -2, -2), Theme.Accent, Theme.Back);
+                }
             }
+            if (icon != null) icon.Dispose();
+            if (sel >= 0 && sel < names.Count)
+                using (Font title = Theme.TitleFont(18f))
+                    TextRenderer.DrawText(g, names[sel], title, new Rectangle(NavW + Theme.Px(16), 0, Math.Max(1, Width - NavW - Theme.Px(16)), HeaderH), Theme.Text,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            int i = HitTab(e.Location);
+            int i = HitItem(e.Location);
             if (i >= 0) { Focus(); SelectTab(i); }
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            int i = HitTab(e.Location);
+            int i = HitItem(e.Location);
             if (i != hot) { hot = i; Invalidate(); }
-            Cursor = i >= 0 ? Cursors.Hand : Cursors.Default;
         }
 
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = -1; Invalidate(); }
@@ -403,16 +529,191 @@ namespace OpenAE5
         protected override bool IsInputKey(Keys key)
         {
             Keys k = key & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(key);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || k == Keys.Home || k == Keys.End || base.IsInputKey(key);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) { SelectTab(sel - 1); e.Handled = true; }
-            else if (e.KeyCode == Keys.Right) { SelectTab(sel + 1); e.Handled = true; }
+            if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Left) { SelectTab(sel - 1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Down || e.KeyCode == Keys.Right) { SelectTab(sel + 1); e.Handled = true; }
             else if (e.KeyCode == Keys.Home) { SelectTab(0); e.Handled = true; }
             else if (e.KeyCode == Keys.End) { SelectTab(pages.Count - 1); e.Handled = true; }
             base.OnKeyDown(e);
+        }
+    }
+
+    // Rounded button in the Windows 11 style. Colours come from the ordinary Button properties that Theme.Apply sets
+    // (BackColor, ForeColor, FlatAppearance), so tags such as "plain", "seg" and "accent" keep working.
+    class FlatButton : Button
+    {
+        bool hover, down;
+
+        public FlatButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Color fill = !Enabled ? Theme.Surface : down ? FlatAppearance.MouseDownBackColor : hover ? FlatAppearance.MouseOverBackColor : BackColor;
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+            using (GraphicsPath gp = Theme.RoundRect(r, 4))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp);
+                if (FlatAppearance.BorderSize > 0)
+                    using (Pen p = new Pen(Enabled ? FlatAppearance.BorderColor : Theme.CardEdge, 1f)) g.DrawPath(p, gp);
+            }
+            ContentAlignment a = TextAlign;
+            bool left = a == ContentAlignment.TopLeft || a == ContentAlignment.MiddleLeft || a == ContentAlignment.BottomLeft;
+            Rectangle area = new Rectangle(Padding.Left + 1, 0, Math.Max(1, Width - Padding.Horizontal - 2), Height);
+            TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Theme.Muted,
+                (left ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues)
+                using (GraphicsPath fp = Theme.RoundRect(new RectangleF(2.5f, 2.5f, Width - 5, Height - 5), 3))
+                using (Pen p = new Pen(Theme.Accent, 1.5f)) g.DrawPath(p, fp);
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            Size ts = TextRenderer.MeasureText(string.IsNullOrEmpty(Text) ? " " : Text, Font);
+            return new Size(Math.Max(Theme.Px(80), ts.Width + Padding.Horizontal + Theme.Px(28)), Math.Max(Theme.Px(32), ts.Height + Theme.Px(12)));
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; down = false; Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); down = true; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); down = false; Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    }
+
+    // A group of setting rows on a rounded card (like the cards in the Windows 11 Settings app). Row heights are
+    // fixed so the card knows its own height; Divider(row) draws a hairline under a row.
+    class CardTable : TableLayoutPanel
+    {
+        int used;
+        readonly List<int> ends = new List<int>();     // bottom edge of each row, relative to the first row
+        readonly List<int> dividers = new List<int>();
+
+        public CardTable()
+        {
+            Tag = "card";
+            Padding = new Padding(12, 6, 12, 6);
+            Margin = new Padding(0, 0, 0, 8);
+            SetStyle(ControlStyles.ResizeRedraw, true);
+        }
+
+        // Adds a row of the given height and returns its index.
+        public int NewRow(int height)
+        {
+            int r = RowCount;
+            RowCount = r + 1;
+            RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            used += height;
+            ends.Add(used);
+            Height = used + Padding.Vertical;
+            return r;
+        }
+
+        public void Divider(int row) { dividers.Add(row); }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(8)))
+            {
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, gp);
+                using (Pen p = new Pen(Theme.CardEdge, 1f)) g.DrawPath(p, gp);
+            }
+            g.SmoothingMode = SmoothingMode.None;
+            using (Pen p = new Pen(Theme.CardEdge, 1f))
+                foreach (int row in dividers)
+                    if (row >= 0 && row < ends.Count)
+                    {
+                        int y = Padding.Top + ends[row];
+                        g.DrawLine(p, 1, y, Width - 2, y);
+                    }
+        }
+    }
+
+    // Vertical, scrolling stack of cards. Cards always get the same width, with room for the scroll bar reserved
+    // whether it is showing or not, so showing it never pushes the cards sideways (no horizontal bar, no jitter).
+    class CardStack : FlowLayoutPanel
+    {
+        const int Side = 16;
+
+        public CardStack()
+        {
+            Dock = DockStyle.Fill;
+            FlowDirection = FlowDirection.TopDown;
+            WrapContents = false;
+            AutoScroll = true;
+            Padding = new Padding(Side, 2, 0, 12);
+        }
+
+        public void AddCard(Control c) { Controls.Add(c); Fit(); }
+
+        protected override void OnLayout(LayoutEventArgs levent) { Fit(); base.OnLayout(levent); }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); Fit(); }
+
+        void Fit()
+        {
+            int w = ClientSize.Width - Side * 2 - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth);
+            if (w < 60) return;
+            foreach (Control c in Controls) c.Width = w - c.Margin.Horizontal;
+        }
+    }
+
+    // Row heading with a grey description under it (like "Mono audio / Combine left and right..." in Settings).
+    class RowTitle : Control
+    {
+        public string Sub;
+        public RowTitle() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            const TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top;
+            Color fg = Enabled ? ForeColor : Theme.Muted;
+            if (string.IsNullOrEmpty(Sub))
+            {
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(2, 0, Width - 2, Height), fg, (tf & ~TextFormatFlags.Top) | TextFormatFlags.VerticalCenter);
+                return;
+            }
+            int th = TextRenderer.MeasureText("Ag", Font).Height;
+            using (Font small = new Font(Font.FontFamily, Math.Max(7f, Font.Size - 1f)))
+            {
+                int sh = TextRenderer.MeasureText("Ag", small).Height;
+                int top = (Height - th - sh - 1) / 2;
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(2, top, Width - 2, th), fg, tf);
+                TextRenderer.DrawText(g, Sub, small, new Rectangle(2, top + th + 1, Width - 2, sh), Theme.Muted, tf);
+            }
+        }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+    }
+
+    // Small rounded square showing the Windows accent colour (the Appearance row on the Profiles page).
+    class Swatch : Control
+    {
+        public Swatch() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, gp);
+                using (Pen p = new Pen(Theme.Border, 1f)) g.DrawPath(p, gp);
+            }
         }
     }
 
@@ -424,16 +725,17 @@ namespace OpenAE5
             using (Form f = new Form())
             {
                 f.Text = "OpenAE5";
+                f.AutoScaleMode = AutoScaleMode.Dpi;
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.CenterParent;
                 f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false;
                 f.ClientSize = new Size(340, 120);
-                f.Font = new Font("Segoe UI", 9f);
+                f.Font = Theme.UiFont(9.5f);
                 Lbl l = new Lbl();
                 l.Text = text;
                 l.SetBounds(18, 16, 304, 52);
-                Button yes = new Button(); yes.Text = "Yes"; yes.SetBounds(150, 78, 80, 28); yes.DialogResult = DialogResult.Yes;
-                Button no = new Button(); no.Text = "No"; no.SetBounds(240, 78, 80, 28); no.DialogResult = DialogResult.No;
+                Button yes = new FlatButton(); yes.Text = "Yes"; yes.Tag = "accent"; yes.SetBounds(150, 78, 80, 30); yes.DialogResult = DialogResult.Yes;
+                Button no = new FlatButton(); no.Text = "No"; no.SetBounds(240, 78, 80, 30); no.DialogResult = DialogResult.No;
                 f.Controls.AddRange(new Control[] { l, yes, no });
                 f.AcceptButton = yes; f.CancelButton = no;
                 Theme.Apply(f);

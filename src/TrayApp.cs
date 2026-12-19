@@ -188,9 +188,12 @@ namespace OpenAE5
 
         void ToggleScout()
         {
-            if (Card.GetDirectMode()) { Notify("Scout Mode is not available in Direct Mode"); return; }
-            try { bool now = Card.SetScoutMode(!Card.GetScoutMode()); ReloadSettings(); Refresh(); Notify("Scout Mode " + (now ? "on" : "off")); }
-            catch (Exception ex) { Fail(ex); }
+            try
+            {
+                if (Card.GetDirectMode()) { Notify("Scout Mode is not available in Direct Mode"); return; }
+                bool now = Card.SetScoutMode(!Card.GetScoutMode()); ReloadSettings(); Refresh(); Notify("Scout Mode " + (now ? "on" : "off"));
+            }
+            catch (Exception ex) { Fail(ex); }   // GetDirectMode() above must be inside too: an unhandled COM error here would crash the app
         }
 
         void ToggleAutostart()

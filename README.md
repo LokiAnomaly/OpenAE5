@@ -20,7 +20,8 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 `OpenAE5.exe --watch` is a read-only logger for debugging: it records every change of the effect and microphone parameters while you use Sound Blaster Command, and saves `OpenAE5-watch.txt` on the desktop.
 | Remember headphone gain | new; reads and writes the card's own setting, effect not yet checked |
 | Headphones via line-out (`HPOutputSelect`, from AE-7 Control) | does not work on the AE-5 Plus, so it is not offered |
-| Light / dark / follow-Windows theme, tray quick panel (left-click; can be set back to "switch output" on the Profiles tab) | new, not yet tested on hardware |
+| Light / dark / follow-Windows theme, tray quick panel (left-click; can be set back to "switch output" on the Profiles page) | works (theme confirmed by hand) |
+| Windows 11 Settings look: left navigation, card rows, toggle switches, your Windows accent colour, Mica title bar on Windows 11 (flat fallback on Windows 10) | new, not yet tested on Windows |
 | Profiles (save / load / apply at start; tray submenu) | works |
 | "Reset to defaults" on the Effects and Microphone tabs (the card's own default values); "Reset to flat" on the Equalizer tab | works |
 | Start with Windows (per-user Run key) | works |

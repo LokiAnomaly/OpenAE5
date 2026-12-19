@@ -37,7 +37,8 @@ namespace OpenAE5
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            Font = new Font("Segoe UI", 9f);
+            AutoScaleMode = AutoScaleMode.Dpi;   // fixed SetBounds layout below: scale it, don't let text clip at 125/150%
+            Font = Theme.UiFont(9.5f);
             Deactivate += delegate { HidePanel(); };
             Theme.Changed += OnTheme;
         }
@@ -96,13 +97,13 @@ namespace OpenAE5
 
             Lbl title = new Lbl();
             title.Text = "OpenAE5";
-            title.Font = new Font(Font.FontFamily, 11f, FontStyle.Bold);
+            title.Font = Theme.TitleFont(12f);
             title.SetBounds(M, y, 130, 26);
             title.TextAlign = ContentAlignment.MiddleLeft;
-            Button settings = new Button();
+            Button settings = new FlatButton();
             settings.Text = "Settings...";
             settings.Tag = "plain";
-            settings.SetBounds(W - M - 92, y, 92, 26);
+            settings.SetBounds(W - M - 96, y, 96, 28);
             settings.Click += delegate { HidePanel(); openSettings(); };
             Controls.Add(title); Controls.Add(settings);
             y += 40;
@@ -111,10 +112,10 @@ namespace OpenAE5
             bHp = Seg("Headphones", M + (W - 2 * M) / 2 + 2, y, delegate { setOutput(Card.Headphones); });
             y += 44;
 
-            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.AutoSize = true; cDirect.Location = new Point(M, y);
+            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.SetBounds(M, y, W - 2 * M, 30);
             cDirect.Click += delegate { toggleDirect(); };
-            y += 28;
-            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.AutoSize = true; cScout.Location = new Point(M, y);
+            y += 32;
+            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.SetBounds(M, y, W - 2 * M, 30);
             cScout.Click += delegate { toggleScout(); };
             y += 34;
             Controls.Add(cDirect); Controls.Add(cScout);
@@ -145,7 +146,7 @@ namespace OpenAE5
                 for (int i = 0; i < names.Count; i++)
                 {
                     string name = names[i];
-                    Button b = new Button();
+                    Button b = new FlatButton();
                     b.Text = name;
                     b.Tag = "plain";
                     b.TextAlign = ContentAlignment.MiddleLeft;
@@ -172,7 +173,7 @@ namespace OpenAE5
 
         Button Seg(string text, int x, int y, Action click)
         {
-            Button b = new Button();
+            Button b = new FlatButton();
             b.Text = text;
             b.Tag = "seg";
             b.SetBounds(x, y, (W - 2 * M) / 2 - 2, 32);
@@ -210,7 +211,7 @@ namespace OpenAE5
             spkOn = output == Card.Speakers;
             if (cDirect == null) return;
             cDirect.Checked = direct;
-            cScout.Checked = scout && !direct;
+            cScout.Checked = scout;   // show the card's real state; Enabled below greys it out in Direct Mode
             cScout.Enabled = !direct;
             Restyle();
         }
