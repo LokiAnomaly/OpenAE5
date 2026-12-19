@@ -92,7 +92,7 @@ namespace OpenAE5
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) Theme.Changed -= OnTheme;
+            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); }
             base.Dispose(disposing);
         }
 

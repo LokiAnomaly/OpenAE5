@@ -118,9 +118,12 @@ namespace OpenAE5
             add(Feature.ProcessingControl, new uint[] { 0, 1, 2, 4 });
 
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OpenAE5-watch.txt");
-            StringBuilder log = new StringBuilder();
-            log.AppendLine("OpenAE5 watch, started " + DateTime.UtcNow.ToString("u"));
-            log.AppendLine("Format: +seconds  <feature> id=<param>  <old> -> <new>   (raw hex)");
+            // Stream the log instead of accumulating it in a StringBuilder and rewriting the
+            // whole file on every change: a long watch session then costs O(1) RAM and O(line)
+            // IO per change, not O(session) RAM and O(n^2) IO.
+            try { File.WriteAllText(path, "OpenAE5 watch, started " + DateTime.UtcNow.ToString("u") + Environment.NewLine
+                                            + "Format: +seconds  <feature> id=<param>  <old> -> <new>   (raw hex)" + Environment.NewLine, Encoding.UTF8); }
+            catch (Exception) { }
             object gate = new object();
             System.Threading.ManualResetEvent stopEvent = new System.Threading.ManualResetEvent(false);
             Dictionary<string, uint> last = new Dictionary<string, uint>();
@@ -147,8 +150,7 @@ namespace OpenAE5
                             : "start  " + Card.FeatureName(it.Key) + " (" + it.Key.ToString("X8") + ") id=" + it.Value + " = " + v + "   (" + v.ToString("X8") + ")";
                         lock (gate)
                         {
-                            log.AppendLine(line);
-                            try { File.WriteAllText(path, log.ToString(), Encoding.UTF8); } catch (Exception) { }
+                            try { File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8); } catch (Exception) { }
                         }
                     }
                     System.Threading.Thread.Sleep(120);
@@ -161,7 +163,7 @@ namespace OpenAE5
             th.Join(2000);
             stopEvent.Dispose();
             try { Marshal.ReleaseComObject(watchCore); } catch (Exception) { }
-            lock (gate) { try { File.WriteAllText(path, log.ToString(), Encoding.UTF8); } catch (Exception) { } }
+            // Every line was already flushed by the watch thread; nothing left to write.
             MessageBox.Show("Saved:\n" + path + "\n\nAttach it to your issue.", "OpenAE5 watch");
             return 0;
         }

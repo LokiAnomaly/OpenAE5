@@ -253,16 +253,22 @@ namespace OpenAE5
         }
 
         // Pixels at the current display scale, for the controls that draw themselves.
-        // Read fresh on every call: .NET 4.0 has no DPI-changed event, so a cached value froze the
-        // first monitor's scale and stayed wrong after a monitor / DPI change. This is paint-time
-        // only, so the extra GetDC is negligible.
+        // .NET 4.0 has no DPI-changed event, so the scale is cached for at most a second:
+        // long enough that a paint storm does not pay a GetDC per call, short enough that a
+        // monitor / DPI change is picked up within a second instead of never.
+        static float pxScale = 1f;
+        static int pxScaleTick;
         public static int Px(int v)
         {
-            float scale = 1f;
-            try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f; }
-            catch (Exception) { scale = 1f; }
-            if (scale < 1f) scale = 1f;
-            return (int)Math.Round(v * scale);
+            int now = Environment.TickCount;
+            if (now - pxScaleTick > 1000)
+            {
+                pxScaleTick = now;
+                try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) pxScale = g.DpiX / 96f; }
+                catch (Exception) { pxScale = 1f; }
+                if (pxScale < 1f) pxScale = 1f;
+            }
+            return (int)Math.Round(v * pxScale);
         }
 
         // ---- recolouring ----
