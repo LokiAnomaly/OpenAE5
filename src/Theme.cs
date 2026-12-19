@@ -26,10 +26,7 @@ namespace OpenAE5
     // Small key=value file for interface choices (kept apart from settings.txt, which Profiles rewrites as a whole).
     static class AppSettings
     {
-        static string PathOf()
-        {
-            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenAE5"), "ui.txt");
-        }
+        static string PathOf() { return AppPaths.FileInRoot("ui.txt"); }
 
         static Dictionary<string, string> Read()
         {
@@ -241,9 +238,7 @@ namespace OpenAE5
         }
 
         // ---- native bits: dark scroll bars and dark title bar (Windows 10 1809 and later; ignored elsewhere) ----
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr hWnd, string appName, string idList);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        // P/Invoke declarations live in NativeMethods; call sites are qualified below.
 
         static void ScrollBars(Control c)
         {
@@ -256,7 +251,7 @@ namespace OpenAE5
 
         static void SetScrollTheme(Control c)
         {
-            try { SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); }
+            try { NativeMethods.SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); }
             catch (Exception) { }
         }
 
@@ -274,12 +269,12 @@ namespace OpenAE5
             try
             {
                 int on = Dark ? 1 : 0;
-                if (DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0)   // DWMWA_USE_IMMERSIVE_DARK_MODE (19 before build 18985)
-                    DwmSetWindowAttribute(f.Handle, 19, ref on, 4);
+                if (NativeMethods.DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0)   // DWMWA_USE_IMMERSIVE_DARK_MODE (19 before build 18985)
+                    NativeMethods.DwmSetWindowAttribute(f.Handle, 19, ref on, 4);
                 if (redraw && f.Visible)   // make the already visible caption repaint now
                 {
-                    SendMessage(f.Handle, 0x86, IntPtr.Zero, IntPtr.Zero);        // WM_NCACTIVATE off
-                    SendMessage(f.Handle, 0x86, (IntPtr)1, IntPtr.Zero);          // and on again
+                    NativeMethods.SendMessage(f.Handle, 0x86, IntPtr.Zero, IntPtr.Zero);        // WM_NCACTIVATE off
+                    NativeMethods.SendMessage(f.Handle, 0x86, (IntPtr)1, IntPtr.Zero);          // and on again
                 }
             }
             catch (Exception) { }

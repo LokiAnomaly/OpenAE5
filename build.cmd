@@ -1,6 +1,8 @@
 @echo off
 rem Builds bin\OpenAE5.exe with the C# compiler that ships with Windows (no SDK needed).
 rem Must be 32-bit (x86): the sound card's COM server is 32-bit only.
+if "%windir%"=="" set "windir=%SystemRoot%"
+if "%windir%"=="" set "windir=C:\Windows"
 set CSC=%windir%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 if not exist "%CSC%" (
   echo Could not find %CSC%

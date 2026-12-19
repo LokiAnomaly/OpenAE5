@@ -27,8 +27,6 @@ namespace OpenAE5
         Lbl status;
         string pendingStatus = "";
 
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
-
         public int LastHidden;   // Environment.TickCount of the last hide; the tray uses it to tell "click closes" from "click opens"
 
         public QuickPanel(Action<uint> setOutput, Action toggleDirect, Action toggleScout, Action<string> loadProfile, Action openSettings)
@@ -169,7 +167,7 @@ namespace OpenAE5
             Restyle();
             ResumeLayout();
             Theme.TitleBar(this);   // harmless on a borderless window; keeps the call path in one place
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { }   // rounded corners on Windows 11
+            try { int round = 2; NativeMethods.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { }   // rounded corners on Windows 11
         }
 
         Button Seg(string text, int x, int y, Action click)

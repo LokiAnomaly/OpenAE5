@@ -97,11 +97,8 @@ namespace OpenAE5
             return failed;
         }
 
-        static string Root()
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenAE5");
-        }
-        static string Dir() { return Path.Combine(Root(), "profiles"); }
+        static string Root() { return AppPaths.Root(); }
+        static string Dir() { return AppPaths.ProfilesDir(); }
         static string FileOf(string name) { return Path.Combine(Dir(), CleanName(name) + ".txt"); }
 
         // Letters, digits, space and . _ - only (profile names become file names).
@@ -109,7 +106,7 @@ namespace OpenAE5
         {
             StringBuilder sb = new StringBuilder();
             foreach (char c in (name ?? "").Trim())
-                if (char.IsLetterOrDigit(c) || c == ' ' || c == '.' || c == '_' || c == '-') sb.Append(c);
+                sb.Append(char.IsLetterOrDigit(c) || c == ' ' || c == '.' || c == '_' || c == '-' ? c : '-');
             string s = sb.ToString().Trim().TrimEnd('.');
             return s.Length > 40 ? s.Substring(0, 40).Trim() : s;
         }
@@ -244,9 +241,29 @@ namespace OpenAE5
             return !float.IsNaN(lo) && !float.IsNaN(hi) && !float.IsInfinity(lo) && !float.IsInfinity(hi) && lo <= hi;
         }
 
+        // Wraps a range lookup so each (feature, id) is asked at most once per file verification.
+        // Without this, every profile line paid a GetParamInfo round-trip (and a reconnect if it failed).
+        static RangeFn CacheRange(RangeFn range)
+        {
+            if (range == null) return null;
+            Dictionary<ulong, RangeResult> seen = new Dictionary<ulong, RangeResult>();
+            return delegate(uint f, uint id, out uint min, out uint max)
+            {
+                ulong k = Key(f, id);
+                RangeResult r;
+                if (seen.TryGetValue(k, out r)) { min = r.Min; max = r.Max; return r.Ok; }
+                bool ok = range(f, id, out min, out max);
+                seen[k] = new RangeResult { Ok = ok, Min = min, Max = max };
+                return ok;
+            };
+        }
+
+        struct RangeResult { public bool Ok; public uint Min; public uint Max; }
+
         // Reads and fully verifies a profile file. Throws ProfileInvalidException and touches nothing on any problem.
         static List<Checked> ReadVerified(string path, RangeFn range)
         {
+            range = CacheRange(range);
             FileInfo fi = new FileInfo(path);
             if (!fi.Exists) throw new FileNotFoundException("Profile not found: " + Path.GetFileNameWithoutExtension(path));
             if (fi.Length > MaxProfileBytes) throw new ProfileInvalidException("Profile file is too large.");
@@ -261,7 +278,7 @@ namespace OpenAE5
                 n++;
                 string line = raw.Trim();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
-                Checked c = CheckLine(line, range);
+                Checked c = CheckLine(line, range);   // range is the cached wrapper above
                 if (c.Error != null) { errors.Add("line " + n + ": " + c.Error); continue; }
                 if (!c.Skip) good.Add(c);
             }
@@ -349,7 +366,7 @@ namespace OpenAE5
         }
 
         // ---- startup profile (settings.txt: "startupProfile=<name>") ----
-        static string SettingsPath() { return Path.Combine(Root(), "settings.txt"); }
+        static string SettingsPath() { return AppPaths.FileInRoot("settings.txt"); }
 
         public static string StartupProfile
         {

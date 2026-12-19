@@ -54,6 +54,8 @@ namespace OpenAE5
 
         public SettingsForm()
         {
+            // Scale with the display's DPI instead of staying 96-dpi-sized on 125/150% displays.
+            AutoScaleMode = AutoScaleMode.Dpi;
             Text = "OpenAE5 settings";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }   // the icon embedded in the exe
             StartPosition = FormStartPosition.CenterScreen;
@@ -159,6 +161,28 @@ namespace OpenAE5
         }
 
         // ---------------- Effects (SBX) ----------------
+        // Tab contents as data: adding an effect is one row here, not another block of control code.
+        struct FxSliderDef
+        {
+            public string Name; public uint ParamId; public float Min, Max; public int Scale;
+            public FxSliderDef(string name, uint paramId, float min, float max, int scale)
+            { Name = name; ParamId = paramId; Min = min; Max = max; Scale = scale; }
+        }
+        struct EffectDef
+        {
+            public string Name; public uint Feature; public FxSliderDef[] Sliders; public bool HasMode;
+            public EffectDef(string name, uint feature, FxSliderDef[] sliders, bool hasMode)
+            { Name = name; Feature = feature; Sliders = sliders; HasMode = hasMode; }
+        }
+        static readonly EffectDef[] Effects =
+        {
+            new EffectDef("Surround", Feature.Cmss3d, new FxSliderDef[] { new FxSliderDef("Immersion", FxParam.Strength, 0f, 1f, 100) }, false),
+            new EffectDef("Crystalizer", Feature.Crystalizer, new FxSliderDef[] { new FxSliderDef("Level", FxParam.Strength, 0f, 1f, 100) }, false),
+            new EffectDef("Bass (X-Bass)", Feature.XBass, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100), new FxSliderDef("Frequency", FxParam.XBassFreq, 10f, 1000f, 1) }, false),
+            new EffectDef("Smart Volume", Feature.SmartVolume, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100) }, true),
+            new EffectDef("Dialog Plus", Feature.DialogPlus, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100) }, false),
+        };
+
         Panel BuildEffectsTab()
         {
             Panel page = tabs.AddPage("Effects");
@@ -170,24 +194,14 @@ namespace OpenAE5
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
             t.Padding = new Padding(8);
             int r = 0;
-
-            AddFxHeader(t, ref r, "Surround", Feature.Cmss3d);
-            AddFxSlider(t, ref r, "Immersion", Feature.Cmss3d, FxParam.Strength, 0f, 1f, 100, "0%");
-
-            AddFxHeader(t, ref r, "Crystalizer", Feature.Crystalizer);
-            AddFxSlider(t, ref r, "Level", Feature.Crystalizer, FxParam.Strength, 0f, 1f, 100, "0%");
-
-            AddFxHeader(t, ref r, "Bass (X-Bass)", Feature.XBass);
-            AddFxSlider(t, ref r, "Strength", Feature.XBass, FxParam.Strength, 0f, 1f, 100, "0%");
-            AddFxSlider(t, ref r, "Frequency", Feature.XBass, FxParam.XBassFreq, 10f, 1000f, 1, "0 Hz");
-
-            AddFxHeader(t, ref r, "Smart Volume", Feature.SmartVolume);
-            AddFxSlider(t, ref r, "Strength", Feature.SmartVolume, FxParam.Strength, 0f, 1f, 100, "0%");
-            AddFxMode(t, ref r, "Mode", Feature.SmartVolume, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
-
-            AddFxHeader(t, ref r, "Dialog Plus", Feature.DialogPlus);
-            AddFxSlider(t, ref r, "Strength", Feature.DialogPlus, FxParam.Strength, 0f, 1f, 100, "0%");
-
+            foreach (EffectDef def in Effects)
+            {
+                AddFxHeader(t, ref r, def.Name, def.Feature);
+                foreach (FxSliderDef s in def.Sliders)
+                    AddFxSlider(t, ref r, s.Name, def.Feature, s.ParamId, s.Min, s.Max, s.Scale, "");
+                if (def.HasMode)
+                    AddFxMode(t, ref r, "Mode", def.Feature, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
+            }
             AddFiller(t);
             page.Controls.Add(t);
             page.Controls.Add(ResetBar(Profiles.EffectItems, "Effects"));
@@ -209,6 +223,12 @@ namespace OpenAE5
             AddToggle(t, ref row, name, feature, FxParam.Enable, true);
         }
 
+        static bool IsMicFeature(uint feature)
+        {
+            return feature == Feature.NoiseReduction || feature == Feature.Aec
+                || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx;
+        }
+
         // A bool parameter shown as a check box that spans the whole row.
         void AddToggle(TableLayoutPanel t, ref int row, string name, uint feature, uint paramId, bool bold)
         {
@@ -222,8 +242,7 @@ namespace OpenAE5
                 if (loading) return;
                 try
                 {
-                    bool mic = paramId == FxParam.Enable && (feature == Feature.NoiseReduction || feature == Feature.Aec
-                                                           || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx);
+                    bool mic = paramId == FxParam.Enable && IsMicFeature(feature);
                     bool back = mic ? Card.SetMicEffect(feature, cb.Checked) : Card.SetBool(feature, paramId, cb.Checked);
                     if (mic) RefreshMicChecks();
                     Say(name + (back ? " on" : " off"));
@@ -231,8 +250,7 @@ namespace OpenAE5
                 catch (Exception ex) { Say(name + " failed: " + ex.Message); }
             };
             fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
-            if (paramId == FxParam.Enable && (feature == Feature.NoiseReduction || feature == Feature.Aec
-                                           || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx))
+            if (paramId == FxParam.Enable && IsMicFeature(feature))
                 micChecks.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             t.Controls.Add(cb, 0, row);
             t.SetColumnSpan(cb, 3);
@@ -257,13 +275,16 @@ namespace OpenAE5
             Label val = new Lbl();
             val.Dock = DockStyle.Fill;
             val.TextAlign = ContentAlignment.MiddleRight;
-            bar.ValueChanged += delegate
+            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
             {
                 float v = bar.Value / (float)scale;
                 val.Text = scale == 100 ? ((int)Math.Round(v * 100)).ToString(CultureInfo.InvariantCulture) + "%"
                                         : ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) + " Hz";
+            };
+            bar.ValueCommitted += delegate
+            {
                 if (loading) return;
-                try { Card.SetFloat(feature, paramId, v); }
+                try { Card.SetFloat(feature, paramId, bar.Value / (float)scale); }
                 catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
             };
             fxLoaders.Add(delegate
@@ -296,7 +317,7 @@ namespace OpenAE5
             {
                 bool refused = false;
                 try { Card.GetBool(kv.Key, FxParam.Enable); }
-                catch (Exception ex) { refused = ex.Message.Contains("0x80070005"); }
+                catch (Exception ex) { refused = Card.IsDenied(ex); }
                 foreach (Control c in kv.Value) c.Enabled = !refused;
             }
         }
@@ -346,6 +367,25 @@ namespace OpenAE5
         }
 
         // ---------------- Microphone ----------------
+        struct MicRangeDef
+        {
+            public string Name; public uint ParamId; public float Min, Max, Step, Display; public string NumFmt, Unit;
+            public MicRangeDef(string name, uint paramId, float min, float max, float step, float display, string numFmt, string unit)
+            { Name = name; ParamId = paramId; Min = min; Max = max; Step = step; Display = display; NumFmt = numFmt; Unit = unit; }
+        }
+        struct MicDef
+        {
+            public string Name; public uint Feature; public MicRangeDef[] Ranges;
+            public MicDef(string name, uint feature, MicRangeDef[] ranges) { Name = name; Feature = feature; Ranges = ranges; }
+        }
+        static readonly MicDef[] MicEffects =
+        {
+            new MicDef("Noise Reduction", Feature.NoiseReduction, new MicRangeDef[] { new MicRangeDef("Strength", MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
+            new MicDef("Acoustic Echo Cancellation", Feature.Aec, new MicRangeDef[0]),
+            new MicDef("Smart Volume", Feature.MicSmartVolume, new MicRangeDef[] { new MicRangeDef("Strength", MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
+            new MicDef("Voice Morph", Feature.VoiceFx, new MicRangeDef[] { new MicRangeDef("Formant 1", MicParam.Formant1, 200f, 800f, 1f, 1f, "0", " Hz"), new MicRangeDef("Formant 2", MicParam.Formant2, 800f, 1800f, 1f, 1f, "0", " Hz"), new MicRangeDef("Formant 3", MicParam.Formant3, 1600f, 2750f, 1f, 1f, "0", " Hz"), new MicRangeDef("Pitch", MicParam.PitchMod, 0.25f, 4f, 0.01f, 1f, "0.00", "x"), new MicRangeDef("Envelope", MicParam.EnvelopeMod, 0.4f, 2f, 0.01f, 1f, "0.00", "x"), new MicRangeDef("Pitch variability", MicParam.PitchVariability, -1f, 5f, 0.01f, 1f, "0.00", ""), new MicRangeDef("Quiver depth", MicParam.QuiverDepth, 0f, 0.2f, 0.005f, 1f, "0.000", ""), new MicRangeDef("Contour depth", MicParam.ContourDepth, 0f, 0.4f, 0.005f, 1f, "0.000", "") }),
+        };
+
         Panel BuildMicTab()
         {
             Panel page = tabs.AddPage("Microphone");
@@ -363,24 +403,13 @@ namespace OpenAE5
             t.Padding = new Padding(8);
             int r = 0;
 
-            // Same names and order as Command's "Voice Clarity" group
-            AddFxHeader(t, ref r, "Noise Reduction", Feature.NoiseReduction);
-            AddRangeSlider(t, ref r, "Strength", Feature.NoiseReduction, MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%");
-
-            AddFxHeader(t, ref r, "Acoustic Echo Cancellation", Feature.Aec);
-
-            AddFxHeader(t, ref r, "Smart Volume", Feature.MicSmartVolume);
-            AddRangeSlider(t, ref r, "Strength", Feature.MicSmartVolume, MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%");
-
-            AddFxHeader(t, ref r, "Voice Morph", Feature.VoiceFx);   // Command's name for Voice FX
-            AddRangeSlider(t, ref r, "Formant 1", Feature.VoiceFx, MicParam.Formant1, 200f, 800f, 1f, 1f, "0", " Hz");
-            AddRangeSlider(t, ref r, "Formant 2", Feature.VoiceFx, MicParam.Formant2, 800f, 1800f, 1f, 1f, "0", " Hz");
-            AddRangeSlider(t, ref r, "Formant 3", Feature.VoiceFx, MicParam.Formant3, 1600f, 2750f, 1f, 1f, "0", " Hz");
-            AddRangeSlider(t, ref r, "Pitch", Feature.VoiceFx, MicParam.PitchMod, 0.25f, 4f, 0.01f, 1f, "0.00", "x");
-            AddRangeSlider(t, ref r, "Envelope", Feature.VoiceFx, MicParam.EnvelopeMod, 0.4f, 2f, 0.01f, 1f, "0.00", "x");
-            AddRangeSlider(t, ref r, "Pitch variability", Feature.VoiceFx, MicParam.PitchVariability, -1f, 5f, 0.01f, 1f, "0.00", "");
-            AddRangeSlider(t, ref r, "Quiver depth", Feature.VoiceFx, MicParam.QuiverDepth, 0f, 0.2f, 0.005f, 1f, "0.000", "");
-            AddRangeSlider(t, ref r, "Contour depth", Feature.VoiceFx, MicParam.ContourDepth, 0f, 0.4f, 0.005f, 1f, "0.000", "");
+            // Same names and order as Command's "Voice Clarity" group; contents as data (see Effects).
+            foreach (MicDef def in MicEffects)
+            {
+                AddFxHeader(t, ref r, def.Name, def.Feature);
+                foreach (MicRangeDef s in def.Ranges)
+                    AddRangeSlider(t, ref r, s.Name, def.Feature, s.ParamId, s.Min, s.Max, s.Step, s.Display, s.NumFmt, s.Unit);
+            }
 
             scroll.Controls.Add(t);
             page.Controls.Add(scroll);
@@ -407,12 +436,15 @@ namespace OpenAE5
             Label val = new Lbl();
             val.Dock = DockStyle.Fill;
             val.TextAlign = ContentAlignment.MiddleRight;
-            bar.ValueChanged += delegate
+            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
             {
                 float v = Math.Min(max, min + bar.Value * step);
                 val.Text = (v * display).ToString(numFmt, CultureInfo.InvariantCulture) + unit;
+            };
+            bar.ValueCommitted += delegate
+            {
                 if (loading) return;
-                try { Card.SetFloat(feature, paramId, v); }
+                try { Card.SetFloat(feature, paramId, Math.Min(max, min + bar.Value * step)); }
                 catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
             };
             fxLoaders.Add(delegate
@@ -518,12 +550,14 @@ namespace OpenAE5
             val.Dock = DockStyle.Fill;
             val.TextAlign = ContentAlignment.MiddleRight;
             val.Text = "0.0 dB";
-            bar.ValueChanged += delegate
+            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
             {
-                float db = bar.Value / 2f;
-                val.Text = FormatDb(db);
+                val.Text = FormatDb(bar.Value / 2f);
+            };
+            bar.ValueCommitted += delegate
+            {
                 if (loading) return;
-                try { Card.SetFloat(Feature.GraphicEq, paramId, db); }
+                try { Card.SetFloat(Feature.GraphicEq, paramId, bar.Value / 2f); }
                 catch (Exception ex) { Say("EQ write failed: " + ex.Message); }
             };
             t.Controls.Add(l, 0, row);
@@ -538,14 +572,31 @@ namespace OpenAE5
 
         void ResetEq()
         {
-            tbPreamp.Value = 0;                                   // each ValueChanged writes to the card
-            for (int i = 0; i < EqParam.BandCount; i++) tbBands[i].Value = 0;
-            Say("EQ reset to flat");
+            // Move every bar first (labels only, no card writes), then write each value exactly once.
+            loading = true;
+            try
+            {
+                tbPreamp.Value = 0;
+                for (int i = 0; i < EqParam.BandCount; i++) tbBands[i].Value = 0;
+            }
+            finally { loading = false; }
+            int failed = 0;
+            try { Card.SetFloat(Feature.GraphicEq, EqParam.Preamp, 0f); } catch (Exception) { failed++; }
+            for (int i = 0; i < EqParam.BandCount; i++)
+            {
+                try { Card.SetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i, 0f); } catch (Exception) { failed++; }
+            }
+            Say(failed == 0 ? "EQ reset to flat" : "EQ reset to flat: " + failed + " values could not be written");
         }
 
         // ---------------- load / write ----------------
         void LoadFromCard()
         {
+            // Card reads can block briefly on a denied retry; show it instead of freezing silently.
+            // (Full background-thread I/O was deferred: the COM interface and control updates are
+            // both STA/UI-affine, so this is a busy indicator, not a thread move.)
+            Cursor prevCursor = Cursor;
+            Cursor = Cursors.WaitCursor;
             loading = true;
             try
             {
@@ -573,7 +624,7 @@ namespace OpenAE5
                 Say("Could not read the card: " + ex.Message + (retries < 3 ? " (retrying)" : ""));
                 if (retries++ < 3) retry.Start();
             }
-            finally { loading = false; }
+            finally { loading = false; Cursor = prevCursor; }
         }
 
         // EQ and effect values, re-read from the card. Call with `loading` already set.
@@ -587,7 +638,7 @@ namespace OpenAE5
                 try { a(); }
                 catch (Exception ex)
                 {
-                    if (ex.Message.Contains("0x80070005")) return;   // refused per feature; listed below by name
+                    if (Card.IsDenied(ex)) return;   // refused per feature; listed below by name
                     if (!bad.Contains(ex.Message)) bad.Add(ex.Message);
                 }
             };
@@ -795,6 +846,8 @@ namespace OpenAE5
         void WriteDirect()
         {
             if (loading) return;
+            Cursor prevCursor = Cursor;
+            Cursor = Cursors.WaitCursor;
             loading = true; // the card may change effect values along with the master switch; re-read them without writing back
             try
             {
@@ -813,7 +866,7 @@ namespace OpenAE5
                 // part of the switch may have gone through; show what the card really holds (loading is still set, so nothing is written)
                 try { bool now = Card.GetDirectMode(); cbDirect.Checked = now; ShowDspTabs(now); LoadDsp(); } catch (Exception) { }
             }
-            finally { loading = false; }
+            finally { loading = false; Cursor = prevCursor; }
         }
 
         // Diagnostic: Command's Direct Mode also showed different speaker-config values in the dumps

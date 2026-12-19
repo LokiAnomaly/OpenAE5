@@ -158,6 +158,21 @@ static class T {
       Ok(File.ReadAllLines(ap).Length == 1 && File.ReadAllLines(ap)[0] == "replaced", "atomic write: overwrite replaces, not appends");
       Ok(Directory.GetFiles(Path.GetDirectoryName(ap), "openae5-atomic-*tmp*").Length == 0, "atomic write: no temp files left behind");
     } finally { try { File.Delete(ap); } catch (Exception) { } }
+
+    // --- CleanName: invalid chars become '-', so distinct names stay distinct ---
+    Ok(Profiles.CleanName("My Profile!") == "My Profile-" && Profiles.CleanName("My Profile!") != Profiles.CleanName("My Profile"), "CleanName: 'My Profile!' does not collide with 'My Profile'");
+    Ok(Profiles.CleanName("a/b\\c") == "a-b-c", "CleanName: separators replaced, not dropped");
+    Ok(Profiles.CleanName("  spaced  ") == "spaced" && Profiles.CleanName("...") == "", "CleanName: trims, dots-only becomes empty");
+
+    // --- ReadVerified caches ranges: one lookup per distinct (feature, id), not per line ---
+    int[] rangeCalls = new int[1];
+    Profiles.RangeFn counting = delegate(uint f, uint id, out uint min, out uint max) { rangeCalls[0]++; return Range(f, id, out min, out max); };
+    string cp = TmpFile(new[] { L(Feature.Cmss3d, 1, ParamType.Float, F(0.5f)), L(Feature.Cmss3d, 1, ParamType.Float, F(0.6f)), L(Feature.SmartVolume, 2, ParamType.Dword, 1) });
+    try {
+      var verified = (List<Profiles.Checked>)read.Invoke(null, new object[] { cp, counting });
+      Ok(verified.Count == 3 && rangeCalls[0] == 2, "range cache: 3 lines, 2 distinct params, " + rangeCalls[0] + " range lookups (expected 2)");
+    } catch (TargetInvocationException tie) { Ok(false, "range cache: threw " + tie.InnerException); }
+    finally { File.Delete(cp); }
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

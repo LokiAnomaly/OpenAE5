@@ -52,6 +52,11 @@ namespace OpenAE5
         bool dragging, hover;
         public bool FillFromZero;
         public event EventHandler ValueChanged;
+        // Raised once per user gesture (mouse release, key press, wheel notch), not on every
+        // intermediate ValueChanged during a drag. Card writes belong here; labels belong in ValueChanged.
+        public event EventHandler ValueCommitted;
+
+        void RaiseCommitted() { EventHandler h = ValueCommitted; if (h != null) h(this, EventArgs.Empty); }
 
         public Slider()
         {
@@ -138,9 +143,11 @@ namespace OpenAE5
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            bool wasDragging = dragging;
             dragging = false;
             Capture = false;
             Invalidate();
+            if (wasDragging) RaiseCommitted();   // one write per drag, not one per mouse-move
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
@@ -155,6 +162,7 @@ namespace OpenAE5
             if (Focused)
             {
                 SetValue(val + (e.Delta > 0 ? 1 : -1));
+                RaiseCommitted();
                 if (h != null) h.Handled = true;   // only steal the wheel while focused; otherwise the page scrolls
             }
             else base.OnMouseWheel(e);
@@ -183,6 +191,7 @@ namespace OpenAE5
                 case Keys.Home: SetValue(min); e.Handled = true; break;
                 case Keys.End: SetValue(max); e.Handled = true; break;
             }
+            if (e.Handled) RaiseCommitted();
             base.OnKeyDown(e);
         }
     }
@@ -394,13 +403,15 @@ namespace OpenAE5
         protected override bool IsInputKey(Keys key)
         {
             Keys k = key & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || base.IsInputKey(key);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(key);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Left) { SelectTab(sel - 1); e.Handled = true; }
             else if (e.KeyCode == Keys.Right) { SelectTab(sel + 1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Home) { SelectTab(0); e.Handled = true; }
+            else if (e.KeyCode == Keys.End) { SelectTab(pages.Count - 1); e.Handled = true; }
             base.OnKeyDown(e);
         }
     }

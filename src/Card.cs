@@ -79,10 +79,17 @@ namespace OpenAE5
         // the UI thread and therefore must not touch the shared `core`).
         internal static uint ReadParam(ISoundCore c, uint feature, uint id) { return ReadRaw(c, feature, id); }
 
-        static bool IsDenied(Exception ex)
+        // True when the exception chain contains a COM E_ACCESSDENIED (0x80070005). Retry wraps
+        // failures in a plain Exception, so callers must walk InnerException - never match on
+        // Message text, which is a display string, not a contract. The one place this check lives.
+        public static bool IsDenied(Exception ex)
         {
-            COMException ce = ex as COMException;
-            return (ce != null && ce.ErrorCode == unchecked((int)0x80070005)) || ex.Message.Contains("0x80070005");
+            for (Exception e = ex; e != null; e = e.InnerException)
+            {
+                COMException ce = e as COMException;
+                if (ce != null && ce.ErrorCode == unchecked((int)0x80070005)) return true;
+            }
+            return false;
         }
 
         // The driver answers E_ACCESSDENIED for a moment while it reconfigures (e.g. right after the speaker layout
@@ -106,7 +113,8 @@ namespace OpenAE5
                         lock (denied) denied[feature] = Environment.TickCount;
                         throw new Exception(ex.Message + " [" + what + " " + FeatureName(feature) + " param " + id + "]", ex);
                     }
-                    System.Threading.Thread.Sleep(250);
+                    // Short first pause (the driver usually clears the denial quickly), then longer ones.
+                    System.Threading.Thread.Sleep(i == 0 ? 100 : 250);
                 }
             }
         }
@@ -200,35 +208,34 @@ namespace OpenAE5
 
         struct RangeResult { public bool Ok; public uint Min; public uint Max; }
 
-        // One range read on the shared connection, reconnecting once on failure. Caller must hold `gate`.
+        // One range read on the shared connection, reconnecting once on failure. Throws if both
+        // attempts fail (unlike before: swallowing here hid denied errors from Retry). Caller must hold `gate`.
         static RangeResult RangeOnce(uint feature, uint id)
         {
+            if (core == null) core = Open(endpoint);
             try
             {
-                if (core == null) core = Open(endpoint);
                 uint mn, mx;
                 ReadRange(core, feature, id, out mn, out mx);
                 return new RangeResult { Ok = true, Min = mn, Max = mx };
             }
             catch (Exception)
             {
-                try
-                {
-                    DropCoreLocked(); core = Open(endpoint);
-                    uint mn, mx;
-                    ReadRange(core, feature, id, out mn, out mx);
-                    return new RangeResult { Ok = true, Min = mn, Max = mx };
-                }
-                catch (Exception) { return new RangeResult(); }
+                DropCoreLocked(); core = Open(endpoint);
+                uint mn, mx;
+                ReadRange(core, feature, id, out mn, out mx);
+                return new RangeResult { Ok = true, Min = mn, Max = mx };
             }
         }
 
         // The range the card reports for a parameter (raw encoding as in GetRaw: floats are IEEE bits).
-        // Returns false if the card cannot tell.
+        // Returns false if the card cannot tell. Goes through Retry like the other accessors, so a
+        // transient "access denied" is retried instead of silently rejecting a valid profile line.
         public static bool TryGetRangeRaw(uint feature, uint id, out uint min, out uint max)
         {
-            RangeResult r;
-            lock (gate) r = RangeOnce(feature, id);
+            RangeResult r = new RangeResult();
+            try { Retry<bool>("read range", feature, id, delegate { lock (gate) { r = RangeOnce(feature, id); return r.Ok; } }); }
+            catch (Exception) { min = 0; max = 0; return false; }
             min = r.Min; max = r.Max;
             return r.Ok;
         }
@@ -442,10 +449,7 @@ namespace OpenAE5
             catch (Exception) { return MultichannelConfig; }
         }
 
-        static string SavedPath()
-        {
-            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenAE5"), "direct-saved.txt");
-        }
+        static string SavedPath() { return AppPaths.FileInRoot("direct-saved.txt"); }
 
         // Set when the last Direct Mode switch could not write the speaker layout (the effects part still worked).
         public static string DirectNote = "";
@@ -644,20 +648,25 @@ namespace OpenAE5
                     {
                         if (k == null) continue;
                         object state = k.GetValue("DeviceState");
-                        if (state == null || Convert.ToInt32(state) != 1) continue; // 1 = active
+                        int stateInt;
+                        try { stateInt = Convert.ToInt32(state); } catch (Exception) { continue; }
+                        if (state == null || stateInt != 1) continue; // 1 = active
                         using (RegistryKey props = k.OpenSubKey("Properties"))
                         {
                             if (props == null) continue;
-                            string model = null; bool isSpeakers = false;
+                            string model = null; bool isSpeakers = false; bool together = false;
                             foreach (string vn in props.GetValueNames())
                             {
                                 string s = props.GetValue(vn) as string;
                                 if (s == null) continue;
                                 foreach (string m in Models)
+                                {
                                     if (model == null && s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0) model = m;
+                                    if (s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0 && s.IndexOf("Speakers", StringComparison.OrdinalIgnoreCase) >= 0) together = true;
+                                }
                                 if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) isSpeakers = true;
                             }
-                            if (model != null && isSpeakers) { ModelName = model; return "{0.0.0.00000000}." + name; }
+                            if (together || (model != null && isSpeakers)) { ModelName = model; return "{0.0.0.00000000}." + name; }
                         }
                     }
                 }
