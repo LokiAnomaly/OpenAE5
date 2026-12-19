@@ -16,6 +16,7 @@ the Creative app uses, so it needs Creative's **driver** installed, but not Crea
 | Direct Mode in the tray menu and Ctrl+Alt+F11 | works |
 | Microphone tab: mic effects master, Noise Reduction, Acoustic Echo Cancellation, Smart Volume, Voice Morph | works |
 | Other cards (AE-3, AE-7, AE-9) are now matched by name | untested - run `OpenAE5.exe --dump --redact` and send it (the dump includes a feature-capability probe) |
+
 `OpenAE5.exe --watch` is a read-only logger for debugging: it records every change of the effect and microphone parameters while you use Sound Blaster Command, and saves `OpenAE5-watch.txt` on the desktop.
 | Remember headphone gain | new; reads and writes the card's own setting, effect not yet checked |
 | Headphones via line-out (`HPOutputSelect`, from AE-7 Control) | does not work on the AE-5 Plus, so it is not offered |
