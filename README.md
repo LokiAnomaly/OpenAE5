@@ -44,6 +44,7 @@ The app is a single 32-bit executable. The exe is not code-signed, so Windows Sm
 - Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”.
 - **Direct Mode** — bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. EQ, Effects, and Microphone tabs are greyed out while it is on.
 - **Scout Mode** — brings out quiet sounds such as footsteps. Forced off in Direct Mode.
+- Settings survive a reboot without Sound Blaster Command running.
 
 ### Equalizer and effects
 
@@ -208,7 +209,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 
 | Model | Status |
 | --- | --- |
-| **AE-5 Plus** | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones), profiles, microphone, Scout Mode |
+| **AE-5 Plus** | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
 | AE-5 | Matched by name only — untested |
 | AE-7, AE-9, AE-3 | Matched by name only — untested |
 
@@ -226,11 +227,9 @@ Bug reports: use the bug template, include your card model and Windows version, 
 
 ## Known limitations
 
-- **Direct Mode with Speakers** uses a different speaker layout (`0x10003003`) that is not yet tested.
 - **Speaker calibrator** (`0x10000100`) is probed in `--dump` only; its parameters are unknown and it needs a multichannel test setup.
 - **AEC delay settings** (“Auto delay” and “Acoustic delay”) are not offered — writing them fails with `E_FAIL` on the AE-5 Plus, so AEC is an on/off switch only.
 - **Headphones via line-out** (`HPOutputSelect`) has no working effect on the AE-5 Plus, so it is not offered.
-- Whether settings survive a reboot without Creative's software running is not yet known.
 - Microphone recording volume, boost, “Listen to this device”, and audio quality are Windows settings, not card parameters, so they are out of scope.
 - RGB lighting is not planned — use [OpenRGB](https://openrgb.org).
 

@@ -53,7 +53,7 @@ tested on hardware; other models are detected by name and their feature support 
 
 | Model | Status |
 |---|---|
-| AE-5 Plus | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones), profiles, microphone tab, Scout Mode. Speakers Direct Mode layout (`0x10003003`) not yet tested. |
+| AE-5 Plus | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers, including the speakers layout `0x10003003`), profiles, microphone tab, Scout Mode. Settings survive a reboot without Sound Blaster Command running. |
 | AE-5 | Matched by name only; untested. Run `--dump --redact` and send it. |
 | AE-7, AE-9, AE-3 | Matched by name only; untested. Run `--dump --redact` and send it. |
 
