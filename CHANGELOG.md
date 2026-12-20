@@ -4,50 +4,53 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## 1.1.0 (unreleased)
+## 1.0.0 (2026-12-20) - first release
 
-### Fixes
-- Output tab: "Headphones" radio label was clipped ("Headphon...") because the fixed 260px column + AutoSize
-  FlowLayoutPanel squeezed the last radio below its measured width. The Output row now reserves the measured
-  width of both radios and the panel fills its cell, so neither label can be clipped.
-- `Theme.Px` no longer caches the first monitor's DPI scale; it is read fresh, so owner-drawn controls stay
-  correct after a monitor/DPI change.
-- Tray "Scout Mode" toggle no longer calls `Card.GetDirectMode()` outside its try/catch.
+OpenAE5 replaces Sound Blaster Command for the everyday settings of the AE-5 / AE-5 Plus: output
+switch, Direct and Scout Mode, equalizer, SBX effects, microphone effects, headphone gain, DAC
+filter, profiles, start with Windows. It talks to Creative's driver directly, so only the driver is
+needed.
+
+### Microphone
+- Ticking a microphone effect now does what Command does: the microphone master is switched on first,
+  then the effect's Enable, so Command shows the same ticks after you reopen it. (Writing the driver's
+  bitmask directly is refused with `E_FAIL`; the driver keeps it itself.)
+- The driver turns Noise Reduction on by itself when Echo Cancellation is ticked; OpenAE5 puts any effect
+  that was off back and re-reads all switches after every click, so they always show the card's real state.
+- The master switch follows the effects automatically (the separate "Microphone effects" switch is gone);
+  profile loads and "Reset to defaults" rebuild it.
 
 ### Windows 11 Settings look
-- Left navigation with icons (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10) and the page title on top,
-  instead of tabs. Settings are grouped on rounded cards with title, description and the control on the right.
-- Toggle switches replace check boxes; rounded buttons and drop-downs; WinUI-style slider thumb.
-- The accent colour is read from Windows (`Explorer\Accent\AccentPalette`, light and dark shade like Windows 11
-  uses, with DWM and default-blue fallbacks) and follows changes while the app runs.
-- Status messages moved from the bottom bar to a Log page (timestamps, Copy log, Clear). A dot on its navigation
-  entry shows when a new error was logged.
+- Left navigation with icons (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10) and the page title on top.
+  Settings are grouped on rounded cards with title, description and the control on the right.
+- Toggle switches, rounded buttons and drop-downs, WinUI-style slider thumb.
+- The accent colour is read from Windows (`Explorer\Accent\AccentPalette`, the light shade on dark and the
+  dark shade on light backgrounds, like Windows 11; DWM and default-blue fallbacks) and follows changes live.
 - Segoe UI Variable text on Windows 11, Segoe UI on Windows 10. Mica title bar on Windows 11 (build 22000+);
   on Windows 10 the title bar is the plain dark or light one. The window body is a solid colour on both.
+- Light, dark or follow-Windows theme; tray quick panel (left-click the tray icon).
+- A Log page replaces the bottom status bar (timestamps, Copy log, Clear). A dot on its navigation entry shows
+  when a new error was logged. The first log line is the app version.
 
-### Reliability (P0)
+### Fixes since the first public drafts
+- "Headphones" radio label was clipped on the Output page; the row now reserves the measured width of both radios.
+- `Theme.Px` re-reads the DPI scale (at most once a second) so owner-drawn controls stay correct after a monitor change.
+- Tray "Scout Mode" toggle no longer calls `Card.GetDirectMode()` outside its try/catch.
+- Direct Mode on Speakers no longer fails with "Access is denied": X-Bass is refused by the card on Speakers
+  (Command greys it out too), so it is skipped, greyed out and listed in the log instead of aborting.
+
+### Reliability
 - Thread-safe card access: all COM calls run under one lock, `--watch` uses its own connection.
-- Atomic persistence for Direct Mode state and profiles (temp file + replace), with validation
-  and rollback on load.
+- Atomic persistence for Direct Mode state and profiles (temp file + replace), with validation and rollback on load.
 - Single-instance handling no longer blocks on a stale mutex.
+- Sliders write to the card on release/key press, not on every drag step; EQ reset writes each band once.
+- Profile loads cache card ranges and retry transient access-denied errors consistently.
 
-### Performance and UI (P1)
-- Sliders write to the card on release/key press, not on every drag step; EQ reset writes each
-  band once.
-- Profile loads cache card ranges (one `GetParamInfo` per parameter) and retry transient
-  access-denied errors consistently.
-- Effects and Microphone tabs are built from descriptor tables; DPI scaling and Home/End tab
-  navigation; wait cursor while reading the card.
-
-### Build, tests, privacy (P2)
-- Versioned build (`AssemblyInfo`, version 1.1.0) with debug symbols and warnings as errors.
-- Tests call internals directly via `InternalsVisibleTo` instead of reflection; added Save
-  round-trip, `CleanName`, `IsDenied` and `HdaFile.Parse` tests (88 checks, no sound card needed).
-- `--dump --redact` masks hardware ids (GUIDs and device-instance serials) in the report.
-- `--dump` now includes a feature-capability probe (`GetParamInfo` on each feature), so other
-  models can report which features their firmware actually exposes. Speaker Calibrator
-  (`0x10000100`) is probed only; it is still **not implemented** (parameters unknown, no
-  multichannel test setup).
+### Build, tests, diagnostics
+- Versioned build (`AssemblyInfo`) with debug symbols and warnings as errors; 88 checks run by `tests\run.cmd`.
+- GitHub Actions builds, tests and packages on every push; pushing a `v*` tag publishes the release.
+- `--dump [--redact]` writes a full parameter report (with a feature-capability probe); `--watch` logs what
+  another app writes to the card. Speaker Calibrator (`0x10000100`) is probed only, not implemented.
 
 ### Tested status by model
 
@@ -57,5 +60,6 @@ tested on hardware; other models are detected by name and their feature support 
 | AE-5 | Matched by name only; untested. Run `--dump --redact` and send it. |
 | AE-7, AE-9, AE-3 | Matched by name only; untested. Run `--dump --redact` and send it. |
 
-Known untested on the AE-5 Plus as well: theme/quick-panel changes, remember-gain effect,
-AEC acoustic/auto delay (writes fail with E_FAIL, so AEC is on/off only).
+Not verified or not offered on the AE-5 Plus: the "Remember headphone gain" switch (reads and writes
+work, no audible effect observed), AEC acoustic/auto delay (writes fail with `E_FAIL`, so AEC is
+on/off only), headphone output via line-out (`HPOutputSelect`, no effect).

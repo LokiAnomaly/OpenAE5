@@ -11,6 +11,7 @@
 using System;
 using System.Drawing;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Forms;
 using OpenAE5.Com;
@@ -782,7 +783,24 @@ namespace OpenAE5
             Swatch sw = new Swatch();
             sw.Size = new Size(32, 32);
             AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowCombo);
+
+            // card 4: about
+            CardTable c4 = PairCard(stack, 220);
+            int ar = c4.NewRow(RowToggleSub);
+            RowTitle about = new RowTitle();
+            about.Text = "OpenAE5 " + AppVersion();
+            about.Sub = "Open source (GPL-3.0-or-later). Not affiliated with Creative.";
+            about.Dock = DockStyle.Fill;
+            c4.Controls.Add(about, 0, ar);
+            c4.SetColumnSpan(about, 2);
             return page;
+        }
+
+        // "1.0.0" from the exe's version resource (AssemblyInfo.cs).
+        static string AppVersion()
+        {
+            try { return FileVersionInfo.GetVersionInfo(Application.ExecutablePath).ProductVersion; }
+            catch (Exception) { return ""; }
         }
 
         void RefreshProfiles()
@@ -967,6 +985,7 @@ namespace OpenAE5
             clear.Click += delegate { logBox.Clear(); };
             bar.Controls.Add(copy); bar.Controls.Add(clear);
             page.Controls.Add(bar);
+            Say("OpenAE5 " + AppVersion());   // first line of every log, handy in bug reports
             return page;
         }
     }

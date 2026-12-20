@@ -18,7 +18,7 @@ OpenAE5 talks to the card through the same COM interface Creative's app uses, so
 
 - [Quick start](#quick-start)
 - [Features](#features)
-- [Using OpenAE5](#using-openAE5)
+- [Using OpenAE5](#using-openae5)
 - [Profiles](#profiles)
 - [Diagnostics](#diagnostics)
 - [Building from source](#building-from-source)
@@ -42,7 +42,7 @@ The app is a single 32-bit executable. The exe is not code-signed, so Windows Sm
 - Switch between **Speakers** and **Headphones** from the tray, the quick panel, or a hotkey.
 - Line-out mode (multichannel, stereo / dual headphones, multichannel pseudo 7.1).
 - Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”.
-- **Direct Mode** — bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. EQ, Effects, and Microphone tabs are greyed out while it is on.
+- **Direct Mode** — bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are greyed out while it is on.
 - **Scout Mode** — brings out quiet sounds such as footsteps. Forced off in Direct Mode.
 - Settings survive a reboot without Sound Blaster Command running.
 
@@ -169,7 +169,8 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | | 16 `HpLoadSelect` (headphone gain) | 0 Low (16–31 Ω), 1 Normal (32–149 Ω), 2 High (150–600 Ω); 3–4 unused |
 | | 21 `DacFilterTypeSelect` | 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase |
 | `0x60000001` Efx Master | 2 `ThxMaster` | Master switch for all DSP effects. **Inverted: Direct Mode ON = 0, OFF = 1** |
-| | 5 / 6 | Microphone effects master / Scout Mode master |
+| | 4 `VipLastState` | Bitmask the driver keeps for Command's microphone check boxes: 1 Voice Morph, 2 Noise Reduction, 4 Echo Cancellation, 8 Smart Volume. **Read-only in practice** (writing it fails with `E_FAIL`); it follows the Enable values once the microphone master is on |
+| | 5 / 6 | Microphone effects master (switch it on before an Enable, as Command does) / Scout Mode master |
 | `0x20000004` Noise Reduction, `0x20000010` Mic Smart Volume | 0 / 1 | Enable (bool) / strength (float 0..1) |
 | `0x20000008` AEC | 0 / 1 / 2 | Enable / acoustic delay (float ms, 0..11.66) / auto delay (bool) |
 | `0x20000001` Voice FX | 0 | Enable (bool) |
@@ -199,7 +200,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance |
 | `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette, fonts, Mica, owner-drawn controls |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic |
-| `src/Diagnostics.cs` | The `--dump` report |
+| `src/Diagnostics.cs` | The `--dump` and `--watch` reports |
 | `src/Hda.cs` | Driver-package and firmware inspection for `--dump` |
 | `docs/DRIVER-NOTES.md` | Reverse-engineering notes on the Creative driver package |
 
