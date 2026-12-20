@@ -42,4 +42,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" dist/OpenAE5-win-x86.zip dist/SHA256.txt --generate-notes --title "${{ github.ref_name }}"
+        run: |
+          # If you already made the release in the GitHub web UI (which also creates the tag), attach the files to it
+          # and keep your notes; otherwise create the release here.
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "${{ github.ref_name }}" dist/OpenAE5-win-x86.zip dist/SHA256.txt --clobber
+          } else {
+            gh release create "${{ github.ref_name }}" dist/OpenAE5-win-x86.zip dist/SHA256.txt --generate-notes --title "${{ github.ref_name }}"
+          }
