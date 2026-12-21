@@ -293,7 +293,7 @@ namespace OpenAE5
             miHeadphones.Checked = state == Card.Headphones;   // not !sp: an unknown output value claims neither
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
             if (panel != null && panel.Visible) panel.SyncState(outputNow, directOn, scoutOn);
-            tray.Text = Card.ModelName + ": " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");
+            tray.Text = Card.ModelName + ": " + (sp ? "Speakers" : state == Card.Headphones ? "Headphones" : "unknown output") + (directOn ? " (Direct)" : "");
         }
 
         void Fail(Exception ex)

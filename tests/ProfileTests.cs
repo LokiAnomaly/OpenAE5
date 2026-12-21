@@ -213,7 +213,7 @@ static class T {
     Accept("EQ line tagged o0 (headphones)", L(Feature.GraphicEq, 0, ParamType.Bool, 1) + " o0");
     Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o1").Output == 1, "tag o1 -> Output 1");
     Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o0").Output == 0, "tag o0 -> Output 0");
-    Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f))).Output == -1, "no tag -> Output -1 (profiles from before 1.0.2)");
+    Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f))).Output == -1, "no tag -> Output -1 (profiles from before 1.0.1)");
     Reject("unknown output tag", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o2");
     Reject("tag without o", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " 1");
     Reject("output tag on a non-EQ line", L(Feature.Cmss3d, 1, ParamType.Float, F(0.5f)) + " o1");

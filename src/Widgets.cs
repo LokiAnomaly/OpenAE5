@@ -959,7 +959,7 @@ namespace OpenAE5
             inner.Left = 0;
             inner.Width = ClientSize.Width - gutter;
             inner.Height = ContentHeight;
-            int w = inner.ClientSize.Width - inner.Padding.Left * 2;
+            int w = inner.ClientSize.Width - inner.Padding.Horizontal;   // left + right padding (right is 0, so Left * 2 was 16 px too narrow)
             foreach (Control c in inner.Controls) c.Width = w - c.Margin.Horizontal;
             SetOffset(offset);
         }
@@ -1040,7 +1040,7 @@ namespace OpenAE5
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; dragging = false; Cursor = Cursors.Default; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Cursor = Cursors.Default; Invalidate(); }   // dragging survives a leave: Capture keeps MouseMove coming until MouseUp
     }
 
     // Row heading with a grey description under it (like "Mono audio / Combine left and right..." in Settings).

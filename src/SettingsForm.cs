@@ -605,7 +605,14 @@ namespace OpenAE5
             {
                 if (loading || cb.SelectedIndex < 0) return;
                 try { uint back = Card.SetDword(feature, paramId, (uint)cb.SelectedIndex); Say(name + " = " + back); }
-                catch (Exception ex) { Say(name + " failed: " + ex.Message); }
+                catch (Exception ex)
+                {
+                    Say(name + " failed: " + ex.Message);
+                    // The combo moved but the card did not: show what the card really holds instead.
+                    bool was = loading; loading = true;
+                    try { SelectClamped(cb, Card.GetDword(feature, paramId)); } catch (Exception) { }
+                    finally { loading = was; }
+                }
                 UpdateSmartVolumeStrength();
             };
             if (feature == Feature.SmartVolume && paramId == FxParam.SmartVolMode) svMode = cb;
@@ -1006,7 +1013,7 @@ namespace OpenAE5
             return page;
         }
 
-        // "1.0.0" from the exe's version resource (AssemblyInfo.cs).
+        // The version from the exe's version resource (AssemblyInfo.cs).
         static string AppVersion()
         {
             try { return FileVersionInfo.GetVersionInfo(Application.ExecutablePath).ProductVersion; }
@@ -1148,7 +1155,14 @@ namespace OpenAE5
         {
             if (loading || cb.SelectedIndex < 0) return;
             try { uint back = Card.SetDword(Feature.DeviceControl, paramId, (uint)cb.SelectedIndex); Say(what + " = " + back); }
-            catch (Exception ex) { Say(what + " failed: " + ex.Message); }
+            catch (Exception ex)
+            {
+                Say(what + " failed: " + ex.Message);
+                // The combo moved but the card did not: show what the card really holds instead.
+                bool was = loading; loading = true;
+                try { SelectClamped(cb, Card.GetDword(Feature.DeviceControl, paramId)); } catch (Exception) { }
+                finally { loading = was; }
+            }
         }
 
         // Every message goes to the Log page (newest at the bottom). A message that looks like an error also

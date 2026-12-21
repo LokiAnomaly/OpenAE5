@@ -4,7 +4,9 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
+## 1.0.1 (2026-12-21)
+
+Bug-fix and polish release after a full code review.
 
 - **Equalizer is per output.** The card keeps a separate EQ for Speakers and for Headphones (Sound Blaster Command
   shows one curve for each), and OpenAE5 ignored that:
@@ -16,21 +18,16 @@ tested on hardware; other models are detected by name and their feature support 
   - The Equalizer page says which output it is editing, and "Reset to flat" says which one it reset.
   - Profiles tag their EQ lines with the output they were read from (`o0` headphones, `o1` speakers) and load only
     the lines for the output that is active. Saving on one output keeps the other output's EQ already in the profile.
-    A profile with no EQ for the active output leaves the EQ alone and says so. Profiles saved by 1.0.1 have no tag
-    and still apply their EQ to whichever output is active. Profiles saved by this version cannot be read by 1.0.1.
+    A profile with no EQ for the active output leaves the EQ alone and says so. Profiles saved by 1.0.0 have no tag
+    and still apply their EQ to whichever output is active. Profiles saved by this version cannot be read by 1.0.0.
   - Known limit: a profile only holds the EQ of an output you have saved on, because reading the other output's EQ
     would mean switching outputs. Effects and microphone settings are still stored once per profile.
 - **At least one Acoustic Engine effect stays on**, like Sound Blaster Command: the switch of the last effect that is
   on (Surround, Crystalizer, Bass, Smart Volume, Dialog+) is greyed out, so switching them all off can no longer flip
   the card into Direct Mode. Bass does not count while it is unavailable (speakers).
 - **Smart Volume Strength** is greyed out in Loud and Night mode: the card only accepts it in Normal mode and answered
-  "access denied" (the log showed "Strength write failed").
-- Tests: 112 checks (new ones for the EQ output tags, merging on save and filtering on load).
-
-## 1.0.1 (2026-12-21)
-
-Bug-fix and polish release after a full code review.
-
+  "access denied" (the log showed "Strength write failed"). Profile loads set the mode before the strength and drop
+  the strength when the saved mode is not Normal, instead of failing the whole profile and rolling it back.
 - Fixes: holding the hotkey no longer auto-repeats (the output used to flip back and forth while
   Ctrl+Alt+F10 / F11 was held, which pops); the "hotkey already taken" balloon names the right key
   when both are taken; a profile named like a Windows device (`con`, `nul`, `com1`...) can be saved
@@ -46,6 +43,13 @@ Bug-fix and polish release after a full code review.
   the settings window shrinks to the usable area (its pages scroll). If a display setup misbehaves, put
   `dpi=off` in `%APPDATA%\OpenAE5\ui.txt` to get the old behaviour back. Known limit: after dragging the
   window to a monitor with a different scale it is stretched by Windows until the app is restarted there.
+- **Windows 11 Settings look, finished:** the page stacks no longer use the native scroll bar (its track drew a
+  black background in the dark theme); a thin overlay thumb scrolls them instead, with the page colour showing
+  through the track, and the cards keep the same width whether the thumb is showing or not. Card separator
+  lines are drawn as their own 2 px rows in the page colour, only under rows that have more below them;
+  toggle knobs use the dark inner dot Windows draws in dark themes; the title bar repaints at once on a
+  theme change instead of lagging until the next focus change; drop-downs and radio/toggle placement match
+  the Windows 11 Settings rows.
 - Polish: saving over an existing profile asks first; Enter on the delete confirmation now means
   "No"; unexpected UI errors are written to `%APPDATA%\OpenAE5\crash.log` and the app keeps running
   instead of showing the .NET crash dialog; `--version` and `--help`; the settings window is closed
@@ -55,21 +59,23 @@ Bug-fix and polish release after a full code review.
   "clearing X-Bass", the log said "could not read: Access is denied", and the effect was never greyed out. Denials
   are now recognised everywhere, the Bass controls are greyed out while the output is Speakers (like Sound Blaster
   Command), and profiles save and load on speakers without X-Bass instead of failing or rolling back.
-- Tests: 94 checks (new ones for device-name handling, denied errors and saving on speakers).
-
-### Also in 1.0.1 (changes that were unreleased)
-
 - New **About** page in the settings window (version, author and GitHub link, moved off the
   Profiles page); the README now has a screenshots gallery and an About section.
 - Build: `build.cmd` / `tests\run.cmd` prefer the Roslyn C# compiler from Visual Studio /
   VS Build Tools (`/langversion:latest`, still x86, still warnings as errors) and fall back
   to the C# compiler that ships with Windows. See `docs/NET-MIGRATION.md` for the
   modern-.NET and language-move assessment.
-- Fixes: a cached "access denied" no longer looks like a different error to callers that defer
+- Fixes from the release audit: a drop-down that the card refuses now shows the card's real value
+  again instead of keeping the unapplied choice; the tray tooltip no longer claims Headphones for an
+  unknown output value; `--watch` releases its old connection when it reconnects; a thumb drag in a
+  page stack no longer ends if the pointer leaves the thumb.
+- More fixes from the review: a cached "access denied" no longer looks like a different error to callers that defer
   denied features; the microphone state check now includes the Voice Morph bit; the tray and
   quick panel no longer claim Headphones for an unknown output value; the "Remember headphone
   gain" switch is re-enabled on the next successful read; `ui.txt` is written atomically;
   `--dump` releases its COM connection and tolerates one bad endpoint entry.
+- Tests: 119 checks (new ones for the EQ output tags, merging on save and filtering on load, device-name
+  handling, denied errors, saving on speakers, and the Smart Volume mode-before-strength ordering).
 
 ## 1.0.0 (2026-12-20) - first release
 

@@ -208,7 +208,7 @@ namespace OpenAE5
             return keep;
         }
 
-        // Drops the equalizer lines saved for the other output. Lines without a tag (profiles from before 1.0.2) and
+        // Drops the equalizer lines saved for the other output. Lines without a tag (profiles from before 1.0.1) and
         // every non-EQ line apply as before. `note` says so when the profile holds an EQ, but none for this output.
         internal static List<Checked> FilterForOutput(List<Checked> verified, int output, out string note)
         {

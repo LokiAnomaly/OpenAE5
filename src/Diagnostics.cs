@@ -174,7 +174,14 @@ namespace OpenAE5
             try { value = Card.ReadParam(core, feature, id); return true; }
             catch (Exception)
             {
-                try { core = Card.Connect(); value = Card.ReadParam(core, feature, id); return true; }
+                ISoundCore old = core;
+                try
+                {
+                    core = Card.Connect();
+                    value = Card.ReadParam(core, feature, id);
+                    try { if (old != null) Marshal.ReleaseComObject(old); } catch (Exception) { }   // the failed connection is done with
+                    return true;
+                }
                 catch (Exception) { value = 0; return false; }
             }
         }
