@@ -192,10 +192,10 @@ namespace OpenAE5
                 if (tag == "muted") c.ForeColor = Theme.Muted;
             }
             SegColor(bSpk, spkOn);
-            SegColor(bHp, !spkOn);
+            SegColor(bHp, hpOn);
         }
 
-        bool spkOn;
+        bool spkOn, hpOn;   // tracked separately: an unknown output value highlights neither
 
         static void SegColor(Button b, bool on)
         {
@@ -209,6 +209,7 @@ namespace OpenAE5
         public void SyncState(uint output, bool direct, bool scout)
         {
             spkOn = output == Card.Speakers;
+            hpOn = output == Card.Headphones;
             if (cDirect == null) return;
             cDirect.Checked = direct;
             cScout.Checked = scout;   // show the card's real state; Enabled below greys it out in Direct Mode

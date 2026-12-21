@@ -107,7 +107,7 @@ namespace OpenAE5
             StringBuilder sb = new StringBuilder();
             foreach (char c in (name ?? "").Trim())
                 sb.Append(char.IsLetterOrDigit(c) || c == ' ' || c == '.' || c == '_' || c == '-' ? c : '-');
-            string s = sb.ToString().Trim().TrimEnd('.');
+            string s = sb.ToString().Trim().TrimEnd('.').TrimStart('.');   // a leading dot would make a hidden file on Windows
             return s.Length > 40 ? s.Substring(0, 40).Trim() : s;
         }
 

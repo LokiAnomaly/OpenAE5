@@ -228,7 +228,9 @@ namespace OpenAE5
                         {
                             if (k == null) continue;
                             object state = k.GetValue("DeviceState");
-                            if (state == null || Convert.ToInt32(state) != 1) continue;
+                            int stateInt;
+                            try { stateInt = Convert.ToInt32(state); } catch (Exception) { continue; }   // one bad endpoint must not kill the whole list
+                            if (state == null || stateInt != 1) continue;
                             List<string> strings = new List<string>();
                             using (RegistryKey props = k.OpenSubKey("Properties"))
                             {
@@ -294,37 +296,41 @@ namespace OpenAE5
         {
             Card.Init(endpoint);
             ISoundCore core = Card.Connect();
-            int cur = 0; bool haveCur = false;
-            try { core.GetContext(out cur); haveCur = true; sb.AppendLine("Current context: " + cur); }
-            catch (Exception) { sb.AppendLine("Current context: (not reported)"); }
-            sb.AppendLine();
-
-            sb.AppendLine("== Contexts ==");
-            List<int> ctxs = new List<int>();
-            for (uint ci = 0; ci < 64; ci++)
+            try
             {
-                StContextInfo info;
-                try { core.EnumContexts(ci, out info); } catch (Exception) { break; }
-                sb.AppendLine("index " + ci + ": id=" + info.contextId + " '" + Str(info.szDescription) + "'");
-                ctxs.Add(info.contextId);
-            }
-            if (ctxs.Count == 0) sb.AppendLine("(none reported)");
-            sb.AppendLine();
-
-            sb.AppendLine("Format: <feature id> <feature name> id=<param id> <type> range[min..max] def=<default> cur=<current> '<param name>'");
-            sb.AppendLine("Lines starting with PROBE are parameter ids that the card did not list but answered to GetParamInfo.");
-            sb.AppendLine("Variable-size values are shown below their line as raw bytes: size, first two dwords, hex, text found inside.");
-            sb.AppendLine();
-
-            sb.AppendLine("== Parameters, context 0 (the current one) ==");
-            AppendContext(sb, core, 0, true);
-            foreach (int c in ctxs)
-            {
-                if (c == 0 || (haveCur && c == cur)) continue;
+                int cur = 0; bool haveCur = false;
+                try { core.GetContext(out cur); haveCur = true; sb.AppendLine("Current context: " + cur); }
+                catch (Exception) { sb.AppendLine("Current context: (not reported)"); }
                 sb.AppendLine();
-                sb.AppendLine("== Parameters, context id=" + c + " ==");
-                AppendContext(sb, core, c, false);
+
+                sb.AppendLine("== Contexts ==");
+                List<int> ctxs = new List<int>();
+                for (uint ci = 0; ci < 64; ci++)
+                {
+                    StContextInfo info;
+                    try { core.EnumContexts(ci, out info); } catch (Exception) { break; }
+                    sb.AppendLine("index " + ci + ": id=" + info.contextId + " '" + Str(info.szDescription) + "'");
+                    ctxs.Add(info.contextId);
+                }
+                if (ctxs.Count == 0) sb.AppendLine("(none reported)");
+                sb.AppendLine();
+
+                sb.AppendLine("Format: <feature id> <feature name> id=<param id> <type> range[min..max] def=<default> cur=<current> '<param name>'");
+                sb.AppendLine("Lines starting with PROBE are parameter ids that the card did not list but answered to GetParamInfo.");
+                sb.AppendLine("Variable-size values are shown below their line as raw bytes: size, first two dwords, hex, text found inside.");
+                sb.AppendLine();
+
+                sb.AppendLine("== Parameters, context 0 (the current one) ==");
+                AppendContext(sb, core, 0, true);
+                foreach (int c in ctxs)
+                {
+                    if (c == 0 || (haveCur && c == cur)) continue;
+                    sb.AppendLine();
+                    sb.AppendLine("== Parameters, context id=" + c + " ==");
+                    AppendContext(sb, core, c, false);
+                }
             }
+            finally { try { Marshal.ReleaseComObject(core); } catch (Exception) { } }   // --dump exits right after, but release anyway
         }
 
         static void AppendContext(StringBuilder sb, ISoundCore core, int ctx, bool probe)

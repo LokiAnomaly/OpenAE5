@@ -57,10 +57,9 @@ namespace OpenAE5
             {
                 Dictionary<string, string> d = Read();
                 d[key] = value;
-                Directory.CreateDirectory(Path.GetDirectoryName(PathOf()));
                 List<string> lines = new List<string>();
                 foreach (KeyValuePair<string, string> kv in d) lines.Add(kv.Key + "=" + kv.Value);
-                File.WriteAllLines(PathOf(), lines.ToArray());
+                AtomicFile.WriteAllLines(PathOf(), lines);   // atomic, like the other state files: a crash mid-write keeps the old ui.txt
             }
             catch (Exception) { }   // a read-only profile folder must not break the app; the choice just isn't remembered
         }

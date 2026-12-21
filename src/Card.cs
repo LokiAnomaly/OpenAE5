@@ -100,7 +100,10 @@ namespace OpenAE5
             {
                 int t;
                 if (denied.TryGetValue(feature, out t) && Environment.TickCount - t < 4000)
-                    throw new Exception("Access is denied. (0x80070005) [" + what + " " + FeatureName(feature) + " param " + id + "]");
+                    // Wrap a COMException so IsDenied() still recognises this fast-path throw (a plain
+                    // Exception would look like a different failure and abort callers that defer denied features).
+                    throw new Exception("Access is denied. (0x80070005) [" + what + " " + FeatureName(feature) + " param " + id + "]",
+                        new System.Runtime.InteropServices.COMException("Access is denied.", unchecked((int)0x80070005)));
             }
             for (int i = 0; ; i++)
             {
@@ -369,7 +372,7 @@ namespace OpenAE5
             Step("mic master", delegate { SetBool(Feature.EfxMaster, EfxParam.VipMaster, any); });
             if (!any) return;
             uint have = GetRaw(Feature.EfxMaster, EfxParam.VipLastState);
-            if ((have & 14u) == want) return;
+            if ((have & 15u) == want) return;   // 15, not 14: bit 1 is Voice Morph, which `want` includes
             foreach (uint f in on)
             {
                 uint g = f;

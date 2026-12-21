@@ -28,7 +28,8 @@ namespace OpenAE5
         int retries;
         readonly Timer retry = new Timer();
         readonly TextBox logBox = new TextBox();
-        const int LogPage = 5;   // navigation index of the Log page
+        const int LogPage = 5;   // navigation index of the Log page (Output 0, Equalizer 1, Effects 2, Microphone 3, Profiles 4)
+        const int AboutPage = 6; // navigation index of the About page, built last so LogPage stays valid
         readonly FlatRadio rbSpeakers = new FlatRadio();
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
@@ -72,6 +73,7 @@ namespace OpenAE5
             tpMic = BuildMicTab();
             BuildProfilesTab();
             BuildLogTab();
+            BuildAboutTab();
             Controls.Add(tabs);
 
 
@@ -308,7 +310,15 @@ namespace OpenAE5
                     if (mic) RefreshMicChecks();
                     Say(name + (back ? " on" : " off"));
                 }
-                catch (Exception ex) { Say(name + " failed: " + ex.Message); }
+                catch (Exception ex)
+                {
+                    Say(name + " failed: " + ex.Message);
+                    // The switch moved but the card did not: show what the card really holds instead of
+                    // leaving the UI claiming the opposite. loading suppresses the re-entrant write.
+                    bool was = loading; loading = true;
+                    try { cb.Checked = Card.GetBool(feature, paramId); } catch (Exception) { }
+                    finally { loading = was; }
+                }
             };
             fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             if (paramId == FxParam.Enable && IsMicFeature(feature))
@@ -619,6 +629,7 @@ namespace OpenAE5
                 SelectClamped(cbLineOut, Card.GetDword(Feature.DeviceControl, DevParam.LineOutConfig));
                 SelectClamped(cbLoad, Card.GetDword(Feature.DeviceControl, DevParam.HpLoadSelect));
                 SelectClamped(cbDac, Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect));
+                cbRetain.Enabled = true;   // re-enable first: a transient failure must not leave it disabled for the rest of the session
                 try { cbRetain.Checked = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); } catch (Exception) { cbRetain.Enabled = false; }   // not on every card
                 LoadDsp();
                 loaded = true;
@@ -784,15 +795,60 @@ namespace OpenAE5
             sw.Size = new Size(32, 32);
             AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowCombo);
 
-            // card 4: about
-            CardTable c4 = PairCard(stack, 220);
-            int ar = c4.NewRow(RowToggleSub);
-            RowTitle about = new RowTitle();
-            about.Text = "OpenAE5 " + AppVersion();
-            about.Sub = "Open source (GPL-3.0-or-later). Not affiliated with Creative.";
-            about.Dock = DockStyle.Fill;
-            c4.Controls.Add(about, 0, ar);
-            c4.SetColumnSpan(about, 2);
+            return page;
+        }
+
+        // ---------------- About ----------------
+        // Its own page (not a card on Profiles): the app version, who made it, and where to get the source.
+        Panel BuildAboutTab()
+        {
+            Panel page;
+            CardStack stack = NewPage("About", "\uE946", out page);
+
+            // card 1: what this is, with the version (moved here from Profiles)
+            CardTable c1 = PairCard(stack, 220);
+            int r1 = c1.NewRow(RowToggleSub);
+            RowTitle title = new RowTitle();
+            title.Text = "OpenAE5 " + AppVersion();
+            title.Sub = "Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus";
+            title.Dock = DockStyle.Fill;
+            c1.Controls.Add(title, 0, r1);
+            c1.SetColumnSpan(title, 2);
+
+            // card 2: author and licence
+            CardTable c2 = PairCard(stack, 220);
+            int r2 = c2.NewRow(RowToggleSub);
+            RowTitle author = new RowTitle();
+            author.Text = "Made by Loki \u0394\u2207\u0394 (LokiAnomaly)";   // \u0394\u2207\u0394 = \u0394\u2207\u0394, kept as escapes so the file stays ASCII-safe
+            author.Sub = "Open source (GPL-3.0-or-later). Not affiliated with Creative.";
+            author.Dock = DockStyle.Fill;
+            c2.Controls.Add(author, 0, r2);
+            c2.SetColumnSpan(author, 2);
+
+            // card 3: project / GitHub link
+            CardTable c3 = PairCard(stack, 220);
+            int r3 = c3.NewRow(48);
+            RowTitle project = new RowTitle();
+            project.Text = "Project";
+            project.Sub = "Source code, releases and issue tracker";
+            project.Dock = DockStyle.Fill;
+            c3.Controls.Add(project, 0, r3);
+            c3.SetColumnSpan(project, 2);
+            c3.Divider(r3);
+
+            r3 = c3.NewRow(48);
+            FlowLayoutPanel linkRow = new FlowLayoutPanel();
+            linkRow.Dock = DockStyle.Fill;
+            linkRow.WrapContents = false;
+            Button github = new FlatButton(); github.Text = "github.com/LokiAnomaly/OpenAE5"; github.Tag = "accent"; github.Size = new Size(270, 32);
+            github.Click += delegate
+            {
+                try { Process.Start("https://github.com/LokiAnomaly/OpenAE5"); }
+                catch (Exception ex) { Say("Could not open the GitHub page: " + ex.Message); }
+            };
+            linkRow.Controls.Add(github);
+            c3.Controls.Add(linkRow, 0, r3);
+            c3.SetColumnSpan(linkRow, 2);
             return page;
         }
 

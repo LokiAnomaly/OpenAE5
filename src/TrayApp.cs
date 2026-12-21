@@ -288,7 +288,7 @@ namespace OpenAE5
             outputNow = state;
             bool sp = state == Card.Speakers;
             miSpeakers.Checked = sp;
-            miHeadphones.Checked = !sp;
+            miHeadphones.Checked = state == Card.Headphones;   // not !sp: an unknown output value claims neither
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
             if (panel != null && panel.Visible) panel.SyncState(outputNow, directOn, scoutOn);
             tray.Text = Card.ModelName + ": " + (sp ? "Speakers" : "Headphones") + (directOn ? " (Direct)" : "");

@@ -4,6 +4,16 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+- New **About** page in the settings window (version, author and GitHub link, moved off the
+  Profiles page); the README now has a screenshots gallery and an About section.
+- Fixes: a cached "access denied" no longer looks like a different error to callers that defer
+  denied features; the microphone state check now includes the Voice Morph bit; the tray and
+  quick panel no longer claim Headphones for an unknown output value; the "Remember headphone
+  gain" switch is re-enabled on the next successful read; `ui.txt` is written atomically;
+  `--dump` releases its COM connection and tolerates one bad endpoint entry.
+
 ## 1.0.0 (2026-12-20) - first release
 
 OpenAE5 replaces Sound Blaster Command for the everyday settings of the AE-5 / AE-5 Plus: output

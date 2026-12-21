@@ -8,6 +8,8 @@
 
 OpenAE5 talks to the card through the same COM interface Creative's app uses, so you need Creative's **driver**, but not Creative's app.
 
+Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
+
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Platform: Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![Architecture: 32-bit (x86)](https://img.shields.io/badge/arch-x86-555555)
@@ -17,6 +19,7 @@ OpenAE5 talks to the card through the same COM interface Creative's app uses, so
 ## Contents
 
 - [Quick start](#quick-start)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Using OpenAE5](#using-openae5)
 - [Profiles](#profiles)
@@ -25,6 +28,7 @@ OpenAE5 talks to the card through the same COM interface Creative's app uses, so
 - [How it works](#how-it-works)
 - [Contributing](#contributing)
 - [Known limitations](#known-limitations)
+- [About](#about)
 - [License](#license)
 
 ## Quick start
@@ -34,6 +38,16 @@ OpenAE5 talks to the card through the same COM interface Creative's app uses, so
 3. OpenAE5 lives in the system tray. Right-click the tray icon for the menu, or open the settings window.
 
 The app is a single 32-bit executable. The exe is not code-signed, so Windows SmartScreen may warn on first run — building it yourself with [`build.cmd`](#building-from-source) avoids that.
+
+## Screenshots
+
+The settings window (dark theme, Windows accent colour). The same pages are available in light and follow-Windows mode.
+
+|  |  |
+| --- | --- |
+| ![Output page](screenshots/output.png) <br>**Output** — Speakers / Headphones, Direct and Scout Mode, line-out mode, headphone gain and DAC filter | ![Equalizer page](screenshots/eq.png) <br>**Equalizer** — preamp and the 10 bands, clamped to ±12 dB |
+| ![Effects page](screenshots/effects.png) <br>**Effects** — Surround, Crystalizer, X-Bass, Smart Volume and Dialog Plus | ![Microphone page](screenshots/microphone.png) <br>**Microphone** — Noise Reduction, echo cancellation, Smart Volume and Voice Morph |
+| ![Profiles page](screenshots/profiles.png) <br>**Profiles** — save / load named settings, startup profile, start with Windows, theme and tray behaviour | ![Log page](screenshots/log.png) <br>**Log** — timestamped status and error messages, for bug reports |
 
 ## Features
 
@@ -84,6 +98,7 @@ The app is a single 32-bit executable. The exe is not code-signed, so Windows Sm
 | **Microphone** | Noise Reduction, echo cancellation, Smart Volume, Voice Morph |
 | **Profiles** | Saved profiles, startup profile, start with Windows, theme, tray behaviour |
 | **Log** | Timestamped status and error messages from the app; copy or clear the log |
+| **About** | App version, author, licence and the GitHub link |
 
 Settings are written to the card immediately as you change them. **Turn the volume down when switching outputs** — switching can pop.
 
@@ -233,6 +248,10 @@ Bug reports: use the bug template, include your card model and Windows version, 
 - **Headphones via line-out** (`HPOutputSelect`) has no working effect on the AE-5 Plus, so it is not offered.
 - Microphone recording volume, boost, “Listen to this device”, and audio quality are Windows settings, not card parameters, so they are out of scope.
 - RGB lighting is not planned — use [OpenRGB](https://openrgb.org).
+
+## About
+
+OpenAE5 was made by **Loki Δ∇Δ (LokiAnomaly)**. The source code, releases and issue tracker live at [github.com/LokiAnomaly/OpenAE5](https://github.com/LokiAnomaly/OpenAE5). The version, author and GitHub link are also shown in the app itself, on the **About** page of the settings window.
 
 ## License
 
