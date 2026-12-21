@@ -895,32 +895,152 @@ namespace OpenAE5
         }
     }
 
-    // Vertical, scrolling stack of cards. Cards always get the same width, with room for the scroll bar reserved
-    // whether it is showing or not, so showing it never pushes the cards sideways (no horizontal bar, no jitter).
-    class CardStack : FlowLayoutPanel
+    // Vertical, scrolling stack of cards. The native scroll bar is not used: its track has its own
+    // background colour (black in the dark theme) instead of blending with the page. Instead the
+    // cards sit in an inner panel clipped to this panel and shifted by the scroll offset, and an
+    // OverlayThumb draws just a thin thumb with a transparent track, like Windows 11. Cards always
+    // get the same width, with room for the thumb reserved whether it is showing or not, so showing
+    // it never pushes the cards sideways (no horizontal bar, no jitter).
+    class CardStack : Panel
     {
         const int Side = 16;
+        readonly FlowLayoutPanel inner = new FlowLayoutPanel();
+        readonly OverlayThumb thumb = new OverlayThumb();
+        int offset;
+
+        public int Offset { get { return offset; } }
+        public int MaxOffset { get { return Math.Max(0, ContentHeight - ClientSize.Height); } }
+        public int ContentHeight
+        {
+            get
+            {
+                int h = inner.Padding.Vertical;
+                foreach (Control c in inner.Controls) h += c.Height + c.Margin.Vertical;
+                return h;
+            }
+        }
 
         public CardStack()
         {
             Dock = DockStyle.Fill;
-            FlowDirection = FlowDirection.TopDown;
-            WrapContents = false;
-            AutoScroll = true;
-            Padding = new Padding(Side, 2, 0, 12);
+            inner.FlowDirection = FlowDirection.TopDown;
+            inner.WrapContents = false;
+            inner.Padding = new Padding(Side, 2, 0, 12);
+            Controls.Add(inner);   // wheel events bubble from the inner panel to this one
+            thumb.Dock = DockStyle.Right;
+            thumb.Width = Theme.Px(12);
+            Controls.Add(thumb);
+            MouseWheel += OnWheel;
         }
 
-        public void AddCard(Control c) { Controls.Add(c); Fit(); }
+        public void AddCard(Control c) { inner.Controls.Add(c); Fit(); }
+
+        void OnWheel(object sender, MouseEventArgs e)
+        {
+            int notches = Math.Max(1, Math.Abs(e.Delta) / 120);
+            SetOffset(offset + (e.Delta > 0 ? -48 : 48) * notches);
+            ((HandledMouseEventArgs)e).Handled = true;
+        }
+
+        public void SetOffset(int value)
+        {
+            offset = Math.Max(0, Math.Min(MaxOffset, value));
+            inner.Top = -offset;
+            thumb.Invalidate();
+        }
 
         protected override void OnLayout(LayoutEventArgs levent) { Fit(); base.OnLayout(levent); }
         protected override void OnResize(EventArgs e) { base.OnResize(e); Fit(); }
 
         void Fit()
         {
-            int w = ClientSize.Width - Padding.Left * 2 - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth);
-            if (w < 60) return;
-            foreach (Control c in Controls) c.Width = w - c.Margin.Horizontal;
+            if (ClientSize.Width < 60 || ClientSize.Height < 10) return;
+            int gutter = Theme.Px(12);
+            inner.Left = 0;
+            inner.Width = ClientSize.Width - gutter;
+            inner.Height = ContentHeight;
+            int w = inner.ClientSize.Width - inner.Padding.Left * 2;
+            foreach (Control c in inner.Controls) c.Width = w - c.Margin.Horizontal;
+            SetOffset(offset);
         }
+    }
+
+    // Thin thumb with a transparent track (Windows 11 overlay style), drawn over the right edge of
+    // a CardStack. Dragging it scrolls; clicking above or below it pages. No background is painted:
+    // the page colour shows through the track.
+    class OverlayThumb : Control
+    {
+        bool dragging, hover;
+        int startY, startOffset;
+
+        public OverlayThumb()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                   | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        CardStack Stack { get { return Parent as CardStack; } }
+
+        Rectangle ThumbRect()
+        {
+            CardStack s = Stack;
+            if (s == null || Height <= 0 || s.MaxOffset <= 0 || s.ContentHeight <= s.ClientSize.Height) return Rectangle.Empty;
+            int h = Math.Max(Theme.Px(24), Height * s.ClientSize.Height / Math.Max(1, s.ContentHeight));
+            int y = s.Offset * (Height - h) / s.MaxOffset;
+            int w = Theme.Px(6);
+            return new Rectangle((Width - w) / 2, y, w, h);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Rectangle r = ThumbRect();
+            if (r.IsEmpty) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), r.Width / 2f))
+            using (SolidBrush b = new SolidBrush(dragging || hover ? Theme.Text : Theme.Strong))
+                e.Graphics.FillPath(b, gp);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            CardStack s = Stack;
+            if (s == null || s.MaxOffset <= 0) return;
+            Rectangle r = ThumbRect();
+            if (r.Contains(e.Location))
+            {
+                dragging = true; Capture = true; startY = e.Y; startOffset = s.Offset; Invalidate();
+            }
+            else if (e.Y < r.Top) s.SetOffset(s.Offset - s.ClientSize.Height);
+            else if (e.Y > r.Bottom) s.SetOffset(s.Offset + s.ClientSize.Height);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            CardStack s = Stack;
+            if (dragging && s != null)
+            {
+                Rectangle r = ThumbRect();
+                if (Height > r.Height) s.SetOffset(startOffset + (e.Y - startY) * s.MaxOffset / (Height - r.Height));
+            }
+            else if (hover != (s != null && ThumbRect().Contains(e.Location)))
+            {
+                hover = s != null && ThumbRect().Contains(e.Location);
+                Cursor = hover ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (dragging) { dragging = false; Capture = false; Invalidate(); }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; dragging = false; Cursor = Cursors.Default; Invalidate(); }
     }
 
     // Row heading with a grey description under it (like "Mono audio / Combine left and right..." in Settings).

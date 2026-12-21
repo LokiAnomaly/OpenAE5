@@ -27,6 +27,14 @@ namespace OpenAE5
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+        // Force a non-client (frame) repaint, e.g. after changing the DWM dark-mode attribute:
+        // the caption is drawn by DWM and does not repaint on its own until a focus/resize.
+        [DllImport("user32.dll")]
+        public static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprc, IntPtr hrgn, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct OsVersionInfo
         {

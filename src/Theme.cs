@@ -350,6 +350,7 @@ namespace OpenAE5
                 lb.ForeColor = Text;
                 ScrollBars(lb);
             }
+            else if (c is OverlayThumb) { c.Invalidate(); }   // keeps its transparent background: only the thumb is drawn
             else
             {
                 c.BackColor = bg;
@@ -402,8 +403,12 @@ namespace OpenAE5
                 }   // Windows 10: nothing more, the plain dark/light title bar above is the fallback
                 if (redraw && f.Visible)   // make the already visible caption repaint now
                 {
-                    NativeMethods.SendMessage(f.Handle, 0x86, IntPtr.Zero, IntPtr.Zero);        // WM_NCACTIVATE off
-                    NativeMethods.SendMessage(f.Handle, 0x86, (IntPtr)1, IntPtr.Zero);          // and on again
+                    // WM_NCACTIVATE off/on alone left the DWM-drawn caption on the old dark/light
+                    // colour until the next focus change or resize. Rebuild the frame instead:
+                    // SWP_FRAMECHANGED (0x20) forces WM_NCCALCSIZE and a frame repaint, and
+                    // RedrawWindow invalidates the frame immediately.
+                    NativeMethods.SetWindowPos(f.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x27);   // NOMOVE | NOSIZE | NOZORDER | FRAMECHANGED
+                    NativeMethods.RedrawWindow(f.Handle, IntPtr.Zero, IntPtr.Zero, 0x505);  // FRAME | INVALIDATE | ERASE | UPDATENOW
                 }
             }
             catch (Exception) { }
