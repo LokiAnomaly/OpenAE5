@@ -200,50 +200,247 @@ namespace OpenAE5
         }
     }
 
-    // Drop-down list with rounded corners whose frame and chevron follow the theme (the stock flat ComboBox
-    // always draws a system-grey button). The window region clips the corners; the overlay draws the border.
-    class FlatCombo : ComboBox
+    // Drop-down with a Windows 11 popup. The stock ComboBox dropdown is a native ComboLBox window
+    // (system border, whole-row accent fill for the current item) that cannot be recoloured, so this is
+    // a plain control with its own popup Form: Surface background, rounded corners, Hover fill under
+    // the mouse and an accent bar beside the current value, as in Windows 11 Settings. Only
+    // DropDownList (read-only) is used anywhere; the surface kept is the ComboBox one the settings
+    // code already uses: Items, SelectedIndex, SelectedIndexChanged, DropDownStyle.
+    class FlatCombo : Control
     {
-        const int WM_PAINT = 0x000F;
-
-        protected override void OnSizeChanged(EventArgs e)
+        public class ItemCollection : System.Collections.IEnumerable
         {
-            base.OnSizeChanged(e);
-            try
-            {
-                if (Width > 8 && Height > 8)
-                    using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), 4))
-                    {
-                        Region old = Region;
-                        Region = new Region(p);
-                        if (old != null) old.Dispose();
-                    }
-            }
-            catch (Exception) { }
+            readonly FlatCombo owner;
+            readonly List<object> inner = new List<object>();
+            public ItemCollection(FlatCombo o) { owner = o; }
+            public int Count { get { return inner.Count; } }
+            public object this[int i] { get { return inner[i]; } }
+            public void AddRange(object[] items) { if (items != null) inner.AddRange(items); owner.Invalidate(); }
+            public System.Collections.IEnumerator GetEnumerator() { return inner.GetEnumerator(); }
         }
 
-        protected override void WndProc(ref Message m)
+        readonly ItemCollection items;
+        int selectedIndex = -1;
+        FlatComboPopup popup;
+
+        public FlatCombo()
         {
-            base.WndProc(ref m);
-            if (m.Msg == WM_PAINT && DropDownStyle == ComboBoxStyle.DropDownList && Width > 20 && Height > 4)
+            items = new ItemCollection(this);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                   | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            TabStop = true;
+            Height = 32; Width = 160;   // 96-dpi values: DpiScaler scales the control once it is in a table
+            Theme.Changed += OnThemeChanged;
+        }
+
+        void OnThemeChanged() { ClosePopup(); Invalidate(); }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { Theme.Changed -= OnThemeChanged; ClosePopup(); }
+            base.Dispose(disposing);
+        }
+
+        public ItemCollection Items { get { return items; } }
+        public ComboBoxStyle DropDownStyle { get; set; }   // only DropDownList is supported
+        public bool DroppedDown { get { return popup != null; } }
+        public int SelectedIndex
+        {
+            get { return selectedIndex; }
+            set
             {
-                try
+                if (value != selectedIndex && value >= -1 && value < items.Count)
                 {
-                    using (Graphics g = CreateGraphics())
-                    {
-                        g.SmoothingMode = SmoothingMode.AntiAlias;
-                        Color edge = !Enabled ? Theme.CardEdge : Focused || DroppedDown ? Theme.Accent : Theme.Border;
-                        Rectangle btn = new Rectangle(Width - Theme.Px(26), 2, Theme.Px(24), Height - 4);
-                        using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillRectangle(b, btn);
-                        float cx = btn.X + btn.Width / 2f, cy = btn.Y + btn.Height / 2f;
-                        using (Pen p = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                            g.DrawLines(p, new PointF[] { new PointF(cx - 3.5f, cy - 1.5f), new PointF(cx, cy + 2f), new PointF(cx + 3.5f, cy - 1.5f) });
-                        using (GraphicsPath path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
-                        using (Pen p = new Pen(edge, 1f)) g.DrawPath(p, path);
-                    }
+                    selectedIndex = value;
+                    Invalidate();
+                    EventHandler h = SelectedIndexChanged;
+                    if (h != null) h(this, EventArgs.Empty);
                 }
-                catch (Exception) { }
             }
+        }
+        public object SelectedItem { get { return selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null; } }
+        public event EventHandler SelectedIndexChanged;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Theme.Field);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, gp);
+                Color edge = !Enabled ? Theme.CardEdge : Focused || DroppedDown ? Theme.Accent : Theme.Border;
+                using (Pen p = new Pen(edge, 1f)) g.DrawPath(p, gp);
+            }
+            if (selectedIndex >= 0 && selectedIndex < items.Count)
+                TextRenderer.DrawText(g, items[selectedIndex].ToString(), Font,
+                    new Rectangle(Theme.Px(12), 0, Math.Max(1, Width - Theme.Px(12) - Theme.Px(32)), Height),
+                    Enabled ? Theme.Text : Theme.Muted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            // Chevron only: Windows 11 has no separate grey button box on the right.
+            float cx = Width - Theme.Px(16), cy = Height / 2f;
+            using (Pen p = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                g.DrawLines(p, new PointF[] { new PointF(cx - 3.5f, cy - 1.5f), new PointF(cx, cy + 2f), new PointF(cx + 3.5f, cy - 1.5f) });
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (!Enabled || e.Button != MouseButtons.Left) return;
+            Focus();
+            if (popup != null) ClosePopup(); else OpenPopup();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (!Enabled) { base.OnKeyDown(e); return; }
+            if (popup != null)
+            {
+                if (e.KeyCode == Keys.Escape) { ClosePopup(); e.Handled = true; }
+                else if (e.KeyCode == Keys.Up) { popup.MoveHover(-1); e.Handled = true; }
+                else if (e.KeyCode == Keys.Down) { popup.MoveHover(1); e.Handled = true; }
+                else if (e.KeyCode == Keys.Enter) { popup.ChooseHover(); e.Handled = true; }
+            }
+            else if (e.KeyCode == Keys.Down)
+            {
+                if (e.Alt) { OpenPopup(); e.Handled = true; }
+                else if (selectedIndex < items.Count - 1) { SelectedIndex = selectedIndex + 1; e.Handled = true; }
+            }
+            else if (e.KeyCode == Keys.Up && selectedIndex > 0) { SelectedIndex = selectedIndex - 1; e.Handled = true; }
+            else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { OpenPopup(); e.Handled = true; }
+            if (!e.Handled) base.OnKeyDown(e);
+        }
+
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); ClosePopup(); }
+        protected override void OnLocationChanged(EventArgs e) { base.OnLocationChanged(e); ClosePopup(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); if (!Enabled) ClosePopup(); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        void OpenPopup()
+        {
+            if (!Enabled || items.Count == 0 || popup != null) return;
+            popup = new FlatComboPopup(this);
+            popup.ShowPopup();
+            Invalidate();
+        }
+
+        void ClosePopup()
+        {
+            if (popup != null) { FlatComboPopup p = popup; popup = null; p.ClosePopup(); }
+            Invalidate();
+        }
+
+        internal void PopupClosed(FlatComboPopup p) { if (popup == p) popup = null; Invalidate(); }
+    }
+
+    // The popup under a FlatCombo: one rounded Surface card, rows of the owner's items.
+    class FlatComboPopup : Form
+    {
+        readonly FlatCombo owner;
+        int hover = -1;
+        bool closing;
+
+        int ItemH { get { return Theme.Px(32); } }
+        int Pad { get { return Theme.Px(6); } }
+
+        public FlatComboPopup(FlatCombo o)
+        {
+            owner = o;
+            hover = o.SelectedIndex;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Theme.Surface;
+            ForeColor = Theme.Text;
+            Font = o.Font;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Width = Math.Max(o.Width, Theme.Px(160));
+            Height = Pad * 2 + o.Items.Count * ItemH;
+            using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), Theme.Px(6)))
+                Region = new Region(p);
+            Deactivate += delegate { ClosePopup(); };   // a click anywhere else dismisses it, unchanged
+        }
+
+        public void ShowPopup()
+        {
+            Rectangle b = new Rectangle(owner.PointToScreen(new Point(0, 0)), owner.Size);
+            Rectangle wa = Screen.FromControl(owner).WorkingArea;
+            int top = b.Bottom + 4;
+            if (top + Height > wa.Bottom) top = b.Top - Height - 4;   // open upwards near the bottom of the screen
+            Location = new Point(b.X, Math.Max(wa.Top, top));
+            Show();
+        }
+
+        public void ClosePopup()
+        {
+            if (closing) return;
+            closing = true;
+            owner.PopupClosed(this);
+            Close();
+        }
+
+        public void MoveHover(int d) { hover = Math.Max(-1, Math.Min(owner.Items.Count - 1, hover + d)); Invalidate(); }
+        public void ChooseHover() { if (hover >= 0) owner.SelectedIndex = hover; ClosePopup(); owner.Focus(); }
+
+        int IndexAt(int y)
+        {
+            if (y < Pad) return -1;
+            int i = (y - Pad) / ItemH;
+            return i < owner.Items.Count ? i : -1;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Theme.Surface);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(6)))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Surface)) g.FillPath(b, gp);
+                using (Pen p = new Pen(Theme.Border, 1f)) g.DrawPath(p, gp);
+            }
+            for (int i = 0; i < owner.Items.Count; i++)
+            {
+                int y = Pad + i * ItemH;
+                if (i == hover)
+                    using (GraphicsPath gp = Theme.RoundRect(new RectangleF(Theme.Px(4), y, Width - Theme.Px(8), ItemH), 4))
+                    using (SolidBrush b = new SolidBrush(Theme.Hover)) g.FillPath(b, gp);
+                if (i == owner.SelectedIndex)   // accent bar beside the current value, not a filled row
+                    using (GraphicsPath gp = Theme.RoundRect(new RectangleF(Theme.Px(10), y + (ItemH - Theme.Px(18)) / 2f, 3, Theme.Px(18)), 1.5f))
+                    using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, gp);
+                TextRenderer.DrawText(g, owner.Items[i].ToString(), Font,
+                    new Rectangle(Theme.Px(24), y, Math.Max(1, Width - Theme.Px(24) - Theme.Px(8)), ItemH),
+                    Enabled ? Theme.Text : Theme.Muted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int i = IndexAt(e.Y);
+            if (i != hover) { hover = i; Invalidate(); }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (!Enabled || e.Button != MouseButtons.Left) return;
+            int i = IndexAt(e.Y);
+            if (i >= 0) owner.SelectedIndex = i;
+            ClosePopup();
+            owner.Focus();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) { ClosePopup(); owner.Focus(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Up) { MoveHover(-1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Down) { MoveHover(1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Enter) { ChooseHover(); e.Handled = true; }
+            if (!e.Handled) base.OnKeyDown(e);
         }
     }
 
@@ -265,11 +462,12 @@ namespace OpenAE5
 
             if (radio)
             {
-                // Windows 11: unchecked = thin outline; checked = accent disc with a smaller light dot.
+                // Windows 11: unchecked = thin outline; checked = accent disc with a smaller dot
+                // (black in dark themes, OnAccent in light).
                 if (isChecked)
                 {
                     using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Border)) g.FillEllipse(b, box);
-                    using (SolidBrush b = new SolidBrush(on ? Theme.OnAccent : Theme.Muted))
+                    using (SolidBrush b = new SolidBrush(on ? Theme.OnAccentIndicator : Theme.Muted))
                         g.FillEllipse(b, box.X + 4f * k, box.Y + 4f * k, box.Width - 8f * k, box.Height - 8f * k);
                 }
                 else
@@ -286,7 +484,7 @@ namespace OpenAE5
                     using (Pen p = new Pen(edge, 1.3f)) g.DrawPath(p, path);
                 }
                 if (isChecked)
-                    using (Pen p = new Pen(on ? Theme.OnAccent : Theme.Muted, 2f))
+                    using (Pen p = new Pen(on ? Theme.OnAccentIndicator : Theme.Muted, 2f))
                         g.DrawLines(p, new PointF[] { new PointF(box.X + 3.5f * k, box.Y + 7.5f * k), new PointF(box.X + 6.3f * k, box.Y + 10.5f * k), new PointF(box.X + 11.5f * k, box.Y + 4.5f * k) });
             }
 
@@ -366,7 +564,9 @@ namespace OpenAE5
             float d = (hover && on ? 14f : 12f) * track.Height / 20f;
             float cy = track.Y + track.Height / 2f;
             float cx = Checked ? track.Right - track.Height / 2f - 1f : track.X + track.Height / 2f + 1f;
-            using (SolidBrush b = new SolidBrush(Checked ? (on ? Theme.OnAccent : Theme.Muted) : (on ? Theme.Strong : Theme.Border)))
+            // On knob is black in dark themes (OnAccentIndicator) and the off knob is the light
+            // Strong grey, as in Windows dark; both fall back to OnAccent / Border when disabled.
+            using (SolidBrush b = new SolidBrush(Checked ? (on ? Theme.OnAccentIndicator : Theme.Muted) : (on ? Theme.Strong : Theme.Border)))
                 g.FillEllipse(b, cx - d / 2f, cy - d / 2f, d, d);
             if (Focused && ShowFocusCues)
                 using (GraphicsPath fp = Theme.RoundRect(new RectangleF(track.X - 3, track.Y - 3, track.Width + 6, track.Height + 6), track.Height / 2f + 3))
@@ -594,12 +794,27 @@ namespace OpenAE5
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     }
 
+    // 2 px row separator in Theme.Separator, painted as its own control so it is never covered by
+    // the opaque background of the rows above and below it (a line drawn in the card's background
+    // sits underneath the row controls and disappears).
+    class CardSeparator : Control
+    {
+        // Margin must be 0: the default 3 px margin pushed a 2 px separator row 3 px down into
+        // the next row, so the line floated above the next row instead of sitting on the boundary.
+        public CardSeparator() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Margin = new Padding(0); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (SolidBrush b = new SolidBrush(Theme.Separator)) e.Graphics.FillRectangle(b, new Rectangle(0, 0, Width, Height));
+        }
+    }
+
     // A group of setting rows on a rounded card (like the cards in the Windows 11 Settings app). Row heights are
-    // fixed so the card knows its own height; Divider(row) draws a hairline under a row.
+    // fixed so the card knows its own height; Divider(row) adds a 2 px separator row under a row.
     class CardTable : TableLayoutPanel
     {
         int used;
-        readonly List<int> dividers = new List<int>();
+        readonly List<int> dividers = new List<int>();   // fallback only, for a Divider() on a row that is not the last yet
+        readonly List<CardSeparator> separators = new List<CardSeparator>();
 
         public CardTable()
         {
@@ -620,7 +835,33 @@ namespace OpenAE5
             return r;
         }
 
-        public void Divider(int row) { dividers.Add(row); }
+        public void Divider(int row)
+        {
+            // Every call site adds the separator straight after its row, so the separator is a
+            // new 2 px row at the end (a TableLayoutPanel cannot insert a row in the middle).
+            if (row < 0 || row != RowCount - 1) { dividers.Add(row); return; }
+            int r = NewRow(2);
+            CardSeparator sep = new CardSeparator();
+            sep.Margin = new Padding(0);
+            sep.Dock = DockStyle.Fill;
+            Controls.Add(sep, 0, r);
+            if (ColumnCount > 0) SetColumnSpan(sep, ColumnCount);
+            separators.Add(sep);
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            // Windows 11 separators run edge to edge, but TableLayoutPanel insets every cell by
+            // Padding: stretch the separator rows to the full card width after each layout.
+            foreach (CardSeparator sep in separators)
+                if (sep.Left != 0 || sep.Width != Width)
+                {
+                    sep.SuspendLayout();
+                    sep.SetBounds(0, sep.Top, Width, sep.Height);
+                    sep.ResumeLayout(false);
+                }
+        }
 
         // After the row styles were scaled: the card is exactly its rows plus its padding.
         public void RefreshHeight()
@@ -643,13 +884,13 @@ namespace OpenAE5
             g.SmoothingMode = SmoothingMode.None;
             // Row heights as laid out right now (they are scaled with the display DPI, so they are not the numbers passed to NewRow).
             int[] heights = GetRowHeights();
-            using (Pen p = new Pen(Theme.CardEdge, 1f))
+            using (Pen p = new Pen(Theme.Separator, 2f))
                 foreach (int row in dividers)
                     if (row >= 0 && row < heights.Length)
                     {
                         int y = Padding.Top;
                         for (int i = 0; i <= row; i++) y += heights[i];
-                        g.DrawLine(p, 1, y, Width - 2, y);
+                        g.DrawLine(p, 1, y - 1, Width - 2, y - 1);
                     }
         }
     }
@@ -686,7 +927,9 @@ namespace OpenAE5
     class RowTitle : Control
     {
         public string Sub;
-        public RowTitle() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+        // Margin 0 (not the 3 px default): switch rows zero their margin too, so pair-row and
+        // switch-row text start at the same inset from the card edge.
+        public RowTitle() { Margin = new Padding(0); SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -696,7 +939,7 @@ namespace OpenAE5
             Color fg = Enabled ? ForeColor : Theme.Muted;
             if (string.IsNullOrEmpty(Sub))
             {
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(2, 0, Width - 2, Height), fg, (tf & ~TextFormatFlags.Top) | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), 0, Width - Theme.Px(2), Height), fg, (tf & ~TextFormatFlags.Top) | TextFormatFlags.VerticalCenter);
                 return;
             }
             int th = TextRenderer.MeasureText("Ag", Font).Height;
@@ -704,8 +947,8 @@ namespace OpenAE5
             {
                 int sh = TextRenderer.MeasureText("Ag", small).Height;
                 int top = (Height - th - sh - 1) / 2;
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(2, top, Width - 2, th), fg, tf);
-                TextRenderer.DrawText(g, Sub, small, new Rectangle(2, top + th + 1, Width - 2, sh), Theme.Muted, tf);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), top, Width - Theme.Px(2), th), fg, tf);
+                TextRenderer.DrawText(g, Sub, small, new Rectangle(Theme.Px(2), top + th + 1, Width - Theme.Px(2), sh), Theme.Muted, tf);
             }
         }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }

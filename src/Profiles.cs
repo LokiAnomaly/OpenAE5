@@ -228,6 +228,30 @@ namespace OpenAE5
             return keep;
         }
 
+        // Smart Volume's Strength is only accepted in Normal mode (Loud and Night answer "access denied"),
+        // but a saved profile stores Strength before its mode (see BuildEffectItems), so applying the file
+        // as-is writes Strength while the card may still be in Loud/Night, fails on that one value and rolls
+        // the whole profile back. Set the mode first instead, and drop Strength when the profile's mode is
+        // not Normal: in Loud/Night the stored strength is not writable and has no effect there. With no
+        // mode line the card's mode is left alone, so Strength is kept as before. (Mic Smart Volume has its
+        // own strength and no mode, so it is not affected.)
+        internal static List<Checked> OrderForLoad(List<Checked> verified)
+        {
+            bool haveMode = false; uint mode = 0;
+            foreach (Checked c in verified)
+                if (c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.SmartVolMode) { haveMode = true; mode = c.Raw; } // last one wins, as in the apply loop
+            List<Checked> ordered = new List<Checked>(verified.Count);
+            foreach (Checked c in verified)
+                if (c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.SmartVolMode) ordered.Add(c);
+            foreach (Checked c in verified)
+            {
+                if (c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.SmartVolMode) continue;
+                if (haveMode && mode != 0 && c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.Strength) continue; // 0 = Normal
+                ordered.Add(c);
+            }
+            return ordered;
+        }
+
         // ---- verification ----
         // A profile is plain text, so it can be hand-edited, shared or damaged. Before anything is written to
         // the card, every line is checked: it must name a parameter that profiles store (the Items list), carry
@@ -424,6 +448,9 @@ namespace OpenAE5
             string note;
             uint outNow = Card.GetOutput();
             verified = FilterForOutput(verified, outNow == Card.Headphones ? 0 : outNow == Card.Speakers ? 1 : -2, out note);
+            // Smart Volume: mode first, and no Strength outside Normal (see OrderForLoad). Done before the
+            // snapshot below, so a dropped Strength is neither written nor rolled back.
+            verified = OrderForLoad(verified);
             // Profile values are only meaningful with the effects active; this also restores the pre-Direct state first.
             if (Card.GetDirectMode()) Card.SetDirectMode(false);
             // Snapshot the current values BEFORE writing anything, so a load that fails part-way

@@ -151,17 +151,6 @@ namespace OpenAE5
             return t;
         }
 
-        // Like PairCard, but the right column is as wide as its content needs (used where the control is text-sized).
-        CardTable PairCardAuto(CardStack stack)
-        {
-            CardTable t = new CardTable();
-            t.ColumnCount = 2;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            stack.AddCard(t);
-            return t;
-        }
-
         // A row with a title and grey description on the left and a control on the right.
         void AddPairRow(CardTable t, string title, string sub, Control c, int height)
         {
@@ -172,8 +161,14 @@ namespace OpenAE5
             l.Dock = DockStyle.Fill;
             t.Controls.Add(l, 0, r);
             c.Margin = new Padding(8, 0, 0, 0);
-            if (c is ComboBox || c is TextBox) c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            else if (c is FlowLayoutPanel) c.Dock = DockStyle.Fill;   // fill the cell; its children are sized explicitly (see BuildOutputTab)
+            if (c is FlatCombo)
+            {
+                c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                int top = Math.Max(0, (height - 32) / 2);   // centre the 32 px combo in the row (DpiScaler scales both)
+                c.Margin = new Padding(8, top, 0, top);
+            }
+            else if (c is TextBox) c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            else if (c is FlowLayoutPanel) c.Dock = DockStyle.Fill;   // fill the cell; its children are sized explicitly
             else if (c is Button || c is Swatch) c.Anchor = AnchorStyles.Right;
             t.Controls.Add(c, 1, r);
         }
@@ -197,29 +192,22 @@ namespace OpenAE5
             Panel page;
             CardStack stack = NewPage("Output", "\uE767", out page);
 
-            // Give the radios the form's font explicitly. Without this they inherit it lazily,
-            // so a FlowLayoutPanel measuring them before the first layout used the wrong font
-            // and sized "Headphones" too narrowly (Glyph.Draw then clipped it with an ellipsis).
+            // Give the radios the form's font explicitly so layout measures them with the right
+            // font from the first pass instead of inheriting it lazily afterwards.
             rbSpeakers.Font = Font;
             rbHeadphones.Font = Font;
             rbSpeakers.Text = "Speakers";
             rbHeadphones.Text = "Headphones";
-            // Reserve exactly the measured text+indicator width for each radio: the panel
-            // fills its cell, so it must never shrink a radio below what its label needs.
-            // No pre-measuring: the radios and their panel size themselves from their text at layout time, and the card's
-            // right column is an AutoSize column (PairCardAuto), so "Headphones" fits at any font and display scale.
+            // The radios sit directly in the card as their own AutoSize columns (no nested panel:
+            // a TableLayoutPanel inside an AutoSize column is under-measured by the outer layout and
+            // "Headphones" overflowed its cell). Anchor = Left (no Top/Bottom) centres each radio
+            // vertically in the row, and AutoSize sizes each from its text at layout time.
             rbSpeakers.AutoSize = true;
             rbHeadphones.AutoSize = true;
-            FlowLayoutPanel outPanel = new FlowLayoutPanel();
-            outPanel.AutoSize = true;
-            outPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            outPanel.Dock = DockStyle.Fill;
-            outPanel.WrapContents = false;
-            outPanel.Padding = new Padding(0);
-            rbSpeakers.Margin = new Padding(0, 3, 12, 3);
-            rbHeadphones.Margin = new Padding(0, 3, 0, 3);
-            outPanel.Controls.Add(rbSpeakers);
-            outPanel.Controls.Add(rbHeadphones);
+            rbSpeakers.Anchor = AnchorStyles.Left;
+            rbHeadphones.Anchor = AnchorStyles.Left;
+            rbSpeakers.Margin = new Padding(0, 0, 12, 0);
+            rbHeadphones.Margin = new Padding(0);
             rbSpeakers.CheckedChanged += delegate { if (rbSpeakers.Checked) WriteOutput(Card.Speakers); };
             rbHeadphones.CheckedChanged += delegate { if (rbHeadphones.Checked) WriteOutput(Card.Headphones); };
 
@@ -240,8 +228,20 @@ namespace OpenAE5
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
             cbScout.CheckedChanged += delegate { WriteScout(); };
 
-            CardTable c1 = PairCardAuto(stack);
-            AddPairRow(c1, "Output", "Which jack the card plays through", outPanel, RowCombo);
+            CardTable c1 = new CardTable();
+            c1.ColumnCount = 3;
+            c1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            c1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            c1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            stack.AddCard(c1);
+            int outRow = c1.NewRow(RowCombo);
+            RowTitle outTitle = new RowTitle();
+            outTitle.Text = "Output";
+            outTitle.Sub = "Which jack the card plays through";
+            outTitle.Dock = DockStyle.Fill;
+            c1.Controls.Add(outTitle, 0, outRow);
+            c1.Controls.Add(rbSpeakers, 1, outRow);
+            c1.Controls.Add(rbHeadphones, 2, outRow);
 
             CardTable c2 = PairCard(stack, 260);
             c2.Divider(AddSwitchRowIndex(c2, cbDirect, "Direct Mode", "Bypass all effects and the equalizer"));
@@ -291,7 +291,7 @@ namespace OpenAE5
             foreach (EffectDef def in Effects)
             {
                 CardTable t = SliderCard(stack, 120);
-                AddFxHeader(t, def.Name, def.Feature);
+                t.Divider(AddFxHeader(t, def.Name, def.Feature));   // every effect has sliders below the header
                 foreach (FxSliderDef sl in def.Sliders)
                     AddFxSlider(t, sl.Name, def.Feature, sl.ParamId, sl.Min, sl.Max, sl.Scale);
                 if (def.HasMode)
@@ -311,11 +311,12 @@ namespace OpenAE5
             finally { loading = was; }
         }
 
-        // The title row of an effect: its name and an on/off switch. A line under it separates it from the sliders.
-        void AddFxHeader(CardTable t, string name, uint feature)
+        // The title row of an effect: its name and an on/off switch. Returns the row; the caller adds
+        // a separator only when rows follow it, so a header-only card (e.g. AEC, which has no
+        // settings of its own) gets no stray line under its single row.
+        int AddFxHeader(CardTable t, string name, uint feature)
         {
-            int row = AddToggle(t, name, null, feature, FxParam.Enable);
-            t.Divider(row);
+            return AddToggle(t, name, null, feature, FxParam.Enable);
         }
 
         static bool IsMicFeature(uint feature)
@@ -425,7 +426,7 @@ namespace OpenAE5
         // The card only accepts Smart Volume's Strength in Normal mode (Loud and Night answer "access denied"), so the
         // slider is greyed out in the other modes.
         Control[] svStrength;
-        ComboBox svMode;
+        FlatCombo svMode;
 
         void UpdateSmartVolumeStrength()
         {
@@ -534,7 +535,8 @@ namespace OpenAE5
             foreach (MicDef def in MicEffects)
             {
                 CardTable t = SliderCard(stack, 130);
-                AddFxHeader(t, def.Name, def.Feature);
+                int hdr = AddFxHeader(t, def.Name, def.Feature);
+                if (def.Ranges.Length > 0) t.Divider(hdr);   // AEC has no ranges: no separator under a lone switch
                 foreach (MicRangeDef r in def.Ranges)
                     AddRangeSlider(t, r.Name, def.Feature, r.ParamId, r.Min, r.Max, r.Step, r.Display, r.NumFmt, r.Unit);
             }
@@ -591,12 +593,13 @@ namespace OpenAE5
             l.Text = name;
             l.Dock = DockStyle.Fill;
             l.TextAlign = ContentAlignment.MiddleLeft;
-            ComboBox cb = new FlatCombo();
+            FlatCombo cb = new FlatCombo();
             cb.DropDownStyle = ComboBoxStyle.DropDownList;
             cb.Items.AddRange(modes);
             // Same anchoring as the combos that work on every page, with the width capped instead of fixed: a combo that was
             // anchored to the left only with a hard-coded Width collapsed to a hairline after scaling.
             cb.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            cb.Margin = new Padding(3, (RowCombo - 32) / 2, 3, (RowCombo - 32) / 2);   // centre the 32 px combo in the row
             cb.MaximumSize = new Size(200, 0);
             cb.SelectedIndexChanged += delegate
             {
@@ -792,7 +795,7 @@ namespace OpenAE5
             cbScout.Enabled = !direct;   // Direct Mode has priority over every other effect toggle
         }
 
-        static void SelectClamped(ComboBox cb, uint v)
+        static void SelectClamped(FlatCombo cb, uint v)
         {
             cb.SelectedIndex = (int)Math.Min(v, (uint)(cb.Items.Count - 1));
         }
@@ -1141,7 +1144,7 @@ namespace OpenAE5
             catch (Exception ex) { Say(what + " failed: " + ex.Message); }
         }
 
-        void WriteCombo(ComboBox cb, uint paramId, string what)
+        void WriteCombo(FlatCombo cb, uint paramId, string what)
         {
             if (loading || cb.SelectedIndex < 0) return;
             try { uint back = Card.SetDword(Feature.DeviceControl, paramId, (uint)cb.SelectedIndex); Say(what + " = " + back); }

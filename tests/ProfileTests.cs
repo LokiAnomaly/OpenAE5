@@ -29,6 +29,10 @@ static class T {
   static void Reject(string name, string line) { var c = Check(line); Ok(c.Error != null, name + " (was accepted)"); }
   static float Val(string line) { return BitConverter.ToSingle(BitConverter.GetBytes(Check(line).Raw), 0); }
 
+  static Profiles.Checked Ck(uint f, uint id, int type, uint raw) { Profiles.Checked c = new Profiles.Checked(); c.Item = new Profiles.Item(f, id, type); c.Raw = raw; return c; }
+  static bool HasSvStrength(List<Profiles.Checked> l) { foreach (Profiles.Checked c in l) if (c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.Strength) return true; return false; }
+  static bool IsMode(Profiles.Checked c) { return c.Item.Feature == Feature.SmartVolume && c.Item.Id == FxParam.SmartVolMode; }
+
   static string TmpFile(string[] lines) { string p = Path.GetTempFileName(); File.WriteAllLines(p, lines); return p; }
   static string ReadErr(string[] lines, out int count) {
     string p = TmpFile(lines);
@@ -256,6 +260,30 @@ static class T {
       Ok(other.Count == 1 && other[0] == L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", "OtherOutputEqLines keeps only EQ lines of the other output");
     } catch (Exception ex) { Ok(false, "per-output edge cases threw " + ex); }
     try { Directory.Delete(eqDir, true); } catch (Exception) { }
+
+    // --- OrderForLoad: Smart Volume mode before Strength, Strength dropped outside Normal ---
+    // In the order Save() writes it: Strength before the mode, which sits at the end of the effects.
+    var svNormal = new List<Profiles.Checked> { Ck(Feature.Cmss3d, FxParam.Enable, ParamType.Bool, 1), Ck(Feature.SmartVolume, FxParam.Enable, ParamType.Bool, 1), Ck(Feature.SmartVolume, FxParam.Strength, ParamType.Float, F(0.8f)), Ck(Feature.DialogPlus, FxParam.Strength, ParamType.Float, F(0.3f)), Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 0) };
+    var ordered = Profiles.OrderForLoad(svNormal);
+    Ok(ordered.Count == 5 && IsMode(ordered[0]) && ordered[0].Raw == 0 && HasSvStrength(ordered) && ordered[1].Item.Feature == Feature.Cmss3d && ordered[4].Item.Feature == Feature.DialogPlus, "OrderForLoad Normal: mode first, Strength kept, rest in file order");
+    var svLoud = new List<Profiles.Checked>(svNormal); svLoud[4] = Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 1);
+    ordered = Profiles.OrderForLoad(svLoud);
+    Ok(ordered.Count == 4 && IsMode(ordered[0]) && ordered[0].Raw == 1 && !HasSvStrength(ordered) && ordered[3].Item.Feature == Feature.DialogPlus, "OrderForLoad Loud: mode first, Strength dropped");
+    var svNight = new List<Profiles.Checked>(svNormal); svNight[4] = Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 2);
+    ordered = Profiles.OrderForLoad(svNight);
+    Ok(ordered.Count == 4 && IsMode(ordered[0]) && ordered[0].Raw == 2 && !HasSvStrength(ordered), "OrderForLoad Night: mode first, Strength dropped");
+    var svNoMode = new List<Profiles.Checked>(svNormal); svNoMode.RemoveAt(4);
+    ordered = Profiles.OrderForLoad(svNoMode);
+    Ok(ordered.Count == 4 && HasSvStrength(ordered) && ordered[2].Item.Feature == Feature.SmartVolume && ordered[2].Item.Id == FxParam.Strength, "OrderForLoad no mode line: order and Strength unchanged");
+    // Duplicate mode lines: the last one decides, as it would in the apply loop.
+    var svDup = new List<Profiles.Checked> { Ck(Feature.SmartVolume, FxParam.Strength, ParamType.Float, F(0.8f)), Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 1), Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 0) };
+    Ok(HasSvStrength(Profiles.OrderForLoad(svDup)), "OrderForLoad duplicate modes Loud then Normal: Strength kept");
+    svDup[1] = Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 0); svDup[2] = Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 1);
+    Ok(!HasSvStrength(Profiles.OrderForLoad(svDup)), "OrderForLoad duplicate modes Normal then Loud: Strength dropped");
+    // Mic Smart Volume has its own strength and no mode: a Loud Smart Volume must not drop it.
+    var svMic = new List<Profiles.Checked> { Ck(Feature.MicSmartVolume, MicParam.Strength, ParamType.Float, F(0.5f)), Ck(Feature.SmartVolume, FxParam.Strength, ParamType.Float, F(0.8f)), Ck(Feature.SmartVolume, FxParam.SmartVolMode, ParamType.Dword, 1) };
+    ordered = Profiles.OrderForLoad(svMic);
+    Ok(ordered.Count == 2 && IsMode(ordered[0]) && ordered[1].Item.Feature == Feature.MicSmartVolume && ordered[1].Item.Id == MicParam.Strength, "OrderForLoad Loud: mic Smart Volume Strength kept, only the Smart Volume one dropped");
 
     // --- Card.IsDenied: COM E_ACCESSDENIED, including wrapped in a plain Exception ---
     Ok(Card.IsDenied(new COMException("Access is denied.", unchecked((int)0x80070005))), "IsDenied: direct E_ACCESSDENIED");

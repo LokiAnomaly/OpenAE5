@@ -90,7 +90,12 @@ namespace OpenAE5
     {
         // Back = window, Surface = card, Field = input fill, Border = input outline, CardEdge = card outline,
         // Strong = switch/radio outline, Track = slider rail, Thumb = slider thumb, Nav* = navigation item fills.
-        public static Color Back, Surface, Field, Border, CardEdge, Text, Muted, Accent, OnAccent, Hover, Press;
+        public static Color Back, Surface, Field, Border, CardEdge, Separator, Text, Muted, Accent, OnAccent, Hover, Press;
+        // Colour for the inside of a checked indicator (toggle knob, radio dot, check tick) on an
+        // accent fill. In dark themes the accent fill is the lightened palette shade, so Windows
+        // draws these black even when the accent's luma would pick white (a red accent). Button
+        // text keeps the luma-based OnAccent.
+        public static Color OnAccentIndicator { get { return Dark ? Color.Black : OnAccent; } }
         public static Color Strong, Track, Thumb, NavSel, NavHover;
         public static bool Dark { get; private set; }
 
@@ -142,6 +147,7 @@ namespace OpenAE5
                 Field = Color.FromArgb(0x32, 0x32, 0x32);
                 Border = Color.FromArgb(0x4D, 0x4D, 0x4D);
                 CardEdge = Color.FromArgb(0x38, 0x38, 0x38);
+                Separator = Back;   // row separators are cut in with the page background, not a brighter grey line
                 Text = Color.FromArgb(0xFF, 0xFF, 0xFF);
                 Muted = Color.FromArgb(0xAE, 0xAE, 0xAE);
                 Hover = Color.FromArgb(0x38, 0x38, 0x38);
@@ -159,6 +165,7 @@ namespace OpenAE5
                 Field = Color.FromArgb(0xFD, 0xFD, 0xFD);
                 Border = Color.FromArgb(0xC9, 0xC9, 0xC9);
                 CardEdge = Color.FromArgb(0xE5, 0xE5, 0xE5);
+                Separator = Back;   // row separators are cut in with the page background, not a brighter grey line
                 Text = Color.FromArgb(0x1A, 0x1A, 0x1A);
                 Muted = Color.FromArgb(0x60, 0x60, 0x60);
                 Hover = Color.FromArgb(0xF0, 0xF0, 0xF0);
@@ -320,16 +327,12 @@ namespace OpenAE5
                     b.FlatAppearance.MouseDownBackColor = Mix(Accent, Dark ? Color.Black : Color.White, 0.25);
                 }
             }
-            else if (c is ComboBox)
+            else if (c is FlatCombo)
             {
-                ComboBox cb = (ComboBox)c;
-                cb.FlatStyle = FlatStyle.Flat;
-                cb.BackColor = Field;
-                cb.ForeColor = Text;
-                cb.DrawMode = DrawMode.OwnerDrawFixed;
-                cb.ItemHeight = Theme.Px(28);
-                cb.DrawItem -= DrawComboItem;
-                cb.DrawItem += DrawComboItem;
+                // Owner-drawn with its own popup: it paints from Theme directly, so only keep its colours in step.
+                c.BackColor = Field;
+                c.ForeColor = Text;
+                c.Invalidate();
             }
             else if (c is TextBox)
             {
@@ -355,19 +358,6 @@ namespace OpenAE5
             }
 
             foreach (Control child in c.Controls) Apply(child, bg);
-        }
-
-        static void DrawComboItem(object sender, DrawItemEventArgs e)
-        {
-            ComboBox cb = (ComboBox)sender;
-            if (e.Index < 0) return;
-            bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            Color bg = sel ? Accent : Field;
-            Color fg = !cb.Enabled ? Muted : sel ? OnAccent : Text;
-            using (SolidBrush br = new SolidBrush(bg)) e.Graphics.FillRectangle(br, e.Bounds);
-            Rectangle r = new Rectangle(e.Bounds.X + 3, e.Bounds.Y, e.Bounds.Width - 3, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, cb.Items[e.Index].ToString(), cb.Font, r, fg,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
         // ---- native bits: dark scroll bars and dark title bar (Windows 10 1809 and later; ignored elsewhere) ----
