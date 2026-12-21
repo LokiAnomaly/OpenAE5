@@ -143,7 +143,10 @@ OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"
 
 ## Building from source
 
-No SDK needed — only Windows and the C# compiler that ships with it.
+No SDK needed — only Windows and a C# compiler. `build.cmd` prefers the
+modern Roslyn compiler from Visual Studio / VS Build Tools (any edition,
+compiling against the .NET Framework 4.8 runtime installed in-place) and
+falls back to the C# compiler that ships with Windows itself.
 
 ```cmd
 build.cmd
@@ -151,6 +154,7 @@ bin\OpenAE5.exe
 ```
 
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and `build.cmd` handles that (`/platform:x86`, warnings as errors).
+See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what a move to modern .NET would (and would not) change.
 
 Run the profile-verification tests (no sound card needed; 88 checks):
 

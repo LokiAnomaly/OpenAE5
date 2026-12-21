@@ -8,6 +8,10 @@ tested on hardware; other models are detected by name and their feature support 
 
 - New **About** page in the settings window (version, author and GitHub link, moved off the
   Profiles page); the README now has a screenshots gallery and an About section.
+- Build: `build.cmd` / `tests\run.cmd` prefer the Roslyn C# compiler from Visual Studio /
+  VS Build Tools (`/langversion:latest`, still x86, still warnings as errors) and fall back
+  to the C# compiler that ships with Windows. See `docs/NET-MIGRATION.md` for the
+  modern-.NET and language-move assessment.
 - Fixes: a cached "access denied" no longer looks like a different error to callers that defer
   denied features; the microphone state check now includes the Voice Morph bit; the tray and
   quick panel no longer claim Headphones for an unknown output value; the "Remember headphone
