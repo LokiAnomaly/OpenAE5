@@ -4,6 +4,24 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+- **Equalizer is per output.** The card keeps a separate EQ for Speakers and for Headphones (Sound Blaster Command
+  shows one curve for each), and OpenAE5 ignored that:
+  - The settings window did not re-read the sliders after an output switch from the tray, the hotkey or the quick
+    panel, so it kept showing the other output's EQ. It now re-reads after every output switch, including its own
+    Speakers / Headphones buttons. Changing the output never writes one output's EQ onto the other.
+    The driver swaps the EQ a moment after the switch returns, so the window keeps polling the card for a few
+    seconds after a switch and updates the sliders as soon as the card's values change.
+  - The Equalizer page says which output it is editing, and "Reset to flat" says which one it reset.
+  - Profiles tag their EQ lines with the output they were read from (`o0` headphones, `o1` speakers) and load only
+    the lines for the output that is active. Saving on one output keeps the other output's EQ already in the profile.
+    A profile with no EQ for the active output leaves the EQ alone and says so. Profiles saved by 1.0.1 have no tag
+    and still apply their EQ to whichever output is active. Profiles saved by this version cannot be read by 1.0.1.
+  - Known limit: a profile only holds the EQ of an output you have saved on, because reading the other output's EQ
+    would mean switching outputs. Effects and microphone settings are still stored once per profile.
+- Tests: 112 checks (new ones for the EQ output tags, merging on save and filtering on load).
+
 ## 1.0.1 (2026-12-21)
 
 Bug-fix and polish release after a full code review.
@@ -27,7 +45,12 @@ Bug-fix and polish release after a full code review.
   "No"; unexpected UI errors are written to `%APPDATA%\OpenAE5\crash.log` and the app keeps running
   instead of showing the .NET crash dialog; `--version` and `--help`; the settings window is closed
   cleanly on Exit; the log trims on a line boundary.
-- Tests: 90 checks (two new ones for device-name handling).
+- **X-Bass on speakers:** the card answers "access denied" for X-Bass on speakers, but the app did not recognise
+  that error (the runtime reports it as `UnauthorizedAccessException`, not `COMException`). Direct Mode failed with
+  "clearing X-Bass", the log said "could not read: Access is denied", and the effect was never greyed out. Denials
+  are now recognised everywhere, the Bass controls are greyed out while the output is Speakers (like Sound Blaster
+  Command), and profiles save and load on speakers without X-Bass instead of failing or rolling back.
+- Tests: 94 checks (new ones for device-name handling, denied errors and saving on speakers).
 
 ### Also in 1.0.1 (changes that were unreleased)
 

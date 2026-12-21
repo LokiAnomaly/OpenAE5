@@ -21,7 +21,7 @@ C# 5 compiler in `%windir%\Microsoft.NET\Framework\v4.0.30319`.
 - Roslyn resolves `System.Windows.Forms` / `System.Drawing` from the
   .NET Framework 4.8 runtime installed **in-place** on Windows 10/11 — no SDK,
   no NuGet, and no separate targeting pack needed. Verified: the untouched
-  source builds warning-free with `/warnaserror` and all 90 tests pass.
+  source builds warning-free with `/warnaserror` and all 94 tests pass.
 - Result: modern compiler diagnostics and language version, identical runtime
   and identical ~170 KB single exe. This is the recommended default.
 

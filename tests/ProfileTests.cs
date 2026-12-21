@@ -192,11 +192,76 @@ static class T {
     try { Profiles.Save(saveName, brokenCard, false, saveDir); Ok(false, "Save with unreadable card should throw"); }
     catch (InvalidOperationException) { Ok(true, "Save with unreadable card refused, nothing written"); }
     Ok(Directory.GetFiles(saveDir).Length == 1, "Save: refused saves leave no extra file behind");
+    // X-Bass refused by the card (speakers): the profile is saved without those lines instead of failing
+    Func<uint, uint, uint> speakersCard = delegate(uint f, uint id) { if (f == Feature.XBass) throw new UnauthorizedAccessException("Access is denied."); return 0; };
+    try {
+      Profiles.Save(saveName, speakersCard, false, saveDir);
+      string[] spk = File.ReadAllLines(Path.Combine(saveDir, saveName + ".txt"));
+      Ok(spk.Length == 39, "Save on speakers: X-Bass lines (3) are left out, got " + spk.Length + " lines");
+    } catch (Exception ex) { Ok(false, "Save on speakers threw " + ex); }
+    Func<uint, uint, uint> otherDenied = delegate(uint f, uint id) { if (f == Feature.GraphicEq) throw new UnauthorizedAccessException("Access is denied."); return 0; };
+    try { Profiles.Save(saveName, otherDenied, false, saveDir); Ok(false, "denied EQ read must still fail the save"); }
+    catch (InvalidOperationException) { Ok(true, "Save: a denied read of anything but X-Bass still refuses the save"); }
     try { Directory.Delete(saveDir, true); } catch (Exception) { }
+
+    // --- per-output equalizer: the card keeps one EQ per output, so profiles tag EQ lines with the output ---
+    Accept("EQ line tagged o1 (speakers)", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o1");
+    Accept("EQ line tagged o0 (headphones)", L(Feature.GraphicEq, 0, ParamType.Bool, 1) + " o0");
+    Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o1").Output == 1, "tag o1 -> Output 1");
+    Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o0").Output == 0, "tag o0 -> Output 0");
+    Ok(Check(L(Feature.GraphicEq, 3, ParamType.Float, F(1f))).Output == -1, "no tag -> Output -1 (profiles from before 1.0.2)");
+    Reject("unknown output tag", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o2");
+    Reject("tag without o", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " 1");
+    Reject("output tag on a non-EQ line", L(Feature.Cmss3d, 1, ParamType.Float, F(0.5f)) + " o1");
+    Reject("six tokens", L(Feature.GraphicEq, 3, ParamType.Float, F(1f)) + " o1 o1");
+
+    string eqName = "EqTest" + Guid.NewGuid().ToString("N").Substring(0, 8);
+    string eqDir = Path.Combine(Path.GetTempPath(), "openae5-eq-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(eqDir);
+    string eqFile = Path.Combine(eqDir, eqName + ".txt");
+    Func<uint, uint, uint> eqCard = delegate(uint f, uint id) { return 0; };
+    Profiles.RangeFn wide = delegate(uint f, uint id, out uint min, out uint max) { min = F(-1000f); max = F(1000f); return true; };
+    Func<string, string, int> countEnds = delegate(string file, string tag) {
+      int n2 = 0; foreach (string ln in File.ReadAllLines(file)) if (ln.StartsWith("10000010 ") && ln.EndsWith(" " + tag)) n2++; return n2; };
+    try {
+      Profiles.Save(eqName, eqCard, false, eqDir, 1);
+      Ok(countEnds(eqFile, "o1") == 12 && countEnds(eqFile, "o0") == 0 && File.ReadAllLines(eqFile).Length == 42, "Save on speakers: 12 EQ lines tagged o1, nothing else tagged");
+      Profiles.Save(eqName, eqCard, false, eqDir, 0);
+      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 54, "Save on headphones keeps the speakers EQ already in the file");
+      Profiles.Save(eqName, eqCard, false, eqDir, 1);
+      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 54, "Saving again on speakers replaces, not duplicates, its EQ");
+      var all2 = Profiles.ReadVerified(eqFile, wide);
+      Ok(all2.Count == 53, "file with both EQs passes verification (" + all2.Count + " lines)");
+      string nt;
+      var forSpk = Profiles.FilterForOutput(all2, 1, out nt);
+      Ok(forSpk.Count == 41 && nt == "", "load on speakers: 12 speakers EQ + 29 others, headphones EQ dropped (" + forSpk.Count + ")");
+      var forHp = Profiles.FilterForOutput(all2, 0, out nt);
+      Ok(forHp.Count == 41 && nt == "", "load on headphones: same count, from the o0 lines (" + forHp.Count + ")");
+    } catch (Exception ex) { Ok(false, "per-output save/load threw " + ex); }
+    try {
+      // a profile saved on headphones only: loading it on speakers leaves the EQ alone and says so
+      File.Delete(eqFile);
+      Profiles.Save(eqName, eqCard, false, eqDir, 0);
+      string nt2;
+      var onlyHp = Profiles.FilterForOutput(Profiles.ReadVerified(eqFile, wide), 1, out nt2);
+      Ok(onlyHp.Count == 29 && nt2.Contains("Speakers"), "headphones-only profile on speakers: no EQ applied, note given (" + onlyHp.Count + ", '" + nt2 + "')");
+      // old untagged profile: EQ applies on either output, no note
+      File.Delete(eqFile);
+      Profiles.Save(eqName, eqCard, false, eqDir);
+      var legacy = Profiles.ReadVerified(eqFile, wide);
+      string nt3;
+      Ok(Profiles.FilterForOutput(legacy, 1, out nt3).Count == 41 && nt3 == "" && Profiles.FilterForOutput(legacy, 0, out nt3).Count == 41, "untagged (old) profile applies its EQ on both outputs");
+      // OtherOutputEqLines ignores comments, junk and other features
+      var other = Profiles.OtherOutputEqLines(new[] { "# c", "junk", L(Feature.Cmss3d, 1, ParamType.Float, 0) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 6) + " o1" }, 1);
+      Ok(other.Count == 1 && other[0] == L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", "OtherOutputEqLines keeps only EQ lines of the other output");
+    } catch (Exception ex) { Ok(false, "per-output edge cases threw " + ex); }
+    try { Directory.Delete(eqDir, true); } catch (Exception) { }
 
     // --- Card.IsDenied: COM E_ACCESSDENIED, including wrapped in a plain Exception ---
     Ok(Card.IsDenied(new COMException("Access is denied.", unchecked((int)0x80070005))), "IsDenied: direct E_ACCESSDENIED");
     Ok(Card.IsDenied(new Exception("wrapped", new COMException("Access is denied.", unchecked((int)0x80070005)))), "IsDenied: denied wrapped as inner exception");
+    Ok(Card.IsDenied(new UnauthorizedAccessException("Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))")), "IsDenied: the runtime maps E_ACCESSDENIED to UnauthorizedAccessException");
+    Ok(Card.IsDenied(new Exception("wrapped", new UnauthorizedAccessException("denied"))), "IsDenied: UnauthorizedAccessException wrapped as inner exception");
     Ok(!Card.IsDenied(new COMException("fail", unchecked((int)0x80004005))) && !Card.IsDenied(new Exception("plain")), "IsDenied: other errors are not denied");
 
     // --- HdaFile.Parse: synthetic OCTET STRING with 2 firmware records ---

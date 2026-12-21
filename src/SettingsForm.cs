@@ -27,6 +27,8 @@ namespace OpenAE5
         bool loading, shown;
         int retries;
         readonly Timer retry = new Timer();
+        readonly Timer settle = new Timer();   // re-reads the EQ for a few seconds after an output switch (see StartSettle)
+        int settleTicks;
         readonly TextBox logBox = new TextBox();
         const int LogPage = 5;   // navigation index of the Log page (Output 0, Equalizer 1, Effects 2, Microphone 3, Profiles 4)
         const int AboutPage = 6; // navigation index of the About page, built last so LogPage stays valid
@@ -84,6 +86,8 @@ namespace OpenAE5
             Shown += delegate { FitToScreen(); shown = true; LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
             Activated += delegate { if (shown && !retry.Enabled) LoadFromCard(); };   // also after a failed first load, so the window can recover
+            settle.Interval = 200;
+            settle.Tick += delegate { SettleTick(); };
             retry.Interval = 1000;
             retry.Tick += delegate { retry.Stop(); LoadFromCard(); };
         }
@@ -108,7 +112,7 @@ namespace OpenAE5
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); tips.Dispose(); }
+            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); settle.Dispose(); tips.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -405,11 +409,19 @@ namespace OpenAE5
         // Probes each effect once; the ones the card refuses get their controls disabled.
         void UpdateAvailability()
         {
+            bool speakers = false;
+            try { speakers = Card.GetOutput() == Card.Speakers; } catch (Exception) { }
             foreach (KeyValuePair<uint, List<Control>> kv in fxControls)
             {
                 bool refused = false;
-                try { Card.GetBool(kv.Key, FxParam.Enable); }
-                catch (Exception ex) { refused = Card.IsDenied(ex); }
+                // Bass (X-Bass) does not work on speakers: Sound Blaster Command greys it out and the card refuses it. Grey it out
+                // here by the output instead of waiting for the card to say no.
+                if (kv.Key == Feature.XBass && speakers) refused = true;
+                else
+                {
+                    try { Card.GetBool(kv.Key, FxParam.Enable); }
+                    catch (Exception ex) { refused = Card.IsDenied(ex); }
+                }
                 foreach (Control c in kv.Value) c.Enabled = !refused;
             }
         }
@@ -559,7 +571,8 @@ namespace OpenAE5
             CardStack stack = NewPage("Equalizer", "\uE9E9", out page);
             CardTable t = SliderCard(stack, 70);
 
-            int hdr = AddSwitchRowIndex(t, cbEqOn, "Enable equalizer", null);
+            // The card keeps one equalizer per output; this page always edits the active one, and says which.
+            int hdr = AddSwitchRowIndex(t, cbEqOn, "Enable equalizer", EqSub(-1));
             t.Divider(hdr);
             cbEqOn.CheckedChanged += delegate
             {
@@ -580,6 +593,23 @@ namespace OpenAE5
 
             page.Controls.Add(ResetBar("Reset to flat", ResetEq));   // bottom strip, always visible
             return page;
+        }
+
+        static string EqSub(int output)
+        {
+            return output < 0 ? "Equalizer of the active output" : Profiles.OutputName(output) + " equalizer (each output has its own)";
+        }
+
+        int eqOutput = -1;   // output whose equalizer the sliders show: 0 headphones, 1 speakers, -1 unknown
+
+        // Shows which output's equalizer the controls on this page belong to.
+        void ShowEqOutput()
+        {
+            int o = -1;
+            try { uint v = Card.GetOutput(); o = v == Card.Headphones ? 0 : v == Card.Speakers ? 1 : -1; } catch (Exception) { }
+            eqOutput = o;
+            cbEqOn.Sub = EqSub(o);
+            cbEqOn.Invalidate();
         }
 
         void AddSlider(CardTable t, string name, Slider bar, Lbl val, uint paramId)
@@ -630,7 +660,8 @@ namespace OpenAE5
             {
                 try { Card.SetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i, 0f); } catch (Exception) { failed++; }
             }
-            Say(failed == 0 ? "EQ reset to flat" : "EQ reset to flat: " + failed + " values could not be written");
+            string which = eqOutput >= 0 ? " (" + Profiles.OutputName(eqOutput) + ")" : "";
+            Say(failed == 0 ? "EQ reset to flat" + which : "EQ reset to flat" + which + ": " + failed + " values could not be written");
         }
 
         // ---------------- load / write ----------------
@@ -695,6 +726,7 @@ namespace OpenAE5
                 rd(delegate { SetBar(tbBands[k], Card.GetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)k)); });
             }
             foreach (Action load in fxLoaders) { Action l = load; rd(l); }
+            ShowEqOutput();
             List<string> na = Card.DeniedFeatureNames();
             UpdateAvailability();
             loadIssues = (na.Count == 0 ? "" : " | not available on this output right now: " + string.Join(", ", na.ToArray()))
@@ -726,8 +758,17 @@ namespace OpenAE5
         void WriteOutput(uint v)
         {
             if (loading) return;
-            try { Card.SetOutput(v); UpdateAvailability();
-                Say((v == Card.Speakers ? "Output: speakers" : "Output: headphones") + (cbDirect.Checked ? " | " + SpeakerCfgText() : "")); if (OutputChanged != null) OutputChanged(); }
+            try
+            {
+                Card.SetOutput(v);
+                // Equalizer and effect values belong to the output, so the sliders must show the new output's. Re-read them
+                // without writing them back (`loading`), otherwise the old output's EQ would be copied onto the new one.
+                loading = true;
+                try { LoadDsp(); } finally { loading = false; }
+                StartSettle();
+                Say((v == Card.Speakers ? "Output: speakers" : "Output: headphones") + (cbDirect.Checked ? " | " + SpeakerCfgText() : "") + loadIssues);
+                if (OutputChanged != null) OutputChanged();
+            }
             catch (Exception ex) { Say("Output switch failed: " + ex.Message); }
         }
 
@@ -746,6 +787,42 @@ namespace OpenAE5
         // Re-reads everything from the card (used by the tray after it changed something).
         public void Reload() { if (shown) LoadFromCard(); }
 
+        // The tray / hotkey / quick panel switched the output.
+        public void OutputSwitched() { if (shown) { LoadFromCard(); StartSettle(); } }
+
+        // The driver swaps the equalizer to the new output's a moment AFTER the output switch has returned, so a read
+        // straight afterwards can still return the old output's values. For a few seconds the card is polled and the
+        // sliders are refreshed as soon as its values differ from what is shown.
+        void StartSettle() { settleTicks = 0; settle.Start(); }
+
+        void SettleTick()
+        {
+            if (++settleTicks > 25 || !shown) { settle.Stop(); return; }   // 25 x 200 ms
+            if (loading || MouseButtons != MouseButtons.None) return;      // not while loading or while a slider is being dragged
+            if (!EqDiffersFromCard()) return;
+            loading = true;
+            try { LoadDsp(); } finally { loading = false; }
+        }
+
+        // True when the card's equalizer values differ from the sliders. Unreadable (card busy / denied) counts as "same".
+        bool EqDiffersFromCard()
+        {
+            try
+            {
+                if (Card.GetBool(Feature.GraphicEq, EqParam.Enable) != cbEqOn.Checked) return true;
+                if (BarOf(Card.GetFloat(Feature.GraphicEq, EqParam.Preamp), tbPreamp) != tbPreamp.Value) return true;
+                for (int i = 0; i < EqParam.BandCount; i++)
+                    if (BarOf(Card.GetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i), tbBands[i]) != tbBands[i].Value) return true;
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        static int BarOf(float db, Slider bar)
+        {
+            return Math.Max(bar.Minimum, Math.Min(bar.Maximum, (int)Math.Round(db * 2f)));   // same mapping as SetBar
+        }
+
         // ---------------- Profiles ----------------
         Panel BuildProfilesTab()
         {
@@ -757,7 +834,7 @@ namespace OpenAE5
             int r = c1.NewRow(48);
             RowTitle help = new RowTitle();
             help.Text = "Saved profiles";
-            help.Sub = "EQ, effects, microphone, gain and DAC filter. Also in the tray menu.";
+            help.Sub = "EQ (per output), effects, microphone, gain and DAC filter. Also in the tray menu.";
             help.Dock = DockStyle.Fill;
             c1.Controls.Add(help, 0, r);
             c1.SetColumnSpan(help, 2);
@@ -931,7 +1008,7 @@ namespace OpenAE5
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 LoadFromCard();
                 if (OutputChanged != null) OutputChanged();
-                Say("Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : ""));
+                Say("Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : "") + Profiles.DescribeNote(r));
             }
             catch (Exception ex) { Say("Load failed: " + ex.Message); }
         }

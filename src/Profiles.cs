@@ -134,14 +134,30 @@ namespace OpenAE5
             return l;
         }
 
-        public static void Save(string name) { Save(name, Card.GetRaw, Card.GetDirectMode()); }
+        // The card keeps one equalizer per output (Sound Blaster Command shows a separate curve for headphones and
+        // for speakers), and EQ reads and writes always address the output that is active right now. A profile therefore
+        // tags its EQ lines with the output they were read from ("o0" headphones, "o1" speakers) and loads only the
+        // ones for the active output. Saving on one output keeps the other output's EQ that is already in the file.
+        public static string OutputName(int output) { return output == 0 ? "Headphones" : output == 1 ? "Speakers" : "this output"; }
+
+        // 0 = headphones, 1 = speakers, -1 = the card reported something else (then EQ lines are written untagged).
+        static int ActiveOutput()
+        {
+            try { uint o = Card.GetOutput(); return o == Card.Headphones ? 0 : o == Card.Speakers ? 1 : -1; }
+            catch (Exception) { return -1; }
+        }
+
+        public static void Save(string name) { Save(name, Card.GetRaw, Card.GetDirectMode(), null, ActiveOutput()); }
 
         // Testable core: `getRaw` reads one parameter (the real card, or a fake in tests) and
         // `directMode` reports whether a snapshot would read "everything off".
         internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode) { Save(name, getRaw, directMode, null); }
 
         // `dir` overrides the profiles folder (tests write to a temp dir instead of %APPDATA%).
-        internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode, string dir)
+        internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode, string dir) { Save(name, getRaw, directMode, dir, -1); }
+
+        // `output` is the output the EQ values are read from (0 headphones, 1 speakers); -1 writes untagged EQ lines (old format).
+        internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode, string dir, int output)
         {
             name = CleanName(name);
             if (name.Length == 0) throw new InvalidOperationException("Enter a profile name first.");
@@ -153,13 +169,63 @@ namespace OpenAE5
             List<string> unreadable = new List<string>();
             foreach (Item it in Items)
             {
-                try { lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + getRaw(it.Feature, it.Id)); }
-                catch (Exception ex) { unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")"); }
+                try { lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + getRaw(it.Feature, it.Id) + (output >= 0 && it.Feature == Feature.GraphicEq ? " o" + output : "")); }
+                catch (Exception ex)
+                {
+                    if (it.Feature == Feature.XBass && Card.IsDenied(ex)) continue;   // X-Bass is refused on speakers: leave it out of the profile
+                    unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")");
+                }
             }
             if (unreadable.Count > 0)
                 throw new InvalidOperationException("Could not save profile, the card would not report: " + string.Join("; ", unreadable.ToArray()) + ". Nothing was written.");
-            lines.Insert(0, "# OpenAE5 profile: <feature hex> <param id> <type> <raw value>");
-            AtomicFile.WriteAllLines(dir == null ? FileOf(name) : Path.Combine(dir, name + ".txt"), lines);
+            string path = dir == null ? FileOf(name) : Path.Combine(dir, name + ".txt");
+            if (output >= 0)
+            {
+                // Keep the other output's equalizer from the profile being replaced. A damaged or unreadable old file just loses it.
+                try
+                {
+                    FileInfo old = new FileInfo(path);
+                    if (old.Exists && old.Length <= MaxProfileBytes) lines.AddRange(OtherOutputEqLines(File.ReadAllLines(path), output));
+                }
+                catch (Exception) { }
+            }
+            lines.Insert(0, "# OpenAE5 profile: <feature hex> <param id> <type> <raw value> [o0|o1: equalizer of headphones|speakers]");
+            AtomicFile.WriteAllLines(path, lines);
+        }
+
+        // The equalizer lines of `existing` that belong to the other output than `output`, normalised to single spaces.
+        internal static List<string> OtherOutputEqLines(IEnumerable<string> existing, int output)
+        {
+            List<string> keep = new List<string>();
+            foreach (string raw in existing)
+            {
+                string[] p = (raw ?? "").Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                uint f;
+                if (p.Length != 5 || p[0].StartsWith("#")) continue;
+                if (!uint.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out f) || f != Feature.GraphicEq) continue;
+                if ((p[4] == "o0" || p[4] == "o1") && p[4] != "o" + output) keep.Add(string.Join(" ", p));
+            }
+            return keep;
+        }
+
+        // Drops the equalizer lines saved for the other output. Lines without a tag (profiles from before 1.0.2) and
+        // every non-EQ line apply as before. `note` says so when the profile holds an EQ, but none for this output.
+        internal static List<Checked> FilterForOutput(List<Checked> verified, int output, out string note)
+        {
+            note = "";
+            List<Checked> keep = new List<Checked>();
+            bool taggedOther = false, forThis = false;
+            foreach (Checked c in verified)
+            {
+                if (c.Item.Feature == Feature.GraphicEq && c.Output >= 0)
+                {
+                    if (c.Output == output) { forThis = true; keep.Add(c); } else taggedOther = true;
+                }
+                else keep.Add(c);
+            }
+            if (taggedOther && !forThis)
+                note = "this profile has no equalizer for " + OutputName(output) + ", so the equalizer was left as it is";
+            return keep;
         }
 
         // ---- verification ----
@@ -189,6 +255,7 @@ namespace OpenAE5
             public string Error;   // null when the line is fine
             public Item Item;
             public uint Raw;       // value to write (floats may have been clamped)
+            public int Output;     // equalizer lines only: 0 headphones, 1 speakers; -1 = not tied to an output
         }
 
         // Limits the app enforces itself, tighter than (or independent of) what the card reports.
@@ -209,20 +276,30 @@ namespace OpenAE5
         internal static Checked CheckLine(string line, RangeFn range)
         {
             Checked r = new Checked();
+            r.Output = -1;
             string[] p = line.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             uint f, id, raw; int type;
-            if (p.Length != 4
+            if ((p.Length != 4 && p.Length != 5)
                 || !uint.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out f)
                 || !uint.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out id)
                 || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out type)
                 || !uint.TryParse(p[3], NumberStyles.None, CultureInfo.InvariantCulture, out raw))
             { r.Error = "not a valid profile line"; return r; }
+            int output = -1;
+            if (p.Length == 5)
+            {
+                if (p[4] == "o0") output = 0;
+                else if (p[4] == "o1") output = 1;
+                else { r.Error = "not a valid profile line"; return r; }
+            }
 
             if (f == Feature.Aec && id != FxParam.Enable) { r.Skip = true; return r; } // old profiles: the card rejects these writes
 
             Item it;
             if (!Index().TryGetValue(Key(f, id), out it)) { r.Error = "parameter " + f.ToString("X8") + "/" + id + " is not stored in profiles"; return r; }
             if (type != it.Type) { r.Error = "wrong type for " + f.ToString("X8") + "/" + id; return r; }
+            if (output >= 0 && f != Feature.GraphicEq) { r.Error = "output tag on a line that is not an equalizer value: " + f.ToString("X8") + "/" + id; return r; }
+            r.Output = output;
             r.Item = it;
             r.Raw = raw;
 
@@ -321,6 +398,12 @@ namespace OpenAE5
             public int Failed;
             public List<string> Failures;
             public bool RolledBack;
+            public string Note;    // something the user should know that is not a failure (e.g. no EQ for this output in the profile)
+        }
+
+        public static string DescribeNote(LoadResult r)
+        {
+            return string.IsNullOrEmpty(r.Note) ? "" : " | " + r.Note;
         }
 
         public static string DescribeFailures(LoadResult r)
@@ -337,27 +420,43 @@ namespace OpenAE5
         public static LoadResult LoadDetailed(string name)
         {
             List<Checked> verified = ReadVerified(FileOf(name), Card.TryGetRangeRaw);
+            // The equalizer is per output: only the lines saved for the active output are applied.
+            string note;
+            uint outNow = Card.GetOutput();
+            verified = FilterForOutput(verified, outNow == Card.Headphones ? 0 : outNow == Card.Speakers ? 1 : -2, out note);
             // Profile values are only meaningful with the effects active; this also restores the pre-Direct state first.
             if (Card.GetDirectMode()) Card.SetDirectMode(false);
             // Snapshot the current values BEFORE writing anything, so a load that fails part-way
             // through can be rolled back instead of leaving the card half-configured.
             List<uint> previous = new List<uint>();
             List<string> unreadable = new List<string>();
+            List<bool> skip = new List<bool>();   // X-Bass lines the card refuses on this output (speakers): not applied, not an error
             foreach (Checked c in verified)
             {
-                try { previous.Add(Card.GetRaw(c.Item.Feature, c.Item.Id)); }
-                catch (Exception ex) { unreadable.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); previous.Add(0); }
+                try { previous.Add(Card.GetRaw(c.Item.Feature, c.Item.Id)); skip.Add(false); }
+                catch (Exception ex)
+                {
+                    previous.Add(0);
+                    if (c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) { skip.Add(true); continue; }
+                    skip.Add(false);
+                    unreadable.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")");
+                }
             }
             if (unreadable.Count > 0)
                 throw new InvalidOperationException("Could not load profile: the card would not report current values for " + string.Join("; ", unreadable.ToArray()) + ", so nothing was changed.");
             LoadResult result = new LoadResult();
+            result.Note = note;
             result.Failures = new List<string>();
             List<int> applied = new List<int>(); // indexes into verified/previous, in write order
             for (int i = 0; i < verified.Count; i++)
             {
                 Checked c = verified[i];
+                if (skip[i]) continue;
                 try { Card.SetRaw(c.Item.Feature, c.Item.Id, c.Item.Type, c.Raw); applied.Add(i); }
-                catch (Exception ex) { result.Failed++; result.Failures.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); }
+                catch (Exception ex)
+                {
+                    if (c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) continue;   // refused on speakers: skip, do not roll the whole profile back
+                    result.Failed++; result.Failures.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")"); }
             }
             if (result.Failed > 0)
             {

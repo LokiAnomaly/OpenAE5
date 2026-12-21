@@ -86,8 +86,13 @@ namespace OpenAE5
         {
             for (Exception e = ex; e != null; e = e.InnerException)
             {
+                // The runtime turns E_ACCESSDENIED from a COM call into UnauthorizedAccessException, not COMException, so check
+                // for both (and the HRESULT itself). Missing this made every denial look like an unknown error: no retry,
+                // no "deferred" X-Bass handling in Direct Mode, and the effect was never greyed out.
+                if (e is UnauthorizedAccessException) return true;
                 COMException ce = e as COMException;
                 if (ce != null && ce.ErrorCode == unchecked((int)0x80070005)) return true;
+                if (e.HResult == unchecked((int)0x80070005)) return true;
             }
             return false;
         }

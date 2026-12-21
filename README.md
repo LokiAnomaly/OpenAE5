@@ -62,7 +62,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 
 ### Equalizer and effects
 
-- 10-band graphic EQ (31 Hz – 16 kHz) with preamp, clamped to ±12 dB like Sound Blaster Command.
+- 10-band graphic EQ (31 Hz – 16 kHz) with preamp, clamped to ±12 dB like Sound Blaster Command. Like Command, the EQ is kept per output: the page edits the active output (Speakers or Headphones) and follows it when you switch.
 - SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), and Dialog Plus.
 - One-click **Reset to flat** (EQ) and **Reset to defaults** (Effects / Microphone, using the card's own default values).
 
@@ -106,7 +106,7 @@ Settings are written to the card immediately as you change them. **Turn the volu
 
 Profiles are plain-text files in `%APPDATA%\OpenAE5\profiles`, so they can be inspected, shared, or hand-edited.
 
-**Stored in a profile:** EQ, SBX effects, microphone effects, headphone gain, and DAC filter.
+**Stored in a profile:** EQ, SBX effects, microphone effects, headphone gain, and DAC filter. The card keeps a separate EQ for Speakers and Headphones, so a profile stores the EQ of each output you save it on (saving on the other output adds to it) and loads only the one for the active output.
 
 **Not stored:** output (Speakers/Headphones), line-out mode, and Direct Mode. Loading a profile turns Direct Mode off first, so its values take effect.
 
@@ -158,7 +158,7 @@ bin\OpenAE5.exe
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and `build.cmd` handles that (`/platform:x86`, warnings as errors).
 See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what a move to modern .NET would (and would not) change.
 
-Run the profile-verification tests (no sound card needed; 90 checks):
+Run the profile-verification tests (no sound card needed; 112 checks):
 
 ```cmd
 tests\run.cmd

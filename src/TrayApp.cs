@@ -165,7 +165,7 @@ namespace OpenAE5
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 ReloadSettings();
                 Refresh();
-                Notify("Profile \"" + name + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : ""));
+                Notify("Profile \"" + name + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : "") + Profiles.DescribeNote(r));
             }
             catch (ProfileInvalidException ex) { Fail(ex); }   // damaged profile: retrying won't help
             catch (System.IO.FileNotFoundException ex) { Fail(ex); }   // profile was deleted or renamed: retrying won't help either
@@ -210,7 +210,7 @@ namespace OpenAE5
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
                 ReloadSettings();
                 Refresh();
-                Notify("Profile \"" + name + "\" loaded" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : ""));
+                Notify("Profile \"" + name + "\" loaded" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : "") + Profiles.DescribeNote(r));
             }
             catch (Exception ex) { Fail(ex); }
         }
@@ -281,7 +281,8 @@ namespace OpenAE5
 
         void Apply(uint target)
         {
-            try { Show(Card.SetOutput(target)); } catch (Exception ex) { Fail(ex); }
+            // The card keeps a separate equalizer (and effect state) per output, so an open settings window must re-read it.
+            try { Show(Card.SetOutput(target)); if (settings != null && !settings.IsDisposed) settings.OutputSwitched(); } catch (Exception ex) { Fail(ex); }
         }
 
         void Show(uint state)
