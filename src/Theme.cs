@@ -76,6 +76,9 @@ namespace OpenAE5
             set { Put("theme", value == ThemeMode.Light ? "light" : value == ThemeMode.Dark ? "dark" : "system"); }
         }
 
+        // "dpi=off" in ui.txt turns DPI awareness off again (blurry but the old fixed layout), in case a display setup misbehaves.
+        public static bool DpiAware { get { return Get("dpi") != "off"; } }
+
         public static TrayClick LeftClick
         {
             get { return Get("trayclick") == "toggle" ? TrayClick.Toggle : TrayClick.Panel; }
@@ -257,6 +260,9 @@ namespace OpenAE5
         // monitor / DPI change is picked up within a second instead of never.
         static float pxScale = 1f;
         static int pxScaleTick;
+        // The display scale as a factor (1.0 at 96 dpi, 1.25 at 125%...). Needs the process to be DPI-aware to be anything but 1.
+        public static float Scale { get { Px(0); return pxScale; } }
+
         public static int Px(int v)
         {
             int now = Environment.TickCount;

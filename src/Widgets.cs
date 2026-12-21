@@ -255,7 +255,8 @@ namespace OpenAE5
             g.Clear(c.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = c.Enabled;
-            const int size = 18;
+            int size = Theme.Px(18);
+            float k = size / 18f;   // the check mark below is drawn in 18 px units
             int y = (c.Height - size) / 2;
             RectangleF box = new RectangleF(1.5f, y + 0.5f, size - 1, size - 1);
             Color edge = !on ? Theme.Border : (isChecked || hover) ? Theme.Accent : Theme.Muted;
@@ -269,7 +270,7 @@ namespace OpenAE5
                 {
                     using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Border)) g.FillEllipse(b, box);
                     using (SolidBrush b = new SolidBrush(on ? Theme.OnAccent : Theme.Muted))
-                        g.FillEllipse(b, box.X + 4f, box.Y + 4f, box.Width - 8, box.Height - 8);
+                        g.FillEllipse(b, box.X + 4f * k, box.Y + 4f * k, box.Width - 8f * k, box.Height - 8f * k);
                 }
                 else
                 {
@@ -286,16 +287,17 @@ namespace OpenAE5
                 }
                 if (isChecked)
                     using (Pen p = new Pen(on ? Theme.OnAccent : Theme.Muted, 2f))
-                        g.DrawLines(p, new PointF[] { new PointF(box.X + 3.5f, box.Y + 7.5f), new PointF(box.X + 6.3f, box.Y + 10.5f), new PointF(box.X + 11.5f, box.Y + 4.5f) });
+                        g.DrawLines(p, new PointF[] { new PointF(box.X + 3.5f * k, box.Y + 7.5f * k), new PointF(box.X + 6.3f * k, box.Y + 10.5f * k), new PointF(box.X + 11.5f * k, box.Y + 4.5f * k) });
             }
 
-            Rectangle textRect = new Rectangle(size + 8, 0, Math.Max(1, c.Width - size - 8), c.Height);
+            int gap = Theme.Px(8);
+            Rectangle textRect = new Rectangle(size + gap, 0, Math.Max(1, c.Width - size - gap), c.Height);
             TextRenderer.DrawText(g, c.Text, c.Font, textRect, on ? c.ForeColor : Theme.Muted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             if (c.Focused && Control_ShowFocus(c))
             {
                 Size ts = TextRenderer.MeasureText(c.Text, c.Font);
-                ControlPaint.DrawFocusRectangle(g, new Rectangle(size + 6, Math.Max(0, (c.Height - ts.Height) / 2 - 1), Math.Min(ts.Width + 4, textRect.Width + 2), ts.Height + 2), Theme.Accent, c.BackColor);
+                ControlPaint.DrawFocusRectangle(g, new Rectangle(size + gap - 2, Math.Max(0, (c.Height - ts.Height) / 2 - 1), Math.Min(ts.Width + 4, textRect.Width + 2), ts.Height + 2), Theme.Accent, c.BackColor);
             }
         }
 
@@ -304,7 +306,7 @@ namespace OpenAE5
         public static Size Preferred(Control c)
         {
             Size ts = TextRenderer.MeasureText(string.IsNullOrEmpty(c.Text) ? " " : c.Text, c.Font);
-            return new Size(18 + 8 + ts.Width + 6, Math.Max(24, ts.Height + 6));
+            return new Size(Theme.Px(18 + 8 + 6) + ts.Width, Math.Max(Theme.Px(24), ts.Height + 6));
         }
     }
 
@@ -597,7 +599,6 @@ namespace OpenAE5
     class CardTable : TableLayoutPanel
     {
         int used;
-        readonly List<int> ends = new List<int>();     // bottom edge of each row, relative to the first row
         readonly List<int> dividers = new List<int>();
 
         public CardTable()
@@ -615,12 +616,19 @@ namespace OpenAE5
             RowCount = r + 1;
             RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             used += height;
-            ends.Add(used);
             Height = used + Padding.Vertical;
             return r;
         }
 
         public void Divider(int row) { dividers.Add(row); }
+
+        // After the row styles were scaled: the card is exactly its rows plus its padding.
+        public void RefreshHeight()
+        {
+            int h = 0;
+            foreach (RowStyle rs in RowStyles) if (rs.SizeType == SizeType.Absolute) h += (int)rs.Height;
+            Height = h + Padding.Vertical;
+        }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
@@ -633,11 +641,14 @@ namespace OpenAE5
                 using (Pen p = new Pen(Theme.CardEdge, 1f)) g.DrawPath(p, gp);
             }
             g.SmoothingMode = SmoothingMode.None;
+            // Row heights as laid out right now (they are scaled with the display DPI, so they are not the numbers passed to NewRow).
+            int[] heights = GetRowHeights();
             using (Pen p = new Pen(Theme.CardEdge, 1f))
                 foreach (int row in dividers)
-                    if (row >= 0 && row < ends.Count)
+                    if (row >= 0 && row < heights.Length)
                     {
-                        int y = Padding.Top + ends[row];
+                        int y = Padding.Top;
+                        for (int i = 0; i <= row; i++) y += heights[i];
                         g.DrawLine(p, 1, y, Width - 2, y);
                     }
         }
@@ -665,7 +676,7 @@ namespace OpenAE5
 
         void Fit()
         {
-            int w = ClientSize.Width - Side * 2 - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth);
+            int w = ClientSize.Width - Padding.Left * 2 - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth);
             if (w < 60) return;
             foreach (Control c in Controls) c.Width = w - c.Margin.Horizontal;
         }
@@ -717,6 +728,62 @@ namespace OpenAE5
         }
     }
 
+    // Scales a window that was laid out in 96-dpi pixels to the display scale, once, right after it was built.
+    // WinForms' own AutoScale only runs for forms that go through SuspendLayout/ResumeLayout the way the designer
+    // does, and it never ran for these hand-built windows, so the layout stayed small while the text grew. This does
+    // the same job explicitly: bounds, margins, padding, minimum sizes and the table layouts' fixed rows and columns.
+    static class DpiScaler
+    {
+        static int S(int v, float f) { return (int)Math.Round(v * f); }
+        static Padding S(Padding p, float f) { return new Padding(S(p.Left, f), S(p.Top, f), S(p.Right, f), S(p.Bottom, f)); }
+
+        public static void Apply(Control root, float f)
+        {
+            if (f < 1.01f) return;
+            root.SuspendLayout();
+            try
+            {
+                Form form = root as Form;
+                if (form != null) form.ClientSize = new Size(S(form.ClientSize.Width, f), S(form.ClientSize.Height, f));
+                ScaleChildren(root, f);
+            }
+            finally { root.ResumeLayout(true); }
+        }
+
+        static void ScaleChildren(Control parent, float f)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                c.SuspendLayout();
+                c.Margin = S(c.Margin, f);
+                c.Padding = S(c.Padding, f);
+                if (c.MinimumSize != Size.Empty) c.MinimumSize = new Size(S(c.MinimumSize.Width, f), S(c.MinimumSize.Height, f));
+                if (c.MaximumSize != Size.Empty) c.MaximumSize = new Size(S(c.MaximumSize.Width, f), S(c.MaximumSize.Height, f));
+                // A docked control's position and its filling dimension belong to its parent's layout (and the pages of a NavHost
+                // are already placed in real pixels): scaling them again moved the first page away until the next tab switch.
+                // Only the dimension the dock edge keeps (the height of a bottom bar, the width of a left bar) is scaled.
+                if (c.Dock == DockStyle.None)
+                {
+                    // Inside a table or flow layout the position is the layout's business; only the size is ours.
+                    if (parent is TableLayoutPanel || parent is FlowLayoutPanel) c.Size = new Size(S(c.Width, f), S(c.Height, f));
+                    else c.Bounds = new Rectangle(S(c.Left, f), S(c.Top, f), S(c.Width, f), S(c.Height, f));
+                }
+                else if (c.Dock == DockStyle.Top || c.Dock == DockStyle.Bottom) c.Height = S(c.Height, f);
+                else if (c.Dock == DockStyle.Left || c.Dock == DockStyle.Right) c.Width = S(c.Width, f);
+                TableLayoutPanel t = c as TableLayoutPanel;
+                if (t != null)
+                {
+                    foreach (RowStyle rs in t.RowStyles) if (rs.SizeType == SizeType.Absolute) rs.Height = (float)Math.Round(rs.Height * f);
+                    foreach (ColumnStyle cs in t.ColumnStyles) if (cs.SizeType == SizeType.Absolute) cs.Width = (float)Math.Round(cs.Width * f);
+                }
+                ScaleChildren(c, f);
+                CardTable card = c as CardTable;
+                if (card != null) card.RefreshHeight();
+                c.ResumeLayout(false);
+            }
+        }
+    }
+
     // Yes/No question in the current theme (the stock MessageBox cannot be made dark).
     static class ThemedDialog
     {
@@ -725,7 +792,7 @@ namespace OpenAE5
             using (Form f = new Form())
             {
                 f.Text = "OpenAE5";
-                f.AutoScaleMode = AutoScaleMode.Dpi;
+                f.AutoScaleMode = AutoScaleMode.None;   // scaled by DpiScaler below
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.CenterParent;
                 f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false;
@@ -738,6 +805,7 @@ namespace OpenAE5
                 Button no = new FlatButton(); no.Text = "No"; no.SetBounds(240, 78, 80, 30); no.DialogResult = DialogResult.No;
                 f.Controls.AddRange(new Control[] { l, yes, no });
                 f.AcceptButton = no; f.CancelButton = no;   // Enter must not confirm a destructive question
+                DpiScaler.Apply(f, Theme.Scale);
                 Theme.Apply(f);
                 return f.ShowDialog(owner) == DialogResult.Yes;
             }

@@ -22,6 +22,9 @@ namespace OpenAE5
         public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 
         [DllImport("user32.dll")]
+        public static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

@@ -16,6 +16,13 @@ Bug-fix and polish release after a full code review.
   (it used to stay stale until reopened); unknown command-line options are reported instead of being
   taken as an endpoint id; an unreadable registry key while looking for the card is "no card found",
   not a crash.
+- **Sharp at any display scale:** the app is now DPI-aware, so the settings window, quick panel and
+  dialogs are drawn at the real resolution instead of being stretched by Windows (the blur at 125% and
+  up). The layout now actually scales (the old `AutoScaleMode.Dpi` never did; windows are now scaled
+  explicitly once they are built), the toggle/radio glyphs scale, card dividers follow the real row heights, and on a small screen
+  the settings window shrinks to the usable area (its pages scroll). If a display setup misbehaves, put
+  `dpi=off` in `%APPDATA%\OpenAE5\ui.txt` to get the old behaviour back. Known limit: after dragging the
+  window to a monitor with a different scale it is stretched by Windows until the app is restarted there.
 - Polish: saving over an existing profile asks first; Enter on the delete confirmation now means
   "No"; unexpected UI errors are written to `%APPDATA%\OpenAE5\crash.log` and the app keeps running
   instead of showing the .NET crash dialog; `--version` and `--help`; the settings window is closed

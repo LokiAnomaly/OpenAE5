@@ -58,7 +58,9 @@ namespace OpenAE5
         public SettingsForm()
         {
             // Scale with the display's DPI instead of staying 96-dpi-sized on 125/150% displays.
-            AutoScaleMode = AutoScaleMode.Dpi;
+            // The layout below is written in 96-dpi pixels and scaled once at the end of this constructor (DpiScaler).
+            // Do not measure controls before that point: anything measured here is in real pixels and would be scaled twice.
+            AutoScaleMode = AutoScaleMode.None;
             Text = "OpenAE5 settings";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }   // the icon embedded in the exe
             StartPosition = FormStartPosition.CenterScreen;
@@ -76,14 +78,25 @@ namespace OpenAE5
             BuildAboutTab();
             Controls.Add(tabs);
 
-
+            DpiScaler.Apply(this, Theme.Scale);
             Theme.Apply(this);
             Theme.Changed += OnTheme;
-            Shown += delegate { shown = true; LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
+            Shown += delegate { FitToScreen(); shown = true; LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
             Activated += delegate { if (shown && !retry.Enabled) LoadFromCard(); };   // also after a failed first load, so the window can recover
             retry.Interval = 1000;
             retry.Tick += delegate { retry.Stop(); LoadFromCard(); };
+        }
+
+        // At a high display scale the 640 px tall window can be taller than the screen (1080p at 175%+). Pages scroll,
+        // so shrink the window to the usable area instead of letting the bottom (and the Reset buttons) fall off-screen.
+        void FitToScreen()
+        {
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            int w = Math.Min(Width, wa.Width), h = Math.Min(Height, wa.Height);
+            if (w == Width && h == Height) return;
+            Size = new Size(w, h);
+            Location = new Point(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2);
         }
 
         void OnTheme()
@@ -134,6 +147,17 @@ namespace OpenAE5
             return t;
         }
 
+        // Like PairCard, but the right column is as wide as its content needs (used where the control is text-sized).
+        CardTable PairCardAuto(CardStack stack)
+        {
+            CardTable t = new CardTable();
+            t.ColumnCount = 2;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            stack.AddCard(t);
+            return t;
+        }
+
         // A row with a title and grey description on the left and a control on the right.
         void AddPairRow(CardTable t, string title, string sub, Control c, int height)
         {
@@ -178,9 +202,13 @@ namespace OpenAE5
             rbHeadphones.Text = "Headphones";
             // Reserve exactly the measured text+indicator width for each radio: the panel
             // fills its cell, so it must never shrink a radio below what its label needs.
-            rbSpeakers.MinimumSize = rbSpeakers.GetPreferredSize(Size.Empty);
-            rbHeadphones.MinimumSize = rbHeadphones.GetPreferredSize(Size.Empty);
+            // No pre-measuring: the radios and their panel size themselves from their text at layout time, and the card's
+            // right column is an AutoSize column (PairCardAuto), so "Headphones" fits at any font and display scale.
+            rbSpeakers.AutoSize = true;
+            rbHeadphones.AutoSize = true;
             FlowLayoutPanel outPanel = new FlowLayoutPanel();
+            outPanel.AutoSize = true;
+            outPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             outPanel.Dock = DockStyle.Fill;
             outPanel.WrapContents = false;
             outPanel.Padding = new Padding(0);
@@ -208,10 +236,7 @@ namespace OpenAE5
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
             cbScout.CheckedChanged += delegate { WriteScout(); };
 
-            // Measured, not a fixed 260: radios + 12px gap + AddPairRow's 8px left margin + 4px slack.
-            // This keeps "Headphones" unclipped at any font/DPI the form is built with, and
-            // returns the title column the space instead of a hard-coded overshoot.
-            CardTable c1 = PairCard(stack, rbSpeakers.MinimumSize.Width + rbHeadphones.MinimumSize.Width + 12 + 8 + 4);
+            CardTable c1 = PairCardAuto(stack);
             AddPairRow(c1, "Output", "Which jack the card plays through", outPanel, RowCombo);
 
             CardTable c2 = PairCard(stack, 260);
@@ -511,8 +536,10 @@ namespace OpenAE5
             ComboBox cb = new FlatCombo();
             cb.DropDownStyle = ComboBoxStyle.DropDownList;
             cb.Items.AddRange(modes);
-            cb.Anchor = AnchorStyles.Left;
-            cb.Width = 200;
+            // Same anchoring as the combos that work on every page, with the width capped instead of fixed: a combo that was
+            // anchored to the left only with a hard-coded Width collapsed to a hairline after scaling.
+            cb.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            cb.MaximumSize = new Size(200, 0);
             cb.SelectedIndexChanged += delegate
             {
                 if (loading || cb.SelectedIndex < 0) return;

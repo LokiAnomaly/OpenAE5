@@ -120,7 +120,7 @@ Every profile is **verified before anything is written to the card**:
 
 If any line fails, the whole profile is rejected with the reason and **nothing is changed**, so a damaged or hand-edited file can never leave the card half-configured. If a load fails part-way through, OpenAE5 rolls back to the previous settings.
 
-The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`; appearance choices (theme, tray click) go in `%APPDATA%\OpenAE5\ui.txt`.
+The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`; appearance choices (theme, tray click) go in `%APPDATA%\OpenAE5\ui.txt`. The app is DPI-aware (sharp at 125% and up); adding the line `dpi=off` to that file turns this off if a display setup misbehaves.
 
 ## Diagnostics
 

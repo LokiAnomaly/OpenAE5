@@ -17,6 +17,11 @@ namespace OpenAE5
         [STAThread]
         static int Main(string[] args)
         {
+            // System DPI awareness: Windows no longer stretches the window as a bitmap (the blur at 125% and up).
+            // Must happen before the first window is created. Windows scaled to a different DPI per monitor are
+            // still stretched by Windows after a move to a monitor with another scale; restart the app there.
+            if (AppSettings.DpiAware) { try { NativeMethods.SetProcessDPIAware(); } catch (Exception) { } }
+
             if (IntPtr.Size != 4)
             {
                 MessageBox.Show("OpenAE5 must run as a 32-bit process (the sound card's COM server is 32-bit only).", "OpenAE5");

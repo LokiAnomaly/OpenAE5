@@ -18,7 +18,10 @@ namespace OpenAE5
 {
     class QuickPanel : Form
     {
-        const int W = 288, M = 14;
+        // Layout is written in 96-dpi pixels; every number below goes through S() so it follows the display scale.
+        static int S(int v) { return Theme.Px(v); }
+        static int W { get { return S(288); } }
+        static int M { get { return S(14); } }
         readonly Action<uint> setOutput;
         readonly Action toggleDirect, toggleScout, openSettings;
         readonly Action<string> loadProfile;
@@ -37,7 +40,7 @@ namespace OpenAE5
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            AutoScaleMode = AutoScaleMode.Dpi;   // fixed SetBounds layout below: scale it, don't let text clip at 125/150%
+            AutoScaleMode = AutoScaleMode.None;   // scaled by hand with S(): Build() recreates the controls on every popup
             Font = Theme.UiFont(9.5f);
             Deactivate += delegate { HidePanel(); };
             Theme.Changed += OnTheme;
@@ -82,8 +85,8 @@ namespace OpenAE5
             Build();
             SyncState(output, direct, scout);
             Rectangle wa = Screen.FromPoint(cursor).WorkingArea;
-            int x = Math.Max(wa.Left + 8, Math.Min(cursor.X - Width / 2, wa.Right - Width - 8));
-            int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + 8 : wa.Bottom - Height - 8;   // taskbar at top or bottom
+            int x = Math.Max(wa.Left + S(8), Math.Min(cursor.X - Width / 2, wa.Right - Width - S(8)));
+            int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + S(8) : wa.Bottom - Height - S(8);   // taskbar at top or bottom
             Location = new Point(x, y);
             Show();
             Activate();
@@ -93,52 +96,52 @@ namespace OpenAE5
         {
             SuspendLayout();
             while (Controls.Count > 0) { Control c = Controls[0]; Controls.RemoveAt(0); c.Dispose(); }
-            int y = 14;
+            int y = S(14);
 
             Lbl title = new Lbl();
             title.Text = "OpenAE5";
             title.Font = Theme.TitleFont(12f);
-            title.SetBounds(M, y, 130, 26);
+            title.SetBounds(M, y, S(130), S(26));
             title.TextAlign = ContentAlignment.MiddleLeft;
             Button settings = new FlatButton();
             settings.Text = "Settings...";
             settings.Tag = "plain";
-            settings.SetBounds(W - M - 96, y, 96, 28);
+            settings.SetBounds(W - M - S(96), y, S(96), S(28));
             settings.Click += delegate { HidePanel(); openSettings(); };
             Controls.Add(title); Controls.Add(settings);
-            y += 40;
+            y += S(40);
 
             bSpk = Seg("Speakers", M, y, delegate { setOutput(Card.Speakers); });
-            bHp = Seg("Headphones", M + (W - 2 * M) / 2 + 2, y, delegate { setOutput(Card.Headphones); });
-            y += 44;
+            bHp = Seg("Headphones", M + (W - 2 * M) / 2 + S(2), y, delegate { setOutput(Card.Headphones); });
+            y += S(44);
 
-            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.SetBounds(M, y, W - 2 * M, 30);
+            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.SetBounds(M, y, W - 2 * M, S(30));
             cDirect.Click += delegate { toggleDirect(); };
-            y += 32;
-            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.SetBounds(M, y, W - 2 * M, 30);
+            y += S(32);
+            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.SetBounds(M, y, W - 2 * M, S(30));
             cScout.Click += delegate { toggleScout(); };
-            y += 34;
+            y += S(34);
             Controls.Add(cDirect); Controls.Add(cScout);
 
             Panel line = new Panel(); line.Tag = "line"; line.SetBounds(M, y, W - 2 * M, 1);
             Controls.Add(line);
-            y += 10;
+            y += S(10);
 
-            Lbl ph = new Lbl(); ph.Text = "Profiles"; ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, 20);
+            Lbl ph = new Lbl(); ph.Text = "Profiles"; ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, S(20));
             Controls.Add(ph);
-            y += 22;
+            y += S(22);
 
             List<string> names = Profiles.Names();
             if (names.Count == 0)
             {
                 Lbl none = new Lbl(); none.Text = "None yet. Save one in Settings."; none.Tag = "muted";
-                none.SetBounds(M, y, W - 2 * M, 22);
+                none.SetBounds(M, y, W - 2 * M, S(22));
                 Controls.Add(none);
-                y += 26;
+                y += S(26);
             }
             else
             {
-                const int rowH = 28, maxRows = 6;
+                int rowH = S(28); const int maxRows = 6;
                 Panel list = new Panel();
                 list.AutoScroll = true;
                 list.SetBounds(M, y, W - 2 * M, Math.Min(names.Count, maxRows) * rowH);
@@ -150,18 +153,18 @@ namespace OpenAE5
                     b.Text = name;
                     b.Tag = "plain";
                     b.TextAlign = ContentAlignment.MiddleLeft;
-                    b.Padding = new Padding(6, 0, 0, 0);
-                    b.SetBounds(0, i * rowH, w, rowH - 2);
+                    b.Padding = new Padding(S(6), 0, 0, 0);
+                    b.SetBounds(0, i * rowH, w, rowH - S(2));
                     b.Click += delegate { loadProfile(name); };
                     list.Controls.Add(b);
                 }
                 Controls.Add(list);
-                y += list.Height + 6;
+                y += list.Height + S(6);
             }
 
-            status = new Lbl(); status.Tag = "muted"; status.Text = pendingStatus; status.SetBounds(M, y, W - 2 * M, 20);
+            status = new Lbl(); status.Tag = "muted"; status.Text = pendingStatus; status.SetBounds(M, y, W - 2 * M, S(20));
             Controls.Add(status);
-            y += 28;
+            y += S(28);
 
             ClientSize = new Size(W, y);
             Theme.Apply(this);
@@ -176,7 +179,7 @@ namespace OpenAE5
             Button b = new FlatButton();
             b.Text = text;
             b.Tag = "seg";
-            b.SetBounds(x, y, (W - 2 * M) / 2 - 2, 32);
+            b.SetBounds(x, y, (W - 2 * M) / 2 - S(2), S(32));
             b.Click += delegate { click(); };
             Controls.Add(b);
             return b;
