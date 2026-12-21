@@ -4,7 +4,25 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
+## 1.0.1 (2026-12-21)
+
+Bug-fix and polish release after a full code review.
+
+- Fixes: holding the hotkey no longer auto-repeats (the output used to flip back and forth while
+  Ctrl+Alt+F10 / F11 was held, which pops); the "hotkey already taken" balloon names the right key
+  when both are taken; a profile named like a Windows device (`con`, `nul`, `com1`...) can be saved
+  (it gets an underscore); a deleted or renamed startup profile is reported at once instead of being
+  retried five times; the settings window now recovers if the card was not ready at the first read
+  (it used to stay stale until reopened); unknown command-line options are reported instead of being
+  taken as an endpoint id; an unreadable registry key while looking for the card is "no card found",
+  not a crash.
+- Polish: saving over an existing profile asks first; Enter on the delete confirmation now means
+  "No"; unexpected UI errors are written to `%APPDATA%\OpenAE5\crash.log` and the app keeps running
+  instead of showing the .NET crash dialog; `--version` and `--help`; the settings window is closed
+  cleanly on Exit; the log trims on a line boundary.
+- Tests: 90 checks (two new ones for device-name handling).
+
+### Also in 1.0.1 (changes that were unreleased)
 
 - New **About** page in the settings window (version, author and GitHub link, moved off the
   Profiles page); the README now has a screenshots gallery and an About section.

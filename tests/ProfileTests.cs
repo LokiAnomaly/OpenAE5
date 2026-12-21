@@ -162,6 +162,8 @@ static class T {
     Ok(Profiles.CleanName("My Profile!") == "My Profile-" && Profiles.CleanName("My Profile!") != Profiles.CleanName("My Profile"), "CleanName: 'My Profile!' does not collide with 'My Profile'");
     Ok(Profiles.CleanName("a/b\\c") == "a-b-c", "CleanName: separators replaced, not dropped");
     Ok(Profiles.CleanName("  spaced  ") == "spaced" && Profiles.CleanName("...") == "", "CleanName: trims, dots-only becomes empty");
+    Ok(Profiles.CleanName("con") == "con_" && Profiles.CleanName("NUL") == "NUL_" && Profiles.CleanName("com1") == "com1_" && Profiles.CleanName("LPT9.x") == "LPT9.x_", "CleanName: Windows device names get an underscore");
+    Ok(Profiles.CleanName("console") == "console" && Profiles.CleanName("com10") == "com10" && Profiles.CleanName("com0") == "com0" && Profiles.CleanName("Gaming") == "Gaming", "CleanName: ordinary names that merely start like a device name are untouched");
 
     // --- ReadVerified caches ranges: one lookup per distinct (feature, id), not per line ---
     int[] rangeCalls = new int[1];

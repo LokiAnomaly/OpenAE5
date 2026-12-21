@@ -737,7 +737,7 @@ namespace OpenAE5
                 Button yes = new FlatButton(); yes.Text = "Yes"; yes.Tag = "accent"; yes.SetBounds(150, 78, 80, 30); yes.DialogResult = DialogResult.Yes;
                 Button no = new FlatButton(); no.Text = "No"; no.SetBounds(240, 78, 80, 30); no.DialogResult = DialogResult.No;
                 f.Controls.AddRange(new Control[] { l, yes, no });
-                f.AcceptButton = yes; f.CancelButton = no;
+                f.AcceptButton = no; f.CancelButton = no;   // Enter must not confirm a destructive question
                 Theme.Apply(f);
                 return f.ShowDialog(owner) == DialogResult.Yes;
             }

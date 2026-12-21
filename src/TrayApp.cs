@@ -74,7 +74,7 @@ namespace OpenAE5
         uint outputNow;
         readonly Control marshal = new Control();   // lets other threads (the single-instance wait) call into the UI thread
 
-        const uint MOD_ALT = 1, MOD_CONTROL = 2, VK_F10 = 0x79, VK_F11 = 0x7A;
+        const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_NOREPEAT = 0x4000, VK_F10 = 0x79, VK_F11 = 0x7A;
 
         public TrayApp()
         {
@@ -118,12 +118,12 @@ namespace OpenAE5
             tray.Visible = true;
 
             hotkey = new HotkeyWindow();
-            bool ok1 = hotkey.Register(0x5AE5, MOD_CONTROL | MOD_ALT, VK_F10, Toggle);
-            bool ok2 = hotkey.Register(0x5AE6, MOD_CONTROL | MOD_ALT, VK_F11, ToggleDirect);
+            bool ok1 = hotkey.Register(0x5AE5, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F10, Toggle);
+            bool ok2 = hotkey.Register(0x5AE6, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F11, ToggleDirect);
 
             Refresh();
             if (!ok1 || !ok2)
-                tray.ShowBalloonTip(3000, "OpenAE5", "Hotkey Ctrl+Alt+" + (ok1 ? "F11" : "F10") + " is already taken; use the tray menu.", ToolTipIcon.Warning);
+                tray.ShowBalloonTip(3000, "OpenAE5", (ok1 ? "Hotkey Ctrl+Alt+F11 is" : ok2 ? "Hotkey Ctrl+Alt+F10 is" : "Hotkeys Ctrl+Alt+F10 and Ctrl+Alt+F11 are") + " already taken; use the tray menu.", ToolTipIcon.Warning);
 
             // Apply the startup profile. Right after login the card may not be ready, so retry a few times.
             startupTimer.Interval = 3000;
@@ -168,6 +168,7 @@ namespace OpenAE5
                 Notify("Profile \"" + name + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : ""));
             }
             catch (ProfileInvalidException ex) { Fail(ex); }   // damaged profile: retrying won't help
+            catch (System.IO.FileNotFoundException ex) { Fail(ex); }   // profile was deleted or renamed: retrying won't help either
             catch (Exception ex)
             {
                 if (++startupTries < 5) startupTimer.Start();
@@ -331,6 +332,7 @@ namespace OpenAE5
             SystemEvents.UserPreferenceChanged -= OnSystemPrefs;
             Theme.Changed -= OnTheme;
             if (panel != null) panel.Dispose();
+            if (settings != null && !settings.IsDisposed) settings.Dispose();
             tray.Visible = false;
             tray.Dispose();
             // Icons came from Icon.FromHandle, whose native HICON is not guaranteed to be

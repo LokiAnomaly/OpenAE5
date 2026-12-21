@@ -135,6 +135,8 @@ Two read-only commands help with bug reports and adding support for new cards. B
 OpenAE5.exe --dump --redact
 ```
 
+`OpenAE5.exe --version` and `--help` show the version and the command-line options. If the app hits an unexpected error it keeps running and appends the details to `%APPDATA%\OpenAE5\crash.log`; attach that file to bug reports.
+
 If the card isn't found automatically, pass the endpoint id of your card's “Speakers” output:
 
 ```cmd
@@ -156,7 +158,7 @@ bin\OpenAE5.exe
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and `build.cmd` handles that (`/platform:x86`, warnings as errors).
 See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what a move to modern .NET would (and would not) change.
 
-Run the profile-verification tests (no sound card needed; 88 checks):
+Run the profile-verification tests (no sound card needed; 90 checks):
 
 ```cmd
 tests\run.cmd

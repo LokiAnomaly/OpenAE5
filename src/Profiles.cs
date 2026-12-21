@@ -108,7 +108,21 @@ namespace OpenAE5
             foreach (char c in (name ?? "").Trim())
                 sb.Append(char.IsLetterOrDigit(c) || c == ' ' || c == '.' || c == '_' || c == '-' ? c : '-');
             string s = sb.ToString().Trim().TrimEnd('.').TrimStart('.');   // a leading dot would make a hidden file on Windows
-            return s.Length > 40 ? s.Substring(0, 40).Trim() : s;
+            s = s.Length > 40 ? s.Substring(0, 40).Trim() : s;
+            // "con", "nul", "com1"... are Windows device names, even with an extension ("con.txt" is the console, not a file).
+            // Saving such a profile would fail or hang, so keep the name usable by adding an underscore.
+            if (IsReservedDeviceName(s)) s += "_";
+            return s;
+        }
+
+        static readonly string[] DeviceNames = { "CON", "PRN", "AUX", "NUL", "CLOCK$" };
+
+        static bool IsReservedDeviceName(string name)
+        {
+            int dot = name.IndexOf('.');
+            string stem = (dot >= 0 ? name.Substring(0, dot) : name).Trim().ToUpperInvariant();
+            if (Array.IndexOf(DeviceNames, stem) >= 0) return true;
+            return stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && stem[3] >= '1' && stem[3] <= '9';
         }
 
         public static List<string> Names()

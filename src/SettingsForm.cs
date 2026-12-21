@@ -24,7 +24,7 @@ namespace OpenAE5
 
         public event Action OutputChanged;
 
-        bool loading, loaded;
+        bool loading, shown;
         int retries;
         readonly Timer retry = new Timer();
         readonly TextBox logBox = new TextBox();
@@ -79,9 +79,9 @@ namespace OpenAE5
 
             Theme.Apply(this);
             Theme.Changed += OnTheme;
-            Shown += delegate { LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
+            Shown += delegate { shown = true; LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
-            Activated += delegate { if (loaded) LoadFromCard(); };
+            Activated += delegate { if (shown && !retry.Enabled) LoadFromCard(); };   // also after a failed first load, so the window can recover
             retry.Interval = 1000;
             retry.Tick += delegate { retry.Stop(); LoadFromCard(); };
         }
@@ -95,7 +95,7 @@ namespace OpenAE5
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); }
+            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); tips.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -632,7 +632,6 @@ namespace OpenAE5
                 cbRetain.Enabled = true;   // re-enable first: a transient failure must not leave it disabled for the rest of the session
                 try { cbRetain.Checked = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); } catch (Exception) { cbRetain.Enabled = false; }   // not on every card
                 LoadDsp();
-                loaded = true;
                 retries = 0;
                 Say("Loaded current card settings" + (cbDirect.Checked ? " (Direct Mode on)" : "") + loadIssues);
             }
@@ -718,7 +717,7 @@ namespace OpenAE5
         }
 
         // Re-reads everything from the card (used by the tray after it changed something).
-        public void Reload() { if (loaded) LoadFromCard(); }
+        public void Reload() { if (shown) LoadFromCard(); }
 
         // ---------------- Profiles ----------------
         Panel BuildProfilesTab()
@@ -888,6 +887,7 @@ namespace OpenAE5
             try
             {
                 string name = Profiles.CleanName(tbProfile.Text);
+                if (name.Length > 0 && Profiles.Names().Exists(delegate(string n) { return string.Equals(n, name, StringComparison.OrdinalIgnoreCase); }) && !ThemedDialog.Confirm(this, "Profile \"" + name + "\" already exists. Replace it with the current settings?")) return;
                 Profiles.Save(name);
                 tbProfile.Text = name;
                 RefreshProfiles();
@@ -1004,7 +1004,12 @@ namespace OpenAE5
             s = s.Replace("(Exception from HRESULT: ", "(");   // drop the .NET boilerplate, keep the code
             if (s == lastLogged) return;   // the window re-reads the card whenever it is activated; don't repeat the same line
             lastLogged = s;
-            if (logBox.TextLength > 60000) logBox.Text = logBox.Text.Substring(logBox.TextLength - 30000);
+            if (logBox.TextLength > 60000)
+            {
+                string tail = logBox.Text.Substring(logBox.TextLength - 30000);
+                int nl = tail.IndexOf('\n');
+                logBox.Text = nl >= 0 ? tail.Substring(nl + 1) : tail;   // start on a whole line
+            }
             logBox.AppendText(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + s + "\r\n");
             string l = s.ToLowerInvariant();
             if (tabs.Selected != LogPage && (l.Contains("fail") || l.Contains("could not") || l.Contains("denied") || l.Contains("error") || l.Contains("refused")))
