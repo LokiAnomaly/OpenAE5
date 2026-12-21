@@ -348,8 +348,10 @@ namespace OpenAE5
                     try { cb.Checked = Card.GetBool(feature, paramId); } catch (Exception) { }
                     finally { loading = was; }
                 }
+                UpdateAcousticLock();
             };
             fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
+            if (paramId == FxParam.Enable && IsAcousticEngine(feature)) acousticToggles[feature] = cb;
             if (paramId == FxParam.Enable && IsMicFeature(feature))
                 micChecks.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
             Reg(feature, cb);
@@ -384,6 +386,7 @@ namespace OpenAE5
                 try { Card.SetFloat(feature, paramId, bar.Value / (float)scale); }
                 catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
             };
+            if (feature == Feature.SmartVolume && paramId == FxParam.Strength) svStrength = new Control[] { l, bar, val };
             fxLoaders.Add(delegate
             {
                 int pos = (int)Math.Round(Card.GetFloat(feature, paramId) * scale);
@@ -407,6 +410,46 @@ namespace OpenAE5
         }
 
         // Probes each effect once; the ones the card refuses get their controls disabled.
+        // Acoustic Engine effects (Surround, Crystalizer, Bass, Smart Volume, Dialog+). Like Sound Blaster Command, at
+        // least one must stay on: switching them all off flips the card into Direct Mode. The switch of the last
+        // effect that is on is greyed out.
+        static bool IsAcousticEngine(uint feature)
+        {
+            return feature == Feature.Cmss3d || feature == Feature.Crystalizer || feature == Feature.XBass
+                || feature == Feature.SmartVolume || feature == Feature.DialogPlus;
+        }
+
+        readonly Dictionary<uint, FlatCheck> acousticToggles = new Dictionary<uint, FlatCheck>();
+        readonly Dictionary<uint, bool> refusedFx = new Dictionary<uint, bool>();   // effects the card refuses on this output (Bass on speakers)
+
+        // The card only accepts Smart Volume's Strength in Normal mode (Loud and Night answer "access denied"), so the
+        // slider is greyed out in the other modes.
+        Control[] svStrength;
+        ComboBox svMode;
+
+        void UpdateSmartVolumeStrength()
+        {
+            if (svStrength == null || svMode == null) return;
+            bool refused; refusedFx.TryGetValue(Feature.SmartVolume, out refused);
+            bool on = !refused && svMode.SelectedIndex == 0;
+            foreach (Control c in svStrength) c.Enabled = on;
+        }
+
+        void UpdateAcousticLock()
+        {
+            FlatCheck lastOn = null; int on = 0;
+            foreach (KeyValuePair<uint, FlatCheck> kv in acousticToggles)
+            {
+                bool refused; refusedFx.TryGetValue(kv.Key, out refused);
+                if (!refused && kv.Value.Checked) { on++; lastOn = kv.Value; }
+            }
+            foreach (KeyValuePair<uint, FlatCheck> kv in acousticToggles)
+            {
+                bool refused; refusedFx.TryGetValue(kv.Key, out refused);
+                kv.Value.Enabled = !refused && !(on == 1 && kv.Value == lastOn);
+            }
+        }
+
         void UpdateAvailability()
         {
             bool speakers = false;
@@ -422,8 +465,11 @@ namespace OpenAE5
                     try { Card.GetBool(kv.Key, FxParam.Enable); }
                     catch (Exception ex) { refused = Card.IsDenied(ex); }
                 }
+                refusedFx[kv.Key] = refused;
                 foreach (Control c in kv.Value) c.Enabled = !refused;
             }
+            UpdateAcousticLock();
+            UpdateSmartVolumeStrength();
         }
 
         // Bottom strip with a "Reset to defaults" button for one tab's parameters.
@@ -557,7 +603,9 @@ namespace OpenAE5
                 if (loading || cb.SelectedIndex < 0) return;
                 try { uint back = Card.SetDword(feature, paramId, (uint)cb.SelectedIndex); Say(name + " = " + back); }
                 catch (Exception ex) { Say(name + " failed: " + ex.Message); }
+                UpdateSmartVolumeStrength();
             };
+            if (feature == Feature.SmartVolume && paramId == FxParam.SmartVolMode) svMode = cb;
             fxLoaders.Add(delegate { SelectClamped(cb, Card.GetDword(feature, paramId)); });
             t.Controls.Add(l, 0, row);
             t.Controls.Add(cb, 1, row);

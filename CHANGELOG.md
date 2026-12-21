@@ -20,6 +20,11 @@ tested on hardware; other models are detected by name and their feature support 
     and still apply their EQ to whichever output is active. Profiles saved by this version cannot be read by 1.0.1.
   - Known limit: a profile only holds the EQ of an output you have saved on, because reading the other output's EQ
     would mean switching outputs. Effects and microphone settings are still stored once per profile.
+- **At least one Acoustic Engine effect stays on**, like Sound Blaster Command: the switch of the last effect that is
+  on (Surround, Crystalizer, Bass, Smart Volume, Dialog+) is greyed out, so switching them all off can no longer flip
+  the card into Direct Mode. Bass does not count while it is unavailable (speakers).
+- **Smart Volume Strength** is greyed out in Loud and Night mode: the card only accepts it in Normal mode and answered
+  "access denied" (the log showed "Strength write failed").
 - Tests: 112 checks (new ones for the EQ output tags, merging on save and filtering on load).
 
 ## 1.0.1 (2026-12-21)
