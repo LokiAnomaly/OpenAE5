@@ -4,6 +4,25 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## 1.1.0 (unreleased)
+
+Not yet tested on real hardware or real Windows.
+
+- **Card access moved to its own thread.** A busy or refusing driver no longer freezes the windows, and every control
+  is redrawn from what the card reports afterwards.
+- **Automatic profiles:** one per output, and one per running program (your previous settings come back when it closes).
+- **Equalizer presets** (Flat, Bass boost, Treble boost, Voice clarity, V-shape, Footsteps) and a curve view.
+- **The equalizer is laid out horizontally:** bands side by side from low to high, each with an upright slider.
+- **Hotkeys can be changed** or removed.
+- **Confirmation before high headphone gain.**
+- **The log is kept** in `%APPDATA%\OpenAE5\app.log`, including errors from the tray and hotkeys.
+- **Windows 11 look:** auto-hiding scroll bars, 4 px card corners, larger body and title text, rounded tray menu,
+  name box and list selection with an accent bar, solid focus rings, short animations, contrast theme support.
+- **Screen readers:** sliders, drop-downs, switches and navigation report their names and values.
+- Fixes: Reset to defaults in Loud / Night mode; a failed profile load now returns to Direct Mode; profiles with
+  brackets in the file name load; a refused write no longer leaves a control showing the wrong value; clicking an
+  open drop-down closes it.
+
 ## 1.0.1 (2026-12-21)
 
 Bug-fix and polish release after a full code review.

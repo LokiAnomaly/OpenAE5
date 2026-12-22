@@ -45,7 +45,10 @@ Command's own UI, as above, and don't write values by hand.
 |---|---|
 | `src/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
+| `src/Session.cs`, `src/CardState.cs` | The card thread. Windows never call `Card` directly: they post work with `Session` and redraw from `CardState`. |
 | `src/SettingsForm.cs` | The settings window. Each control is bound to one (feature, parameter). |
+| `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles per output and per program. |
+| `src/Controls.cs`, `src/FluentScroll.cs` | Hotkey box, equalizer curve, text box frame, scroll bar. |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance. |
 | `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette (accent read from the Windows registry), fonts, title-bar Mica, recolouring, tray menu renderer, and the owner-drawn controls (navigation, cards, switch, slider, rounded button and drop-down). |

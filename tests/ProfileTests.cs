@@ -305,6 +305,55 @@ static class T {
          "HdaFile.Parse: 2 records, addresses and header decoded");
     } catch (Exception ex) { Ok(false, "HdaFile.Parse threw " + ex); }
     finally { try { File.Delete(hp); } catch (Exception) { } }
+    // --- automatic profiles: rule file ---
+    Ok(AutoRules.ProcessName("\"C:\\Games\\Game.EXE\"") == "Game" && AutoRules.ProcessName(" game ") == "game" && AutoRules.ProcessName(null) == "", "ProcessName strips path, quotes and .exe");
+    var rules = AutoRules.Parse(new[] { "speakers=Loud", "headphones=", "app=game.exe|Shooter", "app=GAME|Racing", "app=broken", "junk" });
+    Ok(rules.Speakers == "Loud" && rules.Headphones == null && rules.Apps.Count == 1 && rules.Apps[0].Value == "Racing", "rules: parsed, later rule for a program wins");
+    var again = AutoRules.Parse(rules.ToLines());
+    Ok(again.Speakers == "Loud" && again.Apps.Count == 1 && again.Apps[0].Key == "GAME", "rules: written and read back");
+
+    // --- automatic profiles: decisions ---
+    var running = new List<string>();
+    Predicate<string> isRunning = delegate(string program) { return running.Contains(program); };
+    var plan = AutoRules.Parse(new[] { "speakers=Spk", "headphones=Hp", "app=game|G", "app=chat|C" });
+    var planner = new AutoPlanner();
+    var act = planner.Step(plan, 1, isRunning, false);
+    Ok(act.Kind == AutoKind.ApplyOutput && act.Profile == "Spk", "first look: output profile applied");
+    Ok(planner.Step(plan, 1, isRunning, false).Kind == AutoKind.None, "nothing changed: nothing done");
+    act = planner.Step(plan, 0, isRunning, false);
+    Ok(act.Kind == AutoKind.ApplyOutput && act.Profile == "Hp", "output switched: its profile applied");
+    running.Add("chat");
+    act = planner.Step(plan, 0, isRunning, false);
+    Ok(act.Kind == AutoKind.EnterApp && act.Profile == "C", "program started: its profile applied");
+    running.Add("game");
+    Ok(planner.Step(plan, 0, isRunning, false).Kind == AutoKind.None, "a second program does not take over");
+    act = planner.Step(plan, 1, isRunning, false);
+    Ok(act.Kind == AutoKind.ReapplyApp && act.Profile == "C", "output switched while a program rules: its profile again");
+    running.Remove("chat");
+    act = planner.Step(plan, 1, isRunning, false);
+    Ok(act.Kind == AutoKind.SwitchApp && act.Profile == "G", "first program closed: the other takes over");
+    running.Clear();
+    act = planner.Step(plan, 1, isRunning, false);
+    Ok(act.Kind == AutoKind.LeaveApp && act.Program == "game" && planner.ActiveProgram == null, "last program closed: leave");
+    Ok(new AutoPlanner().Step(plan, 1, isRunning, true).Kind == AutoKind.None, "the startup profile wins over the output rule at launch");
+
+    // --- hotkeys ---
+    var f10 = new Hotkey(Hotkey.Control | Hotkey.Alt, System.Windows.Forms.Keys.F10);
+    Ok(f10.ToString() == "Ctrl+Alt+F10" && Hotkey.Parse("Ctrl+Alt+F10", new Hotkey()).Equals(f10), "hotkey text round trip");
+    Ok(Hotkey.Parse("Ctrl+5", new Hotkey()).Key == System.Windows.Forms.Keys.D5, "hotkey with a digit");
+    Ok(Hotkey.Parse("None", f10).IsNone, "hotkey can be removed");
+    Ok(Hotkey.Parse("A", f10).Equals(f10) && Hotkey.Parse("Shift+A", f10).Equals(f10), "a key without Ctrl, Alt or Win is refused");
+    Ok(Hotkey.Parse("Ctrl+Nonsense", f10).Equals(f10) && Hotkey.Parse("Ctrl+123", f10).Equals(f10) && Hotkey.Parse(null, f10).Equals(f10), "unreadable hotkey text falls back");
+
+    // --- equalizer presets stay inside the card's range and cannot clip ---
+    bool presetsOk = true;
+    foreach (EqPreset preset in EqPreset.All)
+    {
+      presetsOk &= preset.Bands.Length == 10 && preset.Preamp >= -12f;
+      foreach (float b in preset.Bands) presetsOk &= b >= -12f && b <= 12f && b + preset.Preamp <= 0f;
+    }
+    Ok(presetsOk && EqPreset.All[0].Name == "Flat" && EqPreset.All[0].Preamp == 0f, "presets: 10 bands, within 12 dB, preamp covers the largest boost");
+
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

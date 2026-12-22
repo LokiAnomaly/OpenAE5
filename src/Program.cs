@@ -93,7 +93,8 @@ namespace OpenAE5
                 catch (Exception) { endpoint = null; }   // an unreadable registry key is "no card found", not a crash
                 if (endpoint == null)
                 {
-                    MessageBox.Show("Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"", "OpenAE5");
+                    Application.EnableVisualStyles();
+                    ThemedDialog.Info(null, "Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"");
                     return 2;
                 }
                 Card.Init(endpoint);
@@ -129,7 +130,8 @@ namespace OpenAE5
                 File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + ex + Environment.NewLine + Environment.NewLine);
             }
             catch (Exception) { }
-            MessageBox.Show("OpenAE5 hit an unexpected error and kept running:\n\n" + ex.Message + "\n\nDetails were written to %APPDATA%\\OpenAE5\\crash.log. Please attach it to a bug report.", "OpenAE5");
+            AppLog.Add("Unexpected error: " + ex.Message);
+            ThemedDialog.Info(null, "OpenAE5 hit an unexpected error and kept running:\n\n" + ex.Message + "\n\nDetails were written to %APPDATA%\\OpenAE5\\crash.log. Please attach it to a bug report.");
         }
     }
 }

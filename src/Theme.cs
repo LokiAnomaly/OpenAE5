@@ -45,13 +45,13 @@ namespace OpenAE5
             return d;
         }
 
-        static string Get(string key)
+        internal static string Get(string key)
         {
             string v;
             return Read().TryGetValue(key, out v) ? v : null;
         }
 
-        static void Put(string key, string value)
+        internal static void Put(string key, string value)
         {
             try
             {
@@ -79,6 +79,18 @@ namespace OpenAE5
         // "dpi=off" in ui.txt turns DPI awareness off again (blurry but the old fixed layout), in case a display setup misbehaves.
         public static bool DpiAware { get { return Get("dpi") != "off"; } }
 
+        public static Hotkey OutputKey
+        {
+            get { return Hotkey.Parse(Get("hk.output"), new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F10)); }
+            set { Put("hk.output", value.ToString()); }
+        }
+
+        public static Hotkey DirectKey
+        {
+            get { return Hotkey.Parse(Get("hk.direct"), new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F11)); }
+            set { Put("hk.direct", value.ToString()); }
+        }
+
         public static TrayClick LeftClick
         {
             get { return Get("trayclick") == "toggle" ? TrayClick.Toggle : TrayClick.Panel; }
@@ -95,13 +107,17 @@ namespace OpenAE5
         // accent fill. In dark themes the accent fill is the lightened palette shade, so Windows
         // draws these black even when the accent's luma would pick white (a red accent). Button
         // text keeps the luma-based OnAccent.
-        public static Color OnAccentIndicator { get { return Dark ? Color.Black : OnAccent; } }
+        public static Color OnAccentIndicator { get { return Dark && !HighContrast ? Color.Black : OnAccent; } }
         public static Color Strong, Track, Thumb, NavSel, NavHover;
         public static bool Dark { get; private set; }
 
         // Windows 11 (build 22000 and up) gets Mica on the title bar and the newer shapes; Windows 10 gets the flat fallback.
         public static bool Win11 { get { return NativeMethods.OsBuild() >= 22000; } }
         public static event Action Changed;
+        public const float BodyPt = 10.5f;   // Windows 11 body text is 14 effective pixels
+        public static bool HighContrast { get; private set; }
+        // Descriptions. In a contrast theme GrayText means "disabled", so they use the normal text colour there.
+        public static Color Secondary { get { return HighContrast ? Text : Muted; } }
 
         static Theme() { Resolve(); }
 
@@ -114,10 +130,10 @@ namespace OpenAE5
         // Called when a Windows setting changes: light/dark (in "System" mode) or the accent colour (always).
         public static void SystemChanged()
         {
-            bool was = Dark;
-            int accent = Accent.ToArgb();
+            bool was = Dark, contrast = HighContrast;
+            int accent = Accent.ToArgb(), back = Back.ToArgb(), text = Text.ToArgb();
             Resolve();
-            if (was != Dark || accent != Accent.ToArgb()) RaiseChanged();
+            if (was != Dark || contrast != HighContrast || accent != Accent.ToArgb() || back != Back.ToArgb() || text != Text.ToArgb()) RaiseChanged();
         }
 
         static void RaiseChanged() { Action a = Changed; if (a != null) a(); }
@@ -178,6 +194,30 @@ namespace OpenAE5
             }
             Accent = ReadAccent(Dark);
             OnAccent = Luma(Accent) > 0.6 ? Color.Black : Color.White;
+
+            // A Windows contrast theme overrides everything, including the app's own light/dark choice.
+            HighContrast = SystemInformation.HighContrast;
+            if (HighContrast)
+            {
+                Dark = Luma(SystemColors.Window) < 0.5;
+                Back = Surface = Field = Thumb = NavSel = NavHover = Press = SystemColors.Window;
+                Text = Strong = Track = Border = CardEdge = Separator = SystemColors.WindowText;
+                Muted = SystemColors.GrayText;
+                Hover = SystemColors.Control;
+                Accent = SystemColors.Highlight;
+                OnAccent = SystemColors.HighlightText;
+            }
+        }
+
+        // The Windows 11 keyboard focus visual: a solid 2 px ring in the text colour.
+        public static void FocusRing(Graphics g, RectangleF r, float radius)
+        {
+            SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = RoundRect(r, radius))
+            using (Pen pen = new Pen(HighContrast ? Text : Dark ? Color.White : Color.FromArgb(0xE4, 0, 0, 0), 2f * Scale))
+                g.DrawPath(pen, p);
+            g.SmoothingMode = was;
         }
 
         static double Luma(Color c) { return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0; }
@@ -301,6 +341,8 @@ namespace OpenAE5
 
             ScrollFrame frame = c as ScrollFrame;
             if (frame != null) { frame.Restyle(bg); return; }
+            InputFrame input = c as InputFrame;
+            if (input != null) { input.Restyle(bg); return; }
 
             if (c is Button)
             {
@@ -406,6 +448,24 @@ namespace OpenAE5
 
         // ---- tray / context menu look ----
         public static ToolStripRenderer MenuRenderer() { return new ThemedMenuRenderer(); }
+
+        // Flyout look for a context menu or submenu: rounded corners (Windows 11), roomier rows, themed renderer.
+        public static void StyleMenu(ToolStripDropDown menu)
+        {
+            menu.Renderer = MenuRenderer();
+            menu.Font = UiFont(BodyPt);
+            menu.Padding = new Padding(Px(1), Px(4), Px(1), Px(4));
+            menu.HandleCreated -= OnMenuHandle;
+            menu.HandleCreated += OnMenuHandle;
+        }
+
+        static void OnMenuHandle(object sender, EventArgs e) { RoundCorners(((Control)sender).Handle); }
+
+        public static void RoundCorners(IntPtr handle)
+        {
+            if (!Win11) return;
+            try { int round = 2; NativeMethods.DwmSetWindowAttribute(handle, 33, ref round, 4); } catch (Exception) { }
+        }
     }
 
     class ThemedMenuColors : ProfessionalColorTable
@@ -440,6 +500,30 @@ namespace OpenAE5
             base.OnRenderItemText(e);
         }
 
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            using (SolidBrush b = new SolidBrush(Theme.Surface)) g.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size));
+            if (!e.Item.Selected || !e.Item.Enabled) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF r = new RectangleF(Theme.Px(4), 1, e.Item.Width - Theme.Px(8), e.Item.Height - 2);
+            using (GraphicsPath p = Theme.RoundRect(r, Theme.Px(4)))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Hover)) g.FillPath(b, p);
+                if (Theme.HighContrast) using (Pen pen = new Pen(Theme.Accent, 1f)) g.DrawPath(pen, p);
+            }
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            using (SolidBrush b = new SolidBrush(Theme.Surface)) g.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size));
+            using (Pen pen = new Pen(Theme.Border)) g.DrawLine(pen, Theme.Px(12), e.Item.Height / 2, e.Item.Width - Theme.Px(12), e.Item.Height / 2);
+        }
+
+        // The default paints a lighter strip beside the menu's top and bottom padding; the background is already right.
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
             e.ArrowColor = e.Item.Enabled ? Theme.Text : Theme.Muted;
@@ -451,13 +535,10 @@ namespace OpenAE5
             Graphics g = e.Graphics;
             Rectangle r = e.ImageRectangle;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Theme.RoundRect(new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), 3))
-            using (SolidBrush b = new SolidBrush(Theme.Accent))
-                g.FillPath(b, p);
-            using (Pen pen = new Pen(Theme.OnAccent, 2f))
+            using (Pen pen = new Pen(Theme.Text, 1.5f * Theme.Scale))
             {
-                float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
-                g.DrawLines(pen, new PointF[] { new PointF(cx - 4, cy), new PointF(cx - 1, cy + 3), new PointF(cx + 4, cy - 3) });
+                float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f, u = Theme.Scale;
+                g.DrawLines(pen, new PointF[] { new PointF(cx - 5 * u, cy), new PointF(cx - 1.5f * u, cy + 3.5f * u), new PointF(cx + 5 * u, cy - 3.5f * u) });
             }
         }
     }

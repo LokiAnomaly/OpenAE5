@@ -101,10 +101,12 @@ namespace OpenAE5
         // changes). Reads and writes are retried a few times on that one error; everything else passes straight through.
         static T Retry<T>(string what, uint feature, uint id, Func<T> op)
         {
+            // Reads and writes are remembered apart: a refused write must not stop the read that shows what the card holds.
+            Dictionary<uint, int> cache = what.StartsWith("read", StringComparison.Ordinal) ? denied : deniedWrites;
             lock (denied)
             {
                 int t;
-                if (denied.TryGetValue(feature, out t) && Environment.TickCount - t < 4000)
+                if (cache.TryGetValue(feature, out t) && Environment.TickCount - t < 4000)
                     // Wrap a COMException so IsDenied() still recognises this fast-path throw (a plain
                     // Exception would look like a different failure and abort callers that defer denied features).
                     throw new Exception("Access is denied. (0x80070005) [" + what + " " + FeatureName(feature) + " param " + id + "]",
@@ -118,7 +120,7 @@ namespace OpenAE5
                     if (!IsDenied(ex)) throw;
                     if (i >= 3)
                     {
-                        lock (denied) denied[feature] = Environment.TickCount;
+                        lock (denied) cache[feature] = Environment.TickCount;
                         throw new Exception(ex.Message + " [" + what + " " + FeatureName(feature) + " param " + id + "]", ex);
                     }
                     // Short first pause (the driver usually clears the denial quickly), then longer ones.
@@ -132,7 +134,9 @@ namespace OpenAE5
         // waiting through the retries again. Cleared when the output or Direct Mode changes.
         static readonly Dictionary<uint, int> denied = new Dictionary<uint, int>();
 
-        public static void ForgetDenied() { lock (denied) denied.Clear(); lock (capsGate) caps.Clear(); }
+        static readonly Dictionary<uint, int> deniedWrites = new Dictionary<uint, int>();
+
+        public static void ForgetDenied() { lock (denied) { denied.Clear(); deniedWrites.Clear(); } lock (capsGate) caps.Clear(); }
 
         // Capability probe: does the card answer GetParamInfo for this feature's Enable parameter?
         // Name matching (FindEndpoint) only says the model string matched; this says the firmware
@@ -165,8 +169,9 @@ namespace OpenAE5
         {
             List<string> r = new List<string>();
             lock (denied)
-                foreach (KeyValuePair<uint, int> kv in denied)
-                    if (Environment.TickCount - kv.Value < 4000) r.Add(FeatureName(kv.Key));
+                foreach (Dictionary<uint, int> cache in new Dictionary<uint, int>[] { denied, deniedWrites })
+                    foreach (KeyValuePair<uint, int> kv in cache)
+                        if (Environment.TickCount - kv.Value < 4000 && !r.Contains(FeatureName(kv.Key))) r.Add(FeatureName(kv.Key));
             return r;
         }
 

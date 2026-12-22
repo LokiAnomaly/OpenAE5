@@ -5,14 +5,16 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Settings window: output, Direct Mode, headphone/DAC options, the 10-band graphic EQ and the SBX effects.
-// Every control writes straight to the card; values are read back from the card when the window opens.
+// Settings window. It never talks to the card itself: changes are posted to the card thread (Session), and every
+// control is redrawn from the snapshot that comes back (CardState), so a refused write shows the card's real value.
 
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows.Forms;
 using OpenAE5.Com;
 
@@ -21,17 +23,16 @@ namespace OpenAE5
     class SettingsForm : Form
     {
         static readonly string[] BandNames = { "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz" };
+        static readonly string[] BandShort = { "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };   // under the sliders
+        const int LogPage = 6;   // navigation index of the Log page (Output 0, Equalizer 1, Effects 2, Microphone 3, Profiles 4, Automation 5)
 
-        public event Action OutputChanged;
+        bool loading = true, shown, syncing;
+        readonly NavHost tabs = new NavHost();
+        readonly ToolTip tips = ThemedToolTip.Create();
+        readonly List<Action<CardState>> appliers = new List<Action<CardState>>();   // each shows one value of a snapshot
+        Panel tpEq, tpFx, tpMic;
 
-        bool loading, shown;
-        int retries;
-        readonly Timer retry = new Timer();
-        readonly Timer settle = new Timer();   // re-reads the EQ for a few seconds after an output switch (see StartSettle)
-        int settleTicks;
         readonly TextBox logBox = new TextBox();
-        const int LogPage = 5;   // navigation index of the Log page (Output 0, Equalizer 1, Effects 2, Microphone 3, Profiles 4)
-        const int AboutPage = 6; // navigation index of the About page, built last so LogPage stays valid
         readonly FlatRadio rbSpeakers = new FlatRadio();
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
@@ -40,22 +41,27 @@ namespace OpenAE5
         readonly FlatCombo cbDac = new FlatCombo();
         readonly FlatCheck cbEqOn = new FlatCheck();
         readonly Slider tbPreamp = new Slider();
-        readonly Lbl lblPreamp = new Lbl();
         readonly Slider[] tbBands = new Slider[EqParam.BandCount];
-        readonly Lbl[] lblBands = new Lbl[EqParam.BandCount];
+        readonly FlatCombo cbPreset = new FlatCombo();
+        readonly EqCurve curve = new EqCurve();
         readonly FlatCheck cbDirect = new FlatCheck();
         readonly FlatCheck cbScout = new FlatCheck();
         readonly ListBox lbProfiles = new ListBox();
         readonly TextBox tbProfile = new TextBox();
         readonly FlatCheck cbStartupProfile = new FlatCheck();
         readonly FlatCheck cbAutostart = new FlatCheck();
-        bool syncing;
-        readonly ToolTip tips = new ToolTip();
         readonly FlatCombo cbTheme = new FlatCombo();
         readonly FlatCombo cbClick = new FlatCombo();
-        readonly List<Action> fxLoaders = new List<Action>();   // each re-reads one effect control from the card
-        Panel tpEq, tpFx, tpMic;
-        readonly NavHost tabs = new NavHost();
+        readonly FlatCombo cbAutoSpeakers = new FlatCombo();
+        readonly FlatCombo cbAutoHeadphones = new FlatCombo();
+        readonly ListBox lbApps = new ListBox();
+        readonly TextBox tbApp = new TextBox();
+        readonly FlatCombo cbAppProfile = new FlatCombo();
+        readonly HotkeyBox hkOutput = new HotkeyBox();
+        readonly HotkeyBox hkDirect = new HotkeyBox();
+
+        uint hpLoadShown;           // headphone gain the card last reported
+        uint eqOutput = uint.MaxValue;
 
         public SettingsForm()
         {
@@ -68,14 +74,15 @@ namespace OpenAE5
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            ClientSize = new Size(724, 640);   // left navigation + cards; the EQ page fits without scrolling
-            Font = Theme.UiFont(9.5f);
+            ClientSize = new Size(760, 720);
+            Font = Theme.UiFont(Theme.BodyPt);
 
             BuildOutputTab();
             tpEq = BuildEqTab();
             tpFx = BuildEffectsTab();
             tpMic = BuildMicTab();
             BuildProfilesTab();
+            BuildAutomationTab();
             BuildLogTab();
             BuildAboutTab();
             Controls.Add(tabs);
@@ -83,16 +90,23 @@ namespace OpenAE5
             DpiScaler.Apply(this, Theme.Scale);
             Theme.Apply(this);
             Theme.Changed += OnTheme;
-            Shown += delegate { FitToScreen(); shown = true; LoadFromCard(); RefreshProfiles(); SyncAutostart(); };
+            Session.StateChanged += ShowState;
+            AppLog.Added += OnLogLine;
+            Shown += delegate
+            {
+                FitToScreen();
+                shown = true;
+                RefreshProfiles();
+                SyncAutostart();
+                if (Session.Last != null) ShowState(Session.Last);
+                Session.Refresh();
+            };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
-            Activated += delegate { if (shown && !retry.Enabled) LoadFromCard(); };   // also after a failed first load, so the window can recover
-            settle.Interval = 200;
-            settle.Tick += delegate { SettleTick(); };
-            retry.Interval = 1000;
-            retry.Tick += delegate { retry.Stop(); LoadFromCard(); };
+            Activated += delegate { if (shown) Session.Refresh(); };
+            FormClosed += delegate { GlobalKeys.Apply(); };   // a hotkey box may still have had the keyboard
         }
 
-        // At a high display scale the 640 px tall window can be taller than the screen (1080p at 175%+). Pages scroll,
+        // At a high display scale the window can be taller than the screen (1080p at 150%+). Pages scroll,
         // so shrink the window to the usable area instead of letting the bottom (and the Reset buttons) fall off-screen.
         void FitToScreen()
         {
@@ -112,13 +126,49 @@ namespace OpenAE5
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { Theme.Changed -= OnTheme; retry.Dispose(); settle.Dispose(); tips.Dispose(); }
+            if (disposing)
+            {
+                Theme.Changed -= OnTheme;
+                Session.StateChanged -= ShowState;
+                AppLog.Added -= OnLogLine;
+                tips.Dispose();
+            }
             base.Dispose(disposing);
         }
 
-        // ---------------- card helpers ----------------
+        // ---------------- snapshot -> controls ----------------
+        void ShowState(CardState s)
+        {
+            if (!s.Ok || IsDisposed) return;
+            if (Session.Busy) return;   // newer changes are on their way; their snapshot follows
+            loading = true;             // nothing set here is written back
+            try
+            {
+                cbDirect.Checked = s.Direct;
+                rbSpeakers.Checked = s.Output == Card.Speakers;
+                rbHeadphones.Checked = s.Output == Card.Headphones;   // unknown values leave both unchecked
+                SelectClamped(cbLineOut, s.LineOut);
+                SelectClamped(cbLoad, s.HpLoad);
+                hpLoadShown = s.HpLoad;
+                SelectClamped(cbDac, s.Dac);
+                cbRetain.Enabled = s.HasRetain;
+                cbRetain.Checked = s.Retain;
+                cbScout.Checked = s.Scout;
+                eqOutput = s.Output;
+                cbEqOn.Sub = s.Output == Card.Headphones ? "Headphones equalizer (each output has its own)"
+                           : s.Output == Card.Speakers ? "Speakers equalizer (each output has its own)" : "Equalizer of the active output";
+                cbEqOn.Invalidate();
+                foreach (Action<CardState> a in appliers) a(s);
+                ShowDspTabs(s.Direct);
+                ShowAvailability(s);
+                ShowPreset();
+            }
+            finally { loading = false; }
+        }
+
+        // ---------------- layout helpers ----------------
         // Every page is a stack of cards (see CardTable). Row heights are fixed, so a card knows its own height.
-        const int RowToggle = 44, RowToggleSub = 56, RowSlider = 36, RowCombo = 48;
+        const int RowToggle = 44, RowToggleSub = 60, RowSlider = 36, RowCombo = 52;
 
         CardStack NewPage(string name, string glyph, out Panel page)
         {
@@ -135,7 +185,7 @@ namespace OpenAE5
             t.ColumnCount = 3;
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
             stack.AddCard(t);
             return t;
         }
@@ -151,43 +201,132 @@ namespace OpenAE5
             return t;
         }
 
-        // A row with a title and grey description on the left and a control on the right.
-        void AddPairRow(CardTable t, string title, string sub, Control c, int height)
+        RowTitle Title(string title, string sub)
         {
-            int r = t.NewRow(height);
             RowTitle l = new RowTitle();
             l.Text = title;
             l.Sub = sub;
             l.Dock = DockStyle.Fill;
+            return l;
+        }
+
+        // A row that only holds a heading.
+        void AddHeading(CardTable t, string title, string sub)
+        {
+            int r = t.NewRow(RowToggleSub);
+            RowTitle l = Title(title, sub);
             t.Controls.Add(l, 0, r);
+            t.SetColumnSpan(l, t.ColumnCount);
+            t.Divider(r);
+        }
+
+        // A row with a title and grey description on the left and a control on the right.
+        void AddPairRow(CardTable t, string title, string sub, Control c, int height)
+        {
+            int r = t.NewRow(height);
+            t.Controls.Add(Title(title, sub), 0, r);
             c.Margin = new Padding(8, 0, 0, 0);
-            if (c is FlatCombo)
+            c.AccessibleName = title;
+            if (c is FlatCombo || c is HotkeyBox || c is InputFrame)
             {
                 c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-                int top = Math.Max(0, (height - 32) / 2);   // centre the 32 px combo in the row (DpiScaler scales both)
+                int top = Math.Max(0, (height - 32) / 2);   // centre the 32 px box in the row (DpiScaler scales both)
                 c.Margin = new Padding(8, top, 0, top);
             }
-            else if (c is TextBox) c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             else if (c is FlowLayoutPanel) c.Dock = DockStyle.Fill;   // fill the cell; its children are sized explicitly
             else if (c is Button || c is Swatch) c.Anchor = AnchorStyles.Right;
             t.Controls.Add(c, 1, r);
         }
 
+        // A row of buttons spanning the card.
+        void AddButtonRow(CardTable t, params Button[] buttons)
+        {
+            int r = t.NewRow(RowCombo);
+            FlowLayoutPanel p = new FlowLayoutPanel();
+            p.Dock = DockStyle.Fill;
+            p.WrapContents = false;
+            p.Controls.AddRange(buttons);
+            t.Controls.Add(p, 0, r);
+            t.SetColumnSpan(p, t.ColumnCount);
+        }
+
+        static Button NewButton(string text, int width, Action click)
+        {
+            Button b = new FlatButton();
+            b.Text = text;
+            b.Size = new Size(width, 32);
+            b.Click += delegate { click(); };
+            return b;
+        }
+
         // a switch row that spans the whole card
-        FlatCheck AddSwitchRow(CardTable t, FlatCheck cb, string title, string sub)
+        int AddSwitchRow(CardTable t, FlatCheck cb, string title, string sub)
         {
             int r = t.NewRow(sub == null ? RowToggle : RowToggleSub);
             cb.Text = title;
             cb.Sub = sub;
+            cb.AccessibleDescription = sub;
             cb.Dock = DockStyle.Fill;
             cb.Margin = new Padding(0);
             t.Controls.Add(cb, 0, r);
             t.SetColumnSpan(cb, t.ColumnCount);
+            return r;
+        }
+
+        // A list with Windows 11 selection: subtle fill and an accent bar, in a rounded frame.
+        ScrollFrame AddList(CardTable t, ListBox list, string name, int height)
+        {
+            list.DrawMode = DrawMode.OwnerDrawFixed;
+            list.ItemHeight = Theme.Px(32);   // real pixels: DpiScaler does not scale item heights
+            list.AccessibleName = name;
+            list.DrawItem += DrawListItem;
+            int r = t.NewRow(height);
+            ScrollFrame frame = new ScrollFrame(list);
+            frame.Dock = DockStyle.Fill;
+            frame.Margin = new Padding(0, 8, 0, 8);
+            t.Controls.Add(frame, 0, r);
+            t.SetColumnSpan(frame, t.ColumnCount);
+            return frame;
+        }
+
+        static void DrawListItem(object sender, DrawItemEventArgs e)
+        {
+            ListBox list = (ListBox)sender;
+            Graphics g = e.Graphics;
+            using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillRectangle(b, e.Bounds);
+            if (e.Index < 0 || e.Index >= list.Items.Count) return;
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (selected)
+            {
+                RectangleF r = new RectangleF(e.Bounds.X + Theme.Px(2), e.Bounds.Y + 1, e.Bounds.Width - Theme.Px(4), e.Bounds.Height - 2);
+                using (GraphicsPath p = Theme.RoundRect(r, Theme.Px(4)))
+                {
+                    using (SolidBrush b = new SolidBrush(Theme.Hover)) g.FillPath(b, p);
+                    if (Theme.HighContrast) using (Pen pen = new Pen(Theme.Accent, 1f)) g.DrawPath(pen, p);
+                }
+                using (GraphicsPath pill = Theme.RoundRect(new RectangleF(e.Bounds.X + Theme.Px(5), e.Bounds.Y + (e.Bounds.Height - Theme.Px(16)) / 2f, Theme.Px(3), Theme.Px(16)), Theme.Px(2)))
+                using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pill);
+            }
+            TextRenderer.DrawText(g, list.Items[e.Index].ToString(), list.Font,
+                new Rectangle(e.Bounds.X + Theme.Px(16), e.Bounds.Y, e.Bounds.Width - Theme.Px(20), e.Bounds.Height), Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
+        static FlatCombo FillCombo(FlatCombo cb, params object[] items)
+        {
+            cb.DropDownStyle = ComboBoxStyle.DropDownList;
+            cb.Items.AddRange(items);
             return cb;
         }
 
+        static void SelectClamped(FlatCombo cb, uint v)
+        {
+            cb.SelectedIndex = (int)Math.Min(v, (uint)(cb.Items.Count - 1));
+        }
+
         // ---------------- Output / headphones ----------------
-        Panel BuildOutputTab()
+        void BuildOutputTab()
         {
             Panel page;
             CardStack stack = NewPage("Output", "\uE767", out page);
@@ -211,22 +350,17 @@ namespace OpenAE5
             rbSpeakers.CheckedChanged += delegate { if (rbSpeakers.Checked) WriteOutput(Card.Speakers); };
             rbHeadphones.CheckedChanged += delegate { if (rbHeadphones.Checked) WriteOutput(Card.Headphones); };
 
-            cbLineOut.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbLineOut.Items.AddRange(new object[] { "Multichannel", "Stereo / dual headphones", "Multichannel, pseudo 7.1" });
+            FillCombo(cbLineOut, "Multichannel", "Stereo / dual headphones", "Multichannel, pseudo 7.1");
             cbLineOut.SelectedIndexChanged += delegate { WriteCombo(cbLineOut, DevParam.LineOutConfig, "Line-out mode"); };
-
-            cbLoad.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbLoad.Items.AddRange(new object[] { "Low (16-31 ohm)", "Normal (32-149 ohm)", "High (150-600 ohm)" });
-            cbLoad.SelectedIndexChanged += delegate { WriteCombo(cbLoad, DevParam.HpLoadSelect, "Headphone gain"); };
-
-            cbDac.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbDac.Items.AddRange(new object[] { "Fast roll-off", "Slow roll-off", "Minimum phase" });
+            FillCombo(cbLoad, "Low (16-31 ohm)", "Normal (32-149 ohm)", "High (150-600 ohm)");
+            cbLoad.SelectedIndexChanged += delegate { WriteGain(); };
+            FillCombo(cbDac, "Fast roll-off", "Slow roll-off", "Minimum phase");
             cbDac.SelectedIndexChanged += delegate { WriteCombo(cbDac, DevParam.DacFilterTypeSelect, "DAC filter"); };
 
             tips.SetToolTip(cbRetain, "The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.");
-            cbRetain.CheckedChanged += delegate { WriteDeviceBool(cbRetain, DevParam.RetainHpLoad, "Remember headphone gain"); };
+            cbRetain.CheckedChanged += delegate { WriteSwitch("Remember headphone gain", cbRetain.Checked, delegate(bool v) { return Card.SetBool(Feature.DeviceControl, DevParam.RetainHpLoad, v); }); };
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
-            cbScout.CheckedChanged += delegate { WriteScout(); };
+            cbScout.CheckedChanged += delegate { WriteSwitch("Scout Mode", cbScout.Checked, Card.SetScoutMode); };
 
             CardTable c1 = new CardTable();
             c1.ColumnCount = 3;
@@ -234,31 +368,93 @@ namespace OpenAE5
             c1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             c1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             stack.AddCard(c1);
-            int outRow = c1.NewRow(RowCombo);
-            RowTitle outTitle = new RowTitle();
-            outTitle.Text = "Output";
-            outTitle.Sub = "Which jack the card plays through";
-            outTitle.Dock = DockStyle.Fill;
-            c1.Controls.Add(outTitle, 0, outRow);
+            int outRow = c1.NewRow(RowToggleSub);
+            c1.Controls.Add(Title("Output", "Which jack the card plays through"), 0, outRow);
             c1.Controls.Add(rbSpeakers, 1, outRow);
             c1.Controls.Add(rbHeadphones, 2, outRow);
 
             CardTable c2 = PairCard(stack, 260);
-            c2.Divider(AddSwitchRowIndex(c2, cbDirect, "Direct Mode", "Bypass all effects and the equalizer"));
-            AddSwitchRowIndex(c2, cbScout, "Scout Mode", "Brings out quiet sounds such as footsteps");
+            c2.Divider(AddSwitchRow(c2, cbDirect, "Direct Mode", "Bypass all effects and the equalizer"));
+            AddSwitchRow(c2, cbScout, "Scout Mode", "Brings out quiet sounds such as footsteps");
 
             CardTable c3 = PairCard(stack, 260);
-            AddPairRow(c3, "Line-out mode", null, cbLineOut, RowCombo); c3.Divider(0);
-            AddPairRow(c3, "Headphone gain", "Level for your headphones", cbLoad, RowCombo); c3.Divider(1);
-            c3.Divider(AddSwitchRowIndex(c3, cbRetain, "Remember headphone gain", null));
-            AddPairRow(c3, "DAC filter", "Filter used by the converter", cbDac, RowCombo);
-            return page;
+            AddPairRow(c3, "Line-out mode", null, cbLineOut, RowCombo); c3.Divider(c3.RowCount - 1);
+            AddPairRow(c3, "Headphone gain", "Level for your headphones", cbLoad, RowToggleSub); c3.Divider(c3.RowCount - 1);
+            c3.Divider(AddSwitchRow(c3, cbRetain, "Remember headphone gain", null));
+            AddPairRow(c3, "DAC filter", "Filter used by the converter", cbDac, RowToggleSub);
         }
 
-        int AddSwitchRowIndex(CardTable t, FlatCheck cb, string title, string sub)
+        void WriteOutput(uint v)
         {
-            AddSwitchRow(t, cb, title, sub);
-            return t.RowCount - 1;
+            if (loading) return;
+            Session.Run("Output switch", delegate
+            {
+                uint back = Card.SetOutput(v);
+                return (back == Card.Speakers ? "Output: speakers" : "Output: headphones") + (Card.GetDirectMode() ? " | " + SpeakerCfgText() : "");
+            }, null);
+        }
+
+        void WriteSwitch(string name, bool value, Func<bool, bool> set)
+        {
+            if (loading) return;
+            Session.Run(name, delegate { return name + (set(value) ? " on" : " off"); }, null);
+        }
+
+        void WriteCombo(FlatCombo cb, uint paramId, string what)
+        {
+            if (loading || cb.SelectedIndex < 0) return;
+            uint v = (uint)cb.SelectedIndex;
+            string label = cb.SelectedItem.ToString();
+            Session.Run(what, delegate { Card.SetDword(Feature.DeviceControl, paramId, v); return what + ": " + label; }, null);
+        }
+
+        // High gain is loud on low-impedance headphones, so ask before raising it that far.
+        void WriteGain()
+        {
+            if (loading || cbLoad.SelectedIndex < 0) return;
+            int wanted = cbLoad.SelectedIndex;
+            bool yes = wanted != 2 || hpLoadShown == 2 || ThemedDialog.Confirm(this,
+                "Switch to high headphone gain? It is meant for 150-600 ohm headphones and can be dangerously loud on others. Turn the volume down first.");
+            // A snapshot may have redrawn the box while the question was open, so set it again either way.
+            loading = true;
+            try { SelectClamped(cbLoad, yes ? (uint)wanted : hpLoadShown); } finally { loading = false; }
+            if (!yes) return;
+            hpLoadShown = (uint)wanted;
+            WriteCombo(cbLoad, DevParam.HpLoadSelect, "Headphone gain");
+        }
+
+        void WriteDirect()
+        {
+            if (loading) return;
+            bool want = cbDirect.Checked;
+            ShowDspTabs(want);
+            Session.Run("Direct Mode", delegate
+            {
+                bool direct = Card.SetDirectMode(want);
+                return (direct ? "Direct Mode on" : "Direct Mode off") + " | " + SpeakerCfgText() + (Card.DirectNote.Length > 0 ? " | " + Card.DirectNote : "");
+            }, null);
+        }
+
+        // Direct Mode clears every effect's enable flag on the card, so the pages have nothing to edit; grey them out.
+        void ShowDspTabs(bool direct)
+        {
+            tpEq.Enabled = !direct;
+            tpFx.Enabled = !direct;
+            tpMic.Enabled = !direct;     // Command greys out Voice Clarity and Voice Morph in Direct Mode as well
+            cbScout.Enabled = !direct;   // Direct Mode has priority over every other effect toggle
+        }
+
+        // Diagnostic (card thread): Command's Direct Mode also showed different speaker-config values in the dumps
+        // (Direct on: 0x90000000 / 3 / 3, off: 0x80000000 / 63 / 8). Show what the card reports right now.
+        static string SpeakerCfgText()
+        {
+            try
+            {
+                return "spkcfg 0x" + Card.GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig).ToString("X8")
+                     + " phys " + Card.GetDword(Feature.ProcessingControl, ProcParam.PhysicalSpeakerConfig)
+                     + " size " + Card.GetDword(Feature.ProcessingControl, ProcParam.SizeSpeakerConfig);
+            }
+            catch (Exception ex) { return "spkcfg unreadable: " + ex.Message; }
         }
 
         // ---------------- Effects (SBX) ----------------
@@ -290,33 +486,15 @@ namespace OpenAE5
             CardStack stack = NewPage("Effects", "\uE945", out page);
             foreach (EffectDef def in Effects)
             {
-                CardTable t = SliderCard(stack, 120);
-                t.Divider(AddFxHeader(t, def.Name, def.Feature));   // every effect has sliders below the header
+                CardTable t = SliderCard(stack, 140);
+                t.Divider(AddToggle(t, def.Name, def.Feature));   // every effect has sliders below the header
                 foreach (FxSliderDef sl in def.Sliders)
-                    AddFxSlider(t, sl.Name, def.Feature, sl.ParamId, sl.Min, sl.Max, sl.Scale);
+                    AddFxSlider(t, def.Name, sl.Name, def.Feature, sl.ParamId, sl.Min, sl.Max, sl.Scale);
                 if (def.HasMode)
                     AddFxMode(t, "Mode", def.Feature, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
             }
-            page.Controls.Add(ResetBar(Profiles.EffectItems, "Effects"));
+            page.Controls.Add(ResetBar("Reset to defaults", delegate { ResetToDefaults(Profiles.EffectItems, "Effects"); }));
             return page;
-        }
-
-        // The mic switches, re-read after a click so they always show what the card really holds.
-        readonly List<Action> micChecks = new List<Action>();
-        void RefreshMicChecks()
-        {
-            bool was = loading;
-            loading = true;
-            try { foreach (Action a in micChecks) { try { a(); } catch (Exception) { } } }
-            finally { loading = was; }
-        }
-
-        // The title row of an effect: its name and an on/off switch. Returns the row; the caller adds
-        // a separator only when rows follow it, so a header-only card (e.g. AEC, which has no
-        // settings of its own) gets no stray line under its single row.
-        int AddFxHeader(CardTable t, string name, uint feature)
-        {
-            return AddToggle(t, name, null, feature, FxParam.Enable);
         }
 
         static bool IsMicFeature(uint feature)
@@ -325,78 +503,121 @@ namespace OpenAE5
                 || feature == Feature.MicSmartVolume || feature == Feature.VoiceFx;
         }
 
-        // A bool parameter shown as a switch that spans the whole card. Returns its row.
-        int AddToggle(CardTable t, string name, string sub, uint feature, uint paramId)
+        // An effect's title row with its on/off switch. Returns the row; the caller adds a separator only when
+        // rows follow it, so a header-only card (AEC has no settings of its own) gets no stray line.
+        int AddToggle(CardTable t, string name, uint feature)
         {
             FlatCheck cb = new FlatCheck();
-            int row = AddSwitchRowIndex(t, cb, name, sub);
+            int row = AddSwitchRow(t, cb, name, null);
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
-                try
-                {
-                    bool mic = paramId == FxParam.Enable && IsMicFeature(feature);
-                    bool back = mic ? Card.SetMicEffect(feature, cb.Checked) : Card.SetBool(feature, paramId, cb.Checked);
-                    if (mic) RefreshMicChecks();
-                    Say(name + (back ? " on" : " off"));
-                }
-                catch (Exception ex)
-                {
-                    Say(name + " failed: " + ex.Message);
-                    // The switch moved but the card did not: show what the card really holds instead of
-                    // leaving the UI claiming the opposite. loading suppresses the re-entrant write.
-                    bool was = loading; loading = true;
-                    try { cb.Checked = Card.GetBool(feature, paramId); } catch (Exception) { }
-                    finally { loading = was; }
-                }
+                bool on = cb.Checked;
                 UpdateAcousticLock();
+                Session.Run(name, delegate
+                {
+                    bool back = IsMicFeature(feature) ? Card.SetMicEffect(feature, on) : Card.SetBool(feature, FxParam.Enable, on);
+                    return name + (back ? " on" : " off");
+                }, null);
             };
-            fxLoaders.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
-            if (paramId == FxParam.Enable && IsAcousticEngine(feature)) acousticToggles[feature] = cb;
-            if (paramId == FxParam.Enable && IsMicFeature(feature))
-                micChecks.Add(delegate { cb.Checked = Card.GetBool(feature, paramId); });
+            appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(feature, FxParam.Enable, out raw)) cb.Checked = raw != 0; });
+            if (IsAcousticEngine(feature)) acousticToggles[feature] = cb;
             Reg(feature, cb);
             return row;
         }
 
-        // A float parameter shown on a slider: bar position = value * scale (scale 100 for 0..1, 1 for Hz).
-        void AddFxSlider(CardTable t, string name, uint feature, uint paramId, float min, float max, int scale)
+        // label | slider | value, the common shape of an effect parameter.
+        Slider AddSliderRow(CardTable t, string name, string spoken, int height, out Lbl label, out Lbl value)
         {
-            int row = t.NewRow(RowSlider);
-            Label l = new Lbl();
-            l.Text = name;
-            l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleLeft;
+            int row = t.NewRow(height);
+            label = new Lbl();
+            label.Text = name;
+            label.Dock = DockStyle.Fill;
+            label.TextAlign = ContentAlignment.MiddleLeft;
             Slider bar = new Slider();
-            bar.Minimum = (int)Math.Round(min * scale);
-            bar.Maximum = (int)Math.Round(max * scale);
+            bar.AccessibleName = spoken;
             bar.Height = 30;
             bar.Dock = DockStyle.Fill;
-            Label val = new Lbl();
+            Lbl val = new Lbl();
             val.Dock = DockStyle.Fill;
             val.TextAlign = ContentAlignment.MiddleRight;
-            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
+            value = val;
+            bar.ValueText = delegate { return val.Text; };
+            t.Controls.Add(label, 0, row);
+            t.Controls.Add(bar, 1, row);
+            t.Controls.Add(val, 2, row);
+            return bar;
+        }
+
+        // Shows a slider's value from a snapshot, unless the user is dragging it right now.
+        void Bind(Slider bar, uint feature, uint paramId, Func<float, int> position)
+        {
+            appliers.Add(delegate(CardState s)
+            {
+                uint raw;
+                if (!bar.Dragging && s.TryRaw(feature, paramId, out raw)) bar.Value = position(CardState.AsFloat(raw));
+            });
+        }
+
+        // The card write waits for the drag to end; `value` is taken now, the write happens on the card thread.
+        void Commit(Slider bar, uint feature, uint paramId, string name, Func<float> value)
+        {
+            bar.ValueCommitted += delegate
+            {
+                if (loading) return;
+                float v = value();
+                Session.Write(feature.ToString("X8") + "/" + paramId, name, delegate { Card.SetFloat(feature, paramId, v); });
+            };
+        }
+
+        // A float parameter on a slider: bar position = value * scale (scale 100 for 0..1, 1 for Hz).
+        void AddFxSlider(CardTable t, string effect, string name, uint feature, uint paramId, float min, float max, int scale)
+        {
+            Lbl l, val;
+            Slider bar = AddSliderRow(t, name, effect + " " + name, RowSlider, out l, out val);
+            bar.Minimum = (int)Math.Round(min * scale);
+            bar.Maximum = (int)Math.Round(max * scale);
+            Action showValue = delegate
             {
                 float v = bar.Value / (float)scale;
                 val.Text = scale == 100 ? ((int)Math.Round(v * 100)).ToString(CultureInfo.InvariantCulture) + "%"
                                         : ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) + " Hz";
             };
-            bar.ValueCommitted += delegate
-            {
-                if (loading) return;
-                try { Card.SetFloat(feature, paramId, bar.Value / (float)scale); }
-                catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
-            };
+            bar.ValueChanged += delegate { showValue(); };
+            showValue();   // a value equal to the minimum raises no change
+            Commit(bar, feature, paramId, name, delegate { return bar.Value / (float)scale; });
+            Bind(bar, feature, paramId, delegate(float v) { return (int)Math.Round(v * scale); });
             if (feature == Feature.SmartVolume && paramId == FxParam.Strength) svStrength = new Control[] { l, bar, val };
-            fxLoaders.Add(delegate
-            {
-                int pos = (int)Math.Round(Card.GetFloat(feature, paramId) * scale);
-                bar.Value = Math.Max(bar.Minimum, Math.Min(bar.Maximum, pos));
-            });
-            t.Controls.Add(l, 0, row);
-            t.Controls.Add(bar, 1, row);
-            t.Controls.Add(val, 2, row);
             Reg(feature, l, bar, val);
+        }
+
+        void AddFxMode(CardTable t, string name, uint feature, uint paramId, string[] modes)
+        {
+            int row = t.NewRow(RowCombo);
+            Lbl l = new Lbl();
+            l.Text = name;
+            l.Dock = DockStyle.Fill;
+            l.TextAlign = ContentAlignment.MiddleLeft;
+            FlatCombo cb = FillCombo(new FlatCombo(), modes);
+            cb.AccessibleName = "Smart Volume mode";
+            // Same anchoring as the combos that work on every page, with the width capped instead of fixed: a combo that was
+            // anchored to the left only with a hard-coded Width collapsed to a hairline after scaling.
+            cb.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            cb.Margin = new Padding(3, (RowCombo - 32) / 2, 3, (RowCombo - 32) / 2);   // centre the 32 px combo in the row
+            cb.MaximumSize = new Size(200, 0);
+            cb.SelectedIndexChanged += delegate
+            {
+                UpdateSmartVolumeStrength();
+                if (loading || cb.SelectedIndex < 0) return;
+                uint v = (uint)cb.SelectedIndex;
+                string label = cb.SelectedItem.ToString();
+                Session.Run("Smart Volume mode", delegate { Card.SetDword(feature, paramId, v); return "Smart Volume mode: " + label; }, null);
+            };
+            svMode = cb;
+            appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(feature, paramId, out raw)) SelectClamped(cb, raw); });
+            t.Controls.Add(l, 0, row);
+            t.Controls.Add(cb, 1, row);
+            Reg(feature, l, cb);
         }
 
         // Controls of each effect, so they can be greyed out when the card refuses that effect (X-Bass on speakers,
@@ -410,7 +631,6 @@ namespace OpenAE5
             l.AddRange(cs);
         }
 
-        // Probes each effect once; the ones the card refuses get their controls disabled.
         // Acoustic Engine effects (Surround, Crystalizer, Bass, Smart Volume, Dialog+). Like Sound Blaster Command, at
         // least one must stay on: switching them all off flips the card into Direct Mode. The switch of the last
         // effect that is on is greyed out.
@@ -421,7 +641,7 @@ namespace OpenAE5
         }
 
         readonly Dictionary<uint, FlatCheck> acousticToggles = new Dictionary<uint, FlatCheck>();
-        readonly Dictionary<uint, bool> refusedFx = new Dictionary<uint, bool>();   // effects the card refuses on this output (Bass on speakers)
+        readonly List<uint> refusedFx = new List<uint>();   // effects the card refuses on this output (Bass on speakers)
 
         // The card only accepts Smart Volume's Strength in Normal mode (Loud and Night answer "access denied"), so the
         // slider is greyed out in the other modes.
@@ -431,8 +651,7 @@ namespace OpenAE5
         void UpdateSmartVolumeStrength()
         {
             if (svStrength == null || svMode == null) return;
-            bool refused; refusedFx.TryGetValue(Feature.SmartVolume, out refused);
-            bool on = !refused && svMode.SelectedIndex == 0;
+            bool on = !refusedFx.Contains(Feature.SmartVolume) && svMode.SelectedIndex == 0;
             foreach (Control c in svStrength) c.Enabled = on;
         }
 
@@ -440,70 +659,40 @@ namespace OpenAE5
         {
             FlatCheck lastOn = null; int on = 0;
             foreach (KeyValuePair<uint, FlatCheck> kv in acousticToggles)
-            {
-                bool refused; refusedFx.TryGetValue(kv.Key, out refused);
-                if (!refused && kv.Value.Checked) { on++; lastOn = kv.Value; }
-            }
+                if (!refusedFx.Contains(kv.Key) && kv.Value.Checked) { on++; lastOn = kv.Value; }
             foreach (KeyValuePair<uint, FlatCheck> kv in acousticToggles)
-            {
-                bool refused; refusedFx.TryGetValue(kv.Key, out refused);
-                kv.Value.Enabled = !refused && !(on == 1 && kv.Value == lastOn);
-            }
+                kv.Value.Enabled = !refusedFx.Contains(kv.Key) && !(on == 1 && kv.Value == lastOn);
         }
 
-        void UpdateAvailability()
+        void ShowAvailability(CardState s)
         {
-            bool speakers = false;
-            try { speakers = Card.GetOutput() == Card.Speakers; } catch (Exception) { }
+            refusedFx.Clear();
+            refusedFx.AddRange(s.Refused);
             foreach (KeyValuePair<uint, List<Control>> kv in fxControls)
-            {
-                bool refused = false;
-                // Bass (X-Bass) does not work on speakers: Sound Blaster Command greys it out and the card refuses it. Grey it out
-                // here by the output instead of waiting for the card to say no.
-                if (kv.Key == Feature.XBass && speakers) refused = true;
-                else
-                {
-                    try { Card.GetBool(kv.Key, FxParam.Enable); }
-                    catch (Exception ex) { refused = Card.IsDenied(ex); }
-                }
-                refusedFx[kv.Key] = refused;
-                foreach (Control c in kv.Value) c.Enabled = !refused;
-            }
+                foreach (Control c in kv.Value) c.Enabled = !refusedFx.Contains(kv.Key);
             UpdateAcousticLock();
             UpdateSmartVolumeStrength();
         }
 
-        // Bottom strip with a "Reset to defaults" button for one tab's parameters.
-        Panel ResetBar(List<Profiles.Item> items, string what)
-        {
-            return ResetBar("Reset to defaults", delegate { ResetToDefaults(items, what); });
-        }
-
+        // Bottom strip with one button.
         Panel ResetBar(string text, Action click)
         {
             Panel bar = new Panel();
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
-            Button b = new FlatButton();
-            b.Text = text;
-            b.SetBounds(16, 8, 140, 32);
-            b.Click += delegate { click(); };
+            Button b = NewButton(text, 160, click);
+            b.SetBounds(16, 8, 160, 32);
             bar.Controls.Add(b);
             return bar;
         }
 
         void ResetToDefaults(List<Profiles.Item> items, string what)
         {
-            int failed = 0;
-            try
+            Session.Run("Reset", delegate
             {
-                failed = Profiles.ResetToDefaults(items);
-                loading = true;            // re-read the values without writing them back
-                try { LoadDsp(); } finally { loading = false; }
-                Say(failed == 0 ? what + " reset to defaults"
-                                : what + ": " + failed + " of " + items.Count + " values could not be reset");
-            }
-            catch (Exception ex) { Say("Reset failed: " + ex.Message); }
+                int failed = Profiles.ResetToDefaults(items);
+                return failed == 0 ? what + " reset to defaults" : what + ": " + failed + " of " + items.Count + " values could not be reset";
+            }, null);
         }
 
         // ---------------- Microphone ----------------
@@ -534,92 +723,30 @@ namespace OpenAE5
             // Same names and order as Command's "Voice Clarity" group; contents as data (see Effects).
             foreach (MicDef def in MicEffects)
             {
-                CardTable t = SliderCard(stack, 130);
-                int hdr = AddFxHeader(t, def.Name, def.Feature);
+                CardTable t = SliderCard(stack, 140);
+                int hdr = AddToggle(t, def.Name, def.Feature);
                 if (def.Ranges.Length > 0) t.Divider(hdr);   // AEC has no ranges: no separator under a lone switch
                 foreach (MicRangeDef r in def.Ranges)
-                    AddRangeSlider(t, r.Name, def.Feature, r.ParamId, r.Min, r.Max, r.Step, r.Display, r.NumFmt, r.Unit);
+                    AddRangeSlider(t, def.Name, r, def.Feature);
             }
-            page.Controls.Add(ResetBar(Profiles.MicItems, "Microphone"));
+            page.Controls.Add(ResetBar("Reset to defaults", delegate { ResetToDefaults(Profiles.MicItems, "Microphone"); }));
             return page;
         }
 
-        // A float parameter on a trackbar. The bar runs in `step` increments from min to max;
-        // the label shows value * display (e.g. 100 for percent) in the given number format plus a unit.
-        void AddRangeSlider(CardTable t, string name, uint feature, uint paramId,
-                            float min, float max, float step, float display, string numFmt, string unit)
+        // The bar runs in `Step` increments from Min to Max; the label shows value * Display plus a unit.
+        void AddRangeSlider(CardTable t, string effect, MicRangeDef d, uint feature)
         {
-            int row = t.NewRow(RowSlider);
-            int steps = (int)Math.Round((max - min) / step);
-            Label l = new Lbl();
-            l.Text = name;
-            l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleLeft;
-            Slider bar = new Slider();
+            Lbl l, val;
+            Slider bar = AddSliderRow(t, d.Name, effect + " " + d.Name, RowSlider, out l, out val);
+            int steps = (int)Math.Round((d.Max - d.Min) / d.Step);
             bar.Minimum = 0;
             bar.Maximum = steps;
-            bar.Height = 30;
-            bar.Dock = DockStyle.Fill;
-            Label val = new Lbl();
-            val.Dock = DockStyle.Fill;
-            val.TextAlign = ContentAlignment.MiddleRight;
-            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
-            {
-                float v = Math.Min(max, min + bar.Value * step);
-                val.Text = (v * display).ToString(numFmt, CultureInfo.InvariantCulture) + unit;
-            };
-            bar.ValueCommitted += delegate
-            {
-                if (loading) return;
-                try { Card.SetFloat(feature, paramId, Math.Min(max, min + bar.Value * step)); }
-                catch (Exception ex) { Say(name + " write failed: " + ex.Message); }
-            };
-            fxLoaders.Add(delegate
-            {
-                float v = Card.GetFloat(feature, paramId);
-                int pos = (int)Math.Round((v - min) / step);
-                bar.Value = Math.Max(0, Math.Min(steps, pos));
-            });
-            t.Controls.Add(l, 0, row);
-            t.Controls.Add(bar, 1, row);
-            t.Controls.Add(val, 2, row);
+            Func<float> value = delegate { return Math.Min(d.Max, d.Min + bar.Value * d.Step); };
+            bar.ValueChanged += delegate { val.Text = (value() * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit; };
+            val.Text = (d.Min * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit;
+            Commit(bar, feature, d.ParamId, d.Name, value);
+            Bind(bar, feature, d.ParamId, delegate(float v) { return (int)Math.Round((v - d.Min) / d.Step); });
             Reg(feature, l, bar, val);
-        }
-
-        void AddFxMode(CardTable t, string name, uint feature, uint paramId, string[] modes)
-        {
-            int row = t.NewRow(RowCombo);
-            Label l = new Lbl();
-            l.Text = name;
-            l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleLeft;
-            FlatCombo cb = new FlatCombo();
-            cb.DropDownStyle = ComboBoxStyle.DropDownList;
-            cb.Items.AddRange(modes);
-            // Same anchoring as the combos that work on every page, with the width capped instead of fixed: a combo that was
-            // anchored to the left only with a hard-coded Width collapsed to a hairline after scaling.
-            cb.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            cb.Margin = new Padding(3, (RowCombo - 32) / 2, 3, (RowCombo - 32) / 2);   // centre the 32 px combo in the row
-            cb.MaximumSize = new Size(200, 0);
-            cb.SelectedIndexChanged += delegate
-            {
-                if (loading || cb.SelectedIndex < 0) return;
-                try { uint back = Card.SetDword(feature, paramId, (uint)cb.SelectedIndex); Say(name + " = " + back); }
-                catch (Exception ex)
-                {
-                    Say(name + " failed: " + ex.Message);
-                    // The combo moved but the card did not: show what the card really holds instead.
-                    bool was = loading; loading = true;
-                    try { SelectClamped(cb, Card.GetDword(feature, paramId)); } catch (Exception) { }
-                    finally { loading = was; }
-                }
-                UpdateSmartVolumeStrength();
-            };
-            if (feature == Feature.SmartVolume && paramId == FxParam.SmartVolMode) svMode = cb;
-            fxLoaders.Add(delegate { SelectClamped(cb, Card.GetDword(feature, paramId)); });
-            t.Controls.Add(l, 0, row);
-            t.Controls.Add(cb, 1, row);
-            Reg(feature, l, cb);
         }
 
         // ---------------- Equalizer ----------------
@@ -627,311 +754,152 @@ namespace OpenAE5
         {
             Panel page;
             CardStack stack = NewPage("Equalizer", "\uE9E9", out page);
-            CardTable t = SliderCard(stack, 70);
 
+            CardTable top = PairCard(stack, 220);
+            List<object> presets = new List<object>();
+            presets.Add("Custom");
+            foreach (EqPreset p in EqPreset.All) presets.Add(p.Name);
+            FillCombo(cbPreset, presets.ToArray());
+            cbPreset.SelectedIndex = 0;
+            cbPreset.SelectedIndexChanged += delegate { if (!loading && !syncing && cbPreset.SelectedIndex > 0) ApplyPreset(EqPreset.All[cbPreset.SelectedIndex - 1]); };
+            AddPairRow(top, "Preset", null, cbPreset, RowCombo); top.Divider(top.RowCount - 1);
             // The card keeps one equalizer per output; this page always edits the active one, and says which.
-            int hdr = AddSwitchRowIndex(t, cbEqOn, "Enable equalizer", EqSub(-1));
-            t.Divider(hdr);
+            AddSwitchRow(top, cbEqOn, "Enable equalizer", "Equalizer of the active output");
             cbEqOn.CheckedChanged += delegate
             {
-                if (loading) return;
-                try { Card.SetBool(Feature.GraphicEq, EqParam.Enable, cbEqOn.Checked); Say("EQ " + (cbEqOn.Checked ? "on" : "off")); }
-                catch (Exception ex) { Say("EQ enable failed: " + ex.Message); }
+                curve.Active = cbEqOn.Checked;
+                WriteSwitch("Equalizer", cbEqOn.Checked, delegate(bool v) { return Card.SetBool(Feature.GraphicEq, EqParam.Enable, v); });
             };
+            appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(Feature.GraphicEq, EqParam.Enable, out raw)) cbEqOn.Checked = raw != 0; curve.Active = cbEqOn.Checked; });
 
-            tbPreamp.Minimum = -24; tbPreamp.Maximum = 24; tbPreamp.FillFromZero = true; // 0.5 dB steps, +-12 dB
-            AddSlider(t, "Preamp", tbPreamp, lblPreamp, EqParam.Preamp);
-            for (int i = 0; i < EqParam.BandCount; i++)
-            {
-                tbBands[i] = new Slider();
-                lblBands[i] = new Lbl();
-                tbBands[i].Minimum = -24; tbBands[i].Maximum = 24; tbBands[i].FillFromZero = true; // 0.5 dB steps, +-12 dB (Command clamps at 12)
-                AddSlider(t, BandNames[i], tbBands[i], lblBands[i], EqParam.Band0 + (uint)i);
-            }
+            // A graphic equalizer: preamp, then the bands from low to high, each an upright slider in its own column.
+            CardTable t = new CardTable();
+            t.ColumnCount = 1 + EqParam.BandCount;
+            for (int i = 0; i < t.ColumnCount; i++) t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / t.ColumnCount));
+            stack.AddCard(t);
+            int curveRow = t.NewRow(96);
+            curve.Dock = DockStyle.Fill;
+            curve.Margin = new Padding(0);
+            t.Controls.Add(curve, 1, curveRow);
+            t.SetColumnSpan(curve, EqParam.BandCount);
+            int values = t.NewRow(26);
+            t.NewRow(240);   // the sliders
+            t.NewRow(26);    // their frequencies
 
-            page.Controls.Add(ResetBar("Reset to flat", ResetEq));   // bottom strip, always visible
-            return page;
-        }
-
-        static string EqSub(int output)
-        {
-            return output < 0 ? "Equalizer of the active output" : Profiles.OutputName(output) + " equalizer (each output has its own)";
-        }
-
-        int eqOutput = -1;   // output whose equalizer the sliders show: 0 headphones, 1 speakers, -1 unknown
-
-        // Shows which output's equalizer the controls on this page belong to.
-        void ShowEqOutput()
-        {
-            int o = -1;
-            try { uint v = Card.GetOutput(); o = v == Card.Headphones ? 0 : v == Card.Speakers ? 1 : -1; } catch (Exception) { }
-            eqOutput = o;
-            cbEqOn.Sub = EqSub(o);
-            cbEqOn.Invalidate();
-        }
-
-        void AddSlider(CardTable t, string name, Slider bar, Lbl val, uint paramId)
-        {
-            int row = t.NewRow(32);
-            Label l = new Lbl();
-            l.Text = name;
-            l.Dock = DockStyle.Fill;
-            l.TextAlign = ContentAlignment.MiddleLeft;
-            bar.Dock = DockStyle.Fill;
-            bar.Height = 30;
-            val.Dock = DockStyle.Fill;
-            val.TextAlign = ContentAlignment.MiddleRight;
-            val.Text = "0.0 dB";
-            bar.ValueChanged += delegate   // label only; the card write waits for the drag to end
-            {
-                val.Text = FormatDb(bar.Value / 2f);
-            };
-            bar.ValueCommitted += delegate
-            {
-                if (loading) return;
-                try { Card.SetFloat(Feature.GraphicEq, paramId, bar.Value / 2f); }
-                catch (Exception ex) { Say("EQ write failed: " + ex.Message); }
-            };
-            t.Controls.Add(l, 0, row);
-            t.Controls.Add(bar, 1, row);
-            t.Controls.Add(val, 2, row);
-        }
-
-        static string FormatDb(float db)
-        {
-            return db.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " dB";
-        }
-
-        void ResetEq()
-        {
-            // Move every bar first (labels only, no card writes), then write each value exactly once.
-            loading = true;
-            try
-            {
-                tbPreamp.Value = 0;
-                for (int i = 0; i < EqParam.BandCount; i++) tbBands[i].Value = 0;
-            }
-            finally { loading = false; }
-            int failed = 0;
-            try { Card.SetFloat(Feature.GraphicEq, EqParam.Preamp, 0f); } catch (Exception) { failed++; }
-            for (int i = 0; i < EqParam.BandCount; i++)
-            {
-                try { Card.SetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i, 0f); } catch (Exception) { failed++; }
-            }
-            string which = eqOutput >= 0 ? " (" + Profiles.OutputName(eqOutput) + ")" : "";
-            Say(failed == 0 ? "EQ reset to flat" + which : "EQ reset to flat" + which + ": " + failed + " values could not be written");
-        }
-
-        // ---------------- load / write ----------------
-        void LoadFromCard()
-        {
-            // Card reads can block briefly on a denied retry; show it instead of freezing silently.
-            // (Full background-thread I/O was deferred: the COM interface and control updates are
-            // both STA/UI-affine, so this is a busy indicator, not a thread move.)
-            Cursor prevCursor = Cursor;
-            Cursor = Cursors.WaitCursor;
-            loading = true;
-            try
-            {
-                // Direct Mode first and on its own: it decides which tabs are usable, so a failure in the
-                // less important reads below must not leave it showing a stale state.
-                bool direct = Card.GetDirectMode();
-                cbDirect.Checked = direct;
-                ShowDspTabs(direct);
-
-                uint o = Card.GetOutput();
-                rbSpeakers.Checked = (o == Card.Speakers);
-                rbHeadphones.Checked = (o == Card.Headphones);   // unknown values leave both unchecked instead of claiming Headphones
-                SelectClamped(cbLineOut, Card.GetDword(Feature.DeviceControl, DevParam.LineOutConfig));
-                SelectClamped(cbLoad, Card.GetDword(Feature.DeviceControl, DevParam.HpLoadSelect));
-                SelectClamped(cbDac, Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect));
-                cbRetain.Enabled = true;   // re-enable first: a transient failure must not leave it disabled for the rest of the session
-                try { cbRetain.Checked = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); } catch (Exception) { cbRetain.Enabled = false; }   // not on every card
-                LoadDsp();
-                retries = 0;
-                Say("Loaded current card settings" + (cbDirect.Checked ? " (Direct Mode on)" : "") + loadIssues);
-            }
-            catch (Exception ex)
-            {
-                // The card can still be busy right after Windows/the driver starts; try again a few times.
-                Say("Could not read the card: " + ex.Message + (retries < 3 ? " (retrying)" : ""));
-                if (retries++ < 3) retry.Start();
-            }
-            finally { loading = false; Cursor = prevCursor; }
-        }
-
-        // EQ and effect values, re-read from the card. Call with `loading` already set.
-        void LoadDsp()
-        {
-            // Each value is read on its own: one parameter the card refuses must not hide the others. When the card
-            // answers "access denied" the remaining reads are skipped (they would only wait and fail the same way).
-            List<string> bad = new List<string>();
-            Action<Action> rd = delegate(Action a)
-            {
-                try { a(); }
-                catch (Exception ex)
-                {
-                    if (Card.IsDenied(ex)) return;   // refused per feature; listed below by name
-                    if (!bad.Contains(ex.Message)) bad.Add(ex.Message);
-                }
-            };
-            rd(delegate { cbScout.Checked = Card.GetScoutMode(); });
-            rd(delegate { cbEqOn.Checked = Card.GetBool(Feature.GraphicEq, EqParam.Enable); });
-            rd(delegate { SetBar(tbPreamp, Card.GetFloat(Feature.GraphicEq, EqParam.Preamp)); });
+            AddEqSlider(t, 0, values, "Preamp", "Pre", tbPreamp, EqParam.Preamp, delegate(float db) { curve.SetPreamp(db); });
             for (int i = 0; i < EqParam.BandCount; i++)
             {
                 int k = i;
-                rd(delegate { SetBar(tbBands[k], Card.GetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)k)); });
+                tbBands[i] = new Slider();
+                AddEqSlider(t, i + 1, values, BandNames[i], BandShort[i], tbBands[i], EqParam.Band0 + (uint)i, delegate(float db) { curve.SetBand(k, db); });
             }
-            foreach (Action load in fxLoaders) { Action l = load; rd(l); }
-            ShowEqOutput();
-            List<string> na = Card.DeniedFeatureNames();
-            UpdateAvailability();
-            loadIssues = (na.Count == 0 ? "" : " | not available on this output right now: " + string.Join(", ", na.ToArray()))
-                       + (bad.Count == 0 ? "" : " | could not read: " + string.Join("; ", bad.ToArray()));
+
+            page.Controls.Add(ResetBar("Reset to flat", delegate { ApplyPreset(EqPreset.All[0]); }));   // bottom strip, always visible
+            return page;
         }
 
-        string loadIssues = "";
-
-        // Direct Mode clears every effect's enable flag on the card, so the tabs have nothing to edit; grey them out.
-        void ShowDspTabs(bool direct)
+        // One column: value on top (`row`), the slider under it, then the frequency.
+        void AddEqSlider(CardTable t, int column, int row, string name, string caption, Slider bar, uint paramId, Action<float> show)
         {
-            tpEq.Enabled = !direct;
-            tpFx.Enabled = !direct;
-            tpMic.Enabled = !direct;     // Command greys out Voice Clarity and Voice Morph in Direct Mode as well
-            cbScout.Enabled = !direct;   // Direct Mode has priority over every other effect toggle
-        }
-
-        static void SelectClamped(FlatCombo cb, uint v)
-        {
-            cb.SelectedIndex = (int)Math.Min(v, (uint)(cb.Items.Count - 1));
-        }
-
-        static void SetBar(Slider bar, float db)
-        {
-            int v = (int)Math.Round(db * 2f);
-            bar.Value = Math.Max(bar.Minimum, Math.Min(bar.Maximum, v));
-        }
-
-        void WriteOutput(uint v)
-        {
-            if (loading) return;
-            try
+            Lbl val = EqLabel("0.0");
+            Lbl l = EqLabel(caption);
+            bar.Vertical = true;
+            bar.Minimum = -24; bar.Maximum = 24; bar.FillFromZero = true;   // 0.5 dB steps, +-12 dB (Command clamps at 12)
+            bar.AccessibleName = "Equalizer " + name;
+            bar.ValueText = delegate { return val.Text + " dB"; };
+            bar.Dock = DockStyle.Fill;
+            bar.Margin = new Padding(0);
+            bar.ValueChanged += delegate
             {
-                Card.SetOutput(v);
-                // Equalizer and effect values belong to the output, so the sliders must show the new output's. Re-read them
-                // without writing them back (`loading`), otherwise the old output's EQ would be copied onto the new one.
-                loading = true;
-                try { LoadDsp(); } finally { loading = false; }
-                StartSettle();
-                Say((v == Card.Speakers ? "Output: speakers" : "Output: headphones") + (cbDirect.Checked ? " | " + SpeakerCfgText() : "") + loadIssues);
-                if (OutputChanged != null) OutputChanged();
-            }
-            catch (Exception ex) { Say("Output switch failed: " + ex.Message); }
+                val.Text = (bar.Value / 2f).ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
+                show(bar.Value / 2f);
+                if (!loading) ShowPreset();
+            };
+            Commit(bar, Feature.GraphicEq, paramId, "Equalizer " + name, delegate { return bar.Value / 2f; });
+            Bind(bar, Feature.GraphicEq, paramId, delegate(float db) { return (int)Math.Round(db * 2f); });
+            t.Controls.Add(val, column, row);
+            t.Controls.Add(bar, column, row + 1);
+            t.Controls.Add(l, column, row + 2);
         }
 
-        void WriteScout()
+        static Lbl EqLabel(string text)
         {
-            if (loading) return;
-            try
+            Lbl l = new Lbl();
+            l.Text = text;
+            l.Dock = DockStyle.Fill;
+            l.Margin = new Padding(0);
+            l.TextAlign = ContentAlignment.MiddleCenter;
+            l.Font = Theme.UiFont(9f);   // eleven columns share the width
+            return l;
+        }
+
+        // Names the preset the sliders currently match, else "Custom".
+        void ShowPreset()
+        {
+            int match = 0;
+            for (int p = 0; p < EqPreset.All.Length && match == 0; p++)
             {
-                bool on = Card.SetScoutMode(cbScout.Checked);
-                Say("Scout Mode " + (on ? "on" : "off"));
-                if (OutputChanged != null) OutputChanged();
+                bool same = tbPreamp.Value == (int)Math.Round(EqPreset.All[p].Preamp * 2f);
+                for (int i = 0; same && i < EqParam.BandCount; i++) same = tbBands[i].Value == (int)Math.Round(EqPreset.All[p].Bands[i] * 2f);
+                if (same) match = p + 1;
             }
-            catch (Exception ex) { Say("Scout Mode failed: " + ex.Message); }
+            syncing = true;
+            try { cbPreset.SelectedIndex = match; } finally { syncing = false; }
         }
 
-        // Re-reads everything from the card (used by the tray after it changed something).
-        public void Reload() { if (shown) LoadFromCard(); }
-
-        // The tray / hotkey / quick panel switched the output.
-        public void OutputSwitched() { if (shown) { LoadFromCard(); StartSettle(); } }
-
-        // The driver swaps the equalizer to the new output's a moment AFTER the output switch has returned, so a read
-        // straight afterwards can still return the old output's values. For a few seconds the card is polled and the
-        // sliders are refreshed as soon as its values differ from what is shown.
-        void StartSettle() { settleTicks = 0; settle.Start(); }
-
-        void SettleTick()
+        void ApplyPreset(EqPreset preset)
         {
-            if (++settleTicks > 25 || !shown) { settle.Stop(); return; }   // 25 x 200 ms
-            if (loading || MouseButtons != MouseButtons.None) return;      // not while loading or while a slider is being dragged
-            if (!EqDiffersFromCard()) return;
+            // Move every bar first (no card writes), then write each value exactly once on the card thread.
+            bool was = loading;
             loading = true;
-            try { LoadDsp(); } finally { loading = false; }
-        }
-
-        // True when the card's equalizer values differ from the sliders. Unreadable (card busy / denied) counts as "same".
-        bool EqDiffersFromCard()
-        {
             try
             {
-                if (Card.GetBool(Feature.GraphicEq, EqParam.Enable) != cbEqOn.Checked) return true;
-                if (BarOf(Card.GetFloat(Feature.GraphicEq, EqParam.Preamp), tbPreamp) != tbPreamp.Value) return true;
-                for (int i = 0; i < EqParam.BandCount; i++)
-                    if (BarOf(Card.GetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i), tbBands[i]) != tbBands[i].Value) return true;
+                tbPreamp.Value = (int)Math.Round(preset.Preamp * 2f);
+                for (int i = 0; i < EqParam.BandCount; i++) tbBands[i].Value = (int)Math.Round(preset.Bands[i] * 2f);
+                ShowPreset();
             }
-            catch (Exception) { }
-            return false;
-        }
-
-        static int BarOf(float db, Slider bar)
-        {
-            return Math.Max(bar.Minimum, Math.Min(bar.Maximum, (int)Math.Round(db * 2f)));   // same mapping as SetBar
+            finally { loading = was; }
+            string which = eqOutput == Card.Headphones ? " (Headphones)" : eqOutput == Card.Speakers ? " (Speakers)" : "";
+            bool flat = preset == EqPreset.All[0];
+            Session.Run("Equalizer preset", delegate
+            {
+                int failed = 0;
+                try { Card.SetFloat(Feature.GraphicEq, EqParam.Preamp, preset.Preamp); } catch (Exception) { failed++; }
+                for (int i = 0; i < EqParam.BandCount; i++)
+                    try { Card.SetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i, preset.Bands[i]); } catch (Exception) { failed++; }
+                if (!flat) Card.SetBool(Feature.GraphicEq, EqParam.Enable, true);   // a chosen preset should be heard
+                string what = flat ? "EQ reset to flat" : "EQ preset \"" + preset.Name + "\"";
+                return what + which + (failed == 0 ? "" : ": " + failed + " values could not be written");
+            }, null);
         }
 
         // ---------------- Profiles ----------------
-        Panel BuildProfilesTab()
+        void BuildProfilesTab()
         {
             Panel page;
             CardStack stack = NewPage("Profiles", "\uE77B", out page);
 
             // card 1: the profile list
-            CardTable c1 = PairCard(stack, 220);
-            int r = c1.NewRow(48);
-            RowTitle help = new RowTitle();
-            help.Text = "Saved profiles";
-            help.Sub = "EQ (per output), effects, microphone, gain and DAC filter. Also in the tray menu.";
-            help.Dock = DockStyle.Fill;
-            c1.Controls.Add(help, 0, r);
-            c1.SetColumnSpan(help, 2);
-            c1.Divider(r);
-
-            r = c1.NewRow(140);
+            CardTable c1 = PairCard(stack, 240);
+            AddHeading(c1, "Saved profiles", "EQ, effects, microphone, gain and DAC filter");
             lbProfiles.SelectedIndexChanged += delegate
             {
                 if (lbProfiles.SelectedItem != null) tbProfile.Text = (string)lbProfiles.SelectedItem;
                 SyncStartupCheck();
             };
-            ScrollFrame listFrame = new ScrollFrame(lbProfiles);
-            listFrame.Dock = DockStyle.Fill;
-            listFrame.Margin = new Padding(0, 8, 0, 8);
-            c1.Controls.Add(listFrame, 0, r);
-            c1.SetColumnSpan(listFrame, 2);
-
+            AddList(c1, lbProfiles, "Saved profiles", 160);
             tbProfile.MaxLength = 40;
-            AddPairRow(c1, "Profile name", null, tbProfile, 44);
-
-            r = c1.NewRow(48);
-            FlowLayoutPanel buttons = new FlowLayoutPanel();
-            buttons.Dock = DockStyle.Fill;
-            buttons.WrapContents = false;
-            Button save = new FlatButton(); save.Text = "Save current settings"; save.Tag = "accent"; save.Size = new Size(170, 32);
-            Button load = new FlatButton(); load.Text = "Load"; load.Size = new Size(84, 32);
-            Button del = new FlatButton(); del.Text = "Delete"; del.Size = new Size(84, 32);
-            save.Click += delegate { SaveProfile(); };
-            load.Click += delegate { LoadProfile(); };
-            del.Click += delegate { DeleteProfile(); };
-            buttons.Controls.Add(save); buttons.Controls.Add(load); buttons.Controls.Add(del);
-            c1.Controls.Add(buttons, 0, r);
-            c1.SetColumnSpan(buttons, 2);
+            tbProfile.AccessibleName = "Profile name";
+            AddPairRow(c1, "Profile name", null, new InputFrame(tbProfile), RowCombo);
+            Button save = NewButton("Save current settings", 190, SaveProfile);
+            save.Tag = "accent";
+            AddButtonRow(c1, save, NewButton("Load", 84, LoadProfile), NewButton("Delete", 84, DeleteProfile));
 
             // card 2: startup
             CardTable c2 = PairCard(stack, 220);
-            c2.Divider(AddSwitchRowIndex(c2, cbStartupProfile, "Apply the selected profile at start", "Loaded every time OpenAE5 starts"));
+            c2.Divider(AddSwitchRow(c2, cbStartupProfile, "Apply the selected profile at start", "Loaded every time OpenAE5 starts"));
             cbStartupProfile.CheckedChanged += delegate { SetStartupProfile(); };
-            AddSwitchRowIndex(c2, cbAutostart, "Start OpenAE5 with Windows", "Runs in the tray after you sign in");
+            AddSwitchRow(c2, cbAutostart, "Start OpenAE5 with Windows", "Runs in the tray after you sign in");
             cbAutostart.CheckedChanged += delegate
             {
                 if (syncing) return;
@@ -941,23 +909,133 @@ namespace OpenAE5
 
             // card 3: appearance
             CardTable c3 = PairCard(stack, 220);
-            cbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbTheme.Items.AddRange(new object[] { "Follow Windows", "Light", "Dark" });
+            FillCombo(cbTheme, "Follow Windows", "Light", "Dark");
             cbTheme.SelectedIndex = (int)Theme.Mode;
             cbTheme.SelectedIndexChanged += delegate { if (!syncing) Theme.Mode = (ThemeMode)cbTheme.SelectedIndex; };
-            AddPairRow(c3, "Theme", "Light, dark or like Windows", cbTheme, RowCombo); c3.Divider(0);
-
-            cbClick.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbClick.Items.AddRange(new object[] { "Open quick panel", "Switch output" });
+            AddPairRow(c3, "Theme", "Light, dark or like Windows", cbTheme, RowToggleSub); c3.Divider(c3.RowCount - 1);
+            FillCombo(cbClick, "Open quick panel", "Switch output");
             cbClick.SelectedIndex = (int)AppSettings.LeftClick;
             cbClick.SelectedIndexChanged += delegate { if (!syncing) AppSettings.LeftClick = (TrayClick)cbClick.SelectedIndex; };
-            AddPairRow(c3, "Tray icon click", "Left click on the tray icon", cbClick, RowCombo); c3.Divider(1);
-
+            AddPairRow(c3, "Tray icon click", "Left click on the tray icon", cbClick, RowToggleSub); c3.Divider(c3.RowCount - 1);
             Swatch sw = new Swatch();
             sw.Size = new Size(32, 32);
-            AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowCombo);
+            AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowToggleSub);
+        }
 
-            return page;
+        // ---------------- Automation ----------------
+        const string Nothing = "Do nothing";
+
+        void BuildAutomationTab()
+        {
+            Panel page;
+            CardStack stack = NewPage("Automation", "\uE823", out page);
+
+            CardTable c1 = PairCard(stack, 220);
+            AddHeading(c1, "Profile per output", "Applied when you switch to that output");
+            cbAutoSpeakers.DropDownStyle = cbAutoHeadphones.DropDownStyle = cbAppProfile.DropDownStyle = ComboBoxStyle.DropDownList;
+            AddPairRow(c1, "Speakers", null, cbAutoSpeakers, RowCombo);
+            AddPairRow(c1, "Headphones", null, cbAutoHeadphones, RowCombo);
+            cbAutoSpeakers.SelectedIndexChanged += delegate { SaveOutputRules(); };
+            cbAutoHeadphones.SelectedIndexChanged += delegate { SaveOutputRules(); };
+
+            CardTable c2 = PairCard(stack, 220);
+            AddHeading(c2, "Profile per program", "Your settings come back when the program closes");
+            AddList(c2, lbApps, "Program rules", 116);
+            tbApp.AccessibleName = "Program name";
+            AddPairRow(c2, "Program", "For example game.exe", new InputFrame(tbApp), RowToggleSub);
+            AddPairRow(c2, "Profile", null, cbAppProfile, RowCombo);
+            AddButtonRow(c2, NewButton("Add rule", 100, AddRule), NewButton("Browse...", 100, BrowseProgram), NewButton("Remove", 100, RemoveRule));
+
+            CardTable c3 = PairCard(stack, 220);
+            AddHeading(c3, "Hotkeys", "Click a box, then press the keys. Backspace removes it.");
+            hkOutput.Value = AppSettings.OutputKey;
+            hkDirect.Value = AppSettings.DirectKey;
+            AddPairRow(c3, "Switch output", null, hkOutput, RowCombo);
+            AddPairRow(c3, "Direct Mode", null, hkDirect, RowCombo);
+            foreach (HotkeyBox box in new HotkeyBox[] { hkOutput, hkDirect })
+            {
+                // While a box has the keyboard the global hotkeys are released, so they can be typed into it.
+                box.GotFocus += delegate { GlobalKeys.Suspend(); };
+                box.LostFocus += delegate { ReportKeys(GlobalKeys.Apply()); };
+            }
+            hkOutput.Changed += delegate { AppSettings.OutputKey = hkOutput.Value; Say("Hotkey for switching output: " + hkOutput.Value); };
+            hkDirect.Changed += delegate { AppSettings.DirectKey = hkDirect.Value; Say("Hotkey for Direct Mode: " + hkDirect.Value); };
+        }
+
+        void ReportKeys(List<string> taken)
+        {
+            if (taken.Count > 0) Say("Hotkey could not be registered (already taken?): " + string.Join(", ", taken.ToArray()));
+        }
+
+        void RefreshRules()
+        {
+            AutoRules rules = AutoEngine.Rules;
+            List<string> names = Profiles.Names();
+            syncing = true;
+            try
+            {
+                FillProfiles(cbAutoSpeakers, names, Nothing, rules.Speakers);
+                FillProfiles(cbAutoHeadphones, names, Nothing, rules.Headphones);
+                string keep = cbAppProfile.SelectedItem as string;
+                FillProfiles(cbAppProfile, names, "Choose a profile", keep);
+                lbApps.Items.Clear();
+                foreach (KeyValuePair<string, string> kv in rules.Apps) lbApps.Items.Add(kv.Key + "  \u2192  " + kv.Value);
+            }
+            finally { syncing = false; }
+        }
+
+        static void FillProfiles(FlatCombo cb, List<string> names, string none, string selected)
+        {
+            cb.Items.Clear();
+            List<object> items = new List<object>();
+            items.Add(none);
+            foreach (string n in names) items.Add(n);
+            if (selected != null && selected != none && !names.Contains(selected)) items.Add(selected);   // a rule for a deleted profile stays visible
+            cb.Items.AddRange(items.ToArray());
+            cb.SelectedIndex = selected == null ? 0 : Math.Max(0, cb.Items.IndexOf(selected));
+        }
+
+        void SaveOutputRules()
+        {
+            if (syncing) return;
+            AutoEngine.Rules.Speakers = cbAutoSpeakers.SelectedIndex > 0 ? (string)cbAutoSpeakers.SelectedItem : null;
+            AutoEngine.Rules.Headphones = cbAutoHeadphones.SelectedIndex > 0 ? (string)cbAutoHeadphones.SelectedItem : null;
+            SaveRules("Profile per output saved");
+        }
+
+        void SaveRules(string message)
+        {
+            try { AutoEngine.Rules.Save(); Say(message); }
+            catch (Exception ex) { Say("Could not save the rules: " + ex.Message); }
+        }
+
+        void AddRule()
+        {
+            string program = AutoRules.ProcessName(tbApp.Text);
+            if (program.Length == 0 || cbAppProfile.SelectedIndex <= 0) { ThemedDialog.Info(this, "Enter a program name and choose a profile first."); return; }
+            AutoEngine.Rules.SetApp(program, (string)cbAppProfile.SelectedItem);
+            SaveRules("Rule added for " + program);
+            tbApp.Text = "";
+            RefreshRules();
+        }
+
+        void RemoveRule()
+        {
+            int i = lbApps.SelectedIndex;
+            if (i < 0 || i >= AutoEngine.Rules.Apps.Count) return;
+            string program = AutoEngine.Rules.Apps[i].Key;
+            AutoEngine.Rules.Apps.RemoveAt(i);
+            SaveRules("Rule removed for " + program);
+            RefreshRules();
+        }
+
+        void BrowseProgram()
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Filter = "Programs (*.exe)|*.exe";
+                if (d.ShowDialog(this) == DialogResult.OK) tbApp.Text = Path.GetFileName(d.FileName);
+            }
         }
 
         // ---------------- About ----------------
@@ -1029,6 +1107,7 @@ namespace OpenAE5
             int i = lbProfiles.Items.IndexOf(keep);
             if (i >= 0) lbProfiles.SelectedIndex = i;
             SyncStartupCheck();
+            RefreshRules();
         }
 
         void SyncStartupCheck()
@@ -1047,29 +1126,25 @@ namespace OpenAE5
 
         void SaveProfile()
         {
-            try
+            string name = Profiles.CleanName(tbProfile.Text);
+            if (name.Length > 0 && Profiles.Names().Exists(delegate(string n) { return string.Equals(n, name, StringComparison.OrdinalIgnoreCase); })
+                && !ThemedDialog.Confirm(this, "Profile \"" + name + "\" already exists. Replace it with the current settings?")) return;
+            Session.Run("Save profile", delegate { Profiles.Save(name); return "Saved profile \"" + name + "\""; }, delegate(bool ok, string message)
             {
-                string name = Profiles.CleanName(tbProfile.Text);
-                if (name.Length > 0 && Profiles.Names().Exists(delegate(string n) { return string.Equals(n, name, StringComparison.OrdinalIgnoreCase); }) && !ThemedDialog.Confirm(this, "Profile \"" + name + "\" already exists. Replace it with the current settings?")) return;
-                Profiles.Save(name);
-                tbProfile.Text = name;
-                RefreshProfiles();
-                Say("Saved profile \"" + name + "\"");
-            }
-            catch (Exception ex) { Say(ex.Message); }
+                if (IsDisposed) return;
+                if (ok) { tbProfile.Text = name; RefreshProfiles(); }
+                else ThemedDialog.Info(this, message);
+            });
         }
 
         void LoadProfile()
         {
             string name = lbProfiles.SelectedItem as string ?? Profiles.CleanName(tbProfile.Text);
-            try
+            Session.Run("Load", delegate
             {
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
-                LoadFromCard();
-                if (OutputChanged != null) OutputChanged();
-                Say("Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : "") + Profiles.DescribeNote(r));
-            }
-            catch (Exception ex) { Say("Load failed: " + ex.Message); }
+                return "Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : "") + Profiles.DescribeNote(r);
+            }, delegate(bool ok, string message) { if (!ok && !IsDisposed) ThemedDialog.Info(this, message); });
         }
 
         void DeleteProfile()
@@ -1102,92 +1177,26 @@ namespace OpenAE5
             catch (Exception ex) { Say("Could not save the setting: " + ex.Message); }
         }
 
-        void WriteDirect()
-        {
-            if (loading) return;
-            Cursor prevCursor = Cursor;
-            Cursor = Cursors.WaitCursor;
-            loading = true; // the card may change effect values along with the master switch; re-read them without writing back
-            try
-            {
-                bool direct = Card.SetDirectMode(cbDirect.Checked);
-                cbDirect.Checked = direct;
-                ShowDspTabs(direct);
-                LoadDsp();
-                string reread = loadIssues;   // the switch itself worked; values the card refuses are listed
-                Say((direct ? "Direct Mode on" : "Direct Mode off") + " | " + SpeakerCfgText()
-                    + (Card.DirectNote.Length > 0 ? " | " + Card.DirectNote : "") + reread);
-                if (OutputChanged != null) OutputChanged();   // lets the tray refresh its checkmark
-            }
-            catch (Exception ex)
-            {
-                Say("Direct Mode failed: " + ex.Message);
-                // part of the switch may have gone through; show what the card really holds (loading is still set, so nothing is written)
-                try { bool now = Card.GetDirectMode(); cbDirect.Checked = now; ShowDspTabs(now); LoadDsp(); } catch (Exception) { }
-            }
-            finally { loading = false; Cursor = prevCursor; }
-        }
-
-        // Diagnostic: Command's Direct Mode also showed different speaker-config values in the dumps
-        // (Direct on: 0x90000000 / 3 / 3, off: 0x80000000 / 63 / 8). Show what the card reports right now.
-        static string SpeakerCfgText()
-        {
-            try
-            {
-                return "spkcfg 0x" + Card.GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig).ToString("X8")
-                     + " phys " + Card.GetDword(Feature.ProcessingControl, ProcParam.PhysicalSpeakerConfig)
-                     + " size " + Card.GetDword(Feature.ProcessingControl, ProcParam.SizeSpeakerConfig);
-            }
-            catch (Exception ex) { return "spkcfg unreadable: " + ex.Message; }
-        }
-
-        void WriteDeviceBool(CheckBox cb, uint paramId, string what)
-        {
-            if (loading) return;
-            try
-            {
-                bool back = Card.SetBool(Feature.DeviceControl, paramId, cb.Checked);
-                Say(what + (back ? " on" : " off"));
-            }
-            catch (Exception ex) { Say(what + " failed: " + ex.Message); }
-        }
-
-        void WriteCombo(FlatCombo cb, uint paramId, string what)
-        {
-            if (loading || cb.SelectedIndex < 0) return;
-            try { uint back = Card.SetDword(Feature.DeviceControl, paramId, (uint)cb.SelectedIndex); Say(what + " = " + back); }
-            catch (Exception ex)
-            {
-                Say(what + " failed: " + ex.Message);
-                // The combo moved but the card did not: show what the card really holds instead.
-                bool was = loading; loading = true;
-                try { SelectClamped(cb, Card.GetDword(Feature.DeviceControl, paramId)); } catch (Exception) { }
-                finally { loading = was; }
-            }
-        }
-
-        // Every message goes to the Log page (newest at the bottom). A message that looks like an error also
-        // puts a dot on the Log entry in the navigation until you open it.
-        string lastLogged = "";
-        void Say(string s)
-        {
-            s = s.Replace("(Exception from HRESULT: ", "(");   // drop the .NET boilerplate, keep the code
-            if (s == lastLogged) return;   // the window re-reads the card whenever it is activated; don't repeat the same line
-            lastLogged = s;
-            if (logBox.TextLength > 60000)
-            {
-                string tail = logBox.Text.Substring(logBox.TextLength - 30000);
-                int nl = tail.IndexOf('\n');
-                logBox.Text = nl >= 0 ? tail.Substring(nl + 1) : tail;   // start on a whole line
-            }
-            logBox.AppendText(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + s + "\r\n");
-            string l = s.ToLowerInvariant();
-            if (tabs.Selected != LogPage && (l.Contains("fail") || l.Contains("could not") || l.Contains("denied") || l.Contains("error") || l.Contains("refused")))
-                tabs.SetBadge(LogPage, true);
-        }
-
         // ---------------- Log ----------------
-        Panel BuildLogTab()
+        static void Say(string s) { AppLog.Add(s); }
+
+        // Lines arrive on the UI thread. An error also puts a dot on the Log entry in the navigation until it is opened.
+        void OnLogLine(string line)
+        {
+            if (IsDisposed) return;
+            if (logBox.TextLength > 60000) FillLog(); else logBox.AppendText(line + "\r\n");
+            if (tabs.Selected != LogPage && AppLog.LooksLikeError(line)) tabs.SetBadge(LogPage, true);
+        }
+
+        void FillLog()
+        {
+            string[] lines = AppLog.Lines;
+            int from = Math.Max(0, lines.Length - 200);
+            logBox.Text = "";
+            for (int i = from; i < lines.Length; i++) logBox.AppendText(lines[i] + "\r\n");
+        }
+
+        void BuildLogTab()
         {
             Panel page = tabs.AddPage("Log", "\uE8A5");
             Panel body = new Panel();
@@ -1198,7 +1207,8 @@ namespace OpenAE5
             logBox.ReadOnly = true;
             logBox.ScrollBars = ScrollBars.Vertical;
             logBox.WordWrap = true;
-            try { logBox.Font = new Font("Consolas", 9f); } catch (Exception) { }
+            logBox.AccessibleName = "Log";
+            try { logBox.Font = new Font("Consolas", 9.5f); } catch (Exception) { }
             ScrollFrame logFrame = new ScrollFrame(logBox);
             logFrame.Dock = DockStyle.Fill;
             body.Controls.Add(logFrame);
@@ -1207,18 +1217,23 @@ namespace OpenAE5
             Panel bar = new Panel();
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
-            Button copy = new FlatButton(); copy.Text = "Copy log"; copy.SetBounds(16, 8, 120, 32);
-            Button clear = new FlatButton(); clear.Text = "Clear"; clear.SetBounds(144, 8, 96, 32);
-            copy.Click += delegate
+            Button copy = NewButton("Copy log", 120, delegate
             {
                 try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.Text); }
                 catch (Exception ex) { Say("Could not copy the log: " + ex.Message); }
-            };
-            clear.Click += delegate { logBox.Clear(); };
-            bar.Controls.Add(copy); bar.Controls.Add(clear);
+            });
+            Button clear = NewButton("Clear", 96, delegate { AppLog.Clear(); logBox.Clear(); });
+            Button folder = NewButton("Open log folder", 150, delegate
+            {
+                try { Process.Start(AppPaths.Root()); }
+                catch (Exception ex) { Say("Could not open the folder: " + ex.Message); }
+            });
+            copy.SetBounds(16, 8, 120, 32);
+            clear.SetBounds(144, 8, 96, 32);
+            folder.SetBounds(248, 8, 150, 32);
+            bar.Controls.Add(copy); bar.Controls.Add(clear); bar.Controls.Add(folder);
             page.Controls.Add(bar);
-            Say("OpenAE5 " + AppVersion());   // first line of every log, handy in bug reports
-            return page;
+            FillLog();
         }
     }
 }

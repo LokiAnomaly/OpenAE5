@@ -58,6 +58,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 - Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”.
 - **Direct Mode** — bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are greyed out while it is on.
 - **Scout Mode** — brings out quiet sounds such as footsteps. Forced off in Direct Mode.
+- Asks before switching to high headphone gain.
 - Settings survive a reboot without Sound Blaster Command running.
 
 ### Equalizer and effects
@@ -66,6 +67,14 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 - SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), and Dialog Plus.
 - One-click **Reset to flat** (EQ) and **Reset to defaults** (Effects / Microphone, using the card's own default values).
 
+- Equalizer presets (Flat, Bass boost, Treble boost, Voice clarity, V-shape, Footsteps) with a curve view.
+
+### Automation
+
+- A profile per output, applied when you switch to it.
+- A profile per program, applied while it runs; your previous settings come back when it closes. Programs are checked every two seconds.
+- Changeable global hotkeys.
+
 ### Microphone
 
 - Noise Reduction, Acoustic Echo Cancellation (on/off), Smart Volume, and Voice Morph (formant, pitch, envelope, quiver, and contour controls).
@@ -73,6 +82,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 ### Appearance and profiles
 
 - Windows 11 Settings look: left navigation, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme; Mica title bar on Windows 11.
+- Works with Windows contrast themes and screen readers.
 - Named profiles for EQ, effects, microphone, gain, and DAC filter — save, load, and apply one at startup.
 - Optional start with Windows (per-user Run key).
 
@@ -85,8 +95,8 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 | Left-click tray icon | Open the quick panel (output, Direct/Scout, profiles) — or switch output, if you change this in **Profiles → Tray icon click** |
 | Middle-click tray icon | Switch Speakers ↔ Headphones |
 | Right-click tray icon | Menu: output, Direct Mode, Scout Mode, profiles, start with Windows, settings, exit |
-| `Ctrl+Alt+F10` | Switch Speakers ↔ Headphones |
-| `Ctrl+Alt+F11` | Toggle Direct Mode |
+| `Ctrl+Alt+F10` (changeable) | Switch Speakers ↔ Headphones |
+| `Ctrl+Alt+F11` (changeable) | Toggle Direct Mode |
 
 ### Settings pages
 
@@ -97,7 +107,8 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 | **Effects** | Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus |
 | **Microphone** | Noise Reduction, echo cancellation, Smart Volume, Voice Morph |
 | **Profiles** | Saved profiles, startup profile, start with Windows, theme, tray behaviour |
-| **Log** | Timestamped status and error messages from the app; copy or clear the log |
+| **Automation** | Profile per output and per program, hotkeys |
+| **Log** | Timestamped status and error messages from the app; copy or clear the log (also saved to `app.log`) |
 | **About** | App version, author, licence and the GitHub link |
 
 Settings are written to the card immediately as you change them. **Turn the volume down when switching outputs** — switching can pop.
@@ -158,7 +169,7 @@ bin\OpenAE5.exe
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and `build.cmd` handles that (`/platform:x86`, warnings as errors).
 See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what a move to modern .NET would (and would not) change.
 
-Run the profile-verification tests (no sound card needed; 112 checks):
+Run the profile-verification tests (no sound card needed; 137 checks):
 
 ```cmd
 tests\run.cmd
@@ -216,6 +227,9 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | --- | --- |
 | `src/Com.cs` | COM declarations for `ISoundCore`, feature and parameter ids — layout must match the driver exactly |
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery |
+| `src/Session.cs`, `src/CardState.cs` | The card thread, and the snapshot the windows are drawn from |
+| `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles: rules and decisions, and carrying them out |
+| `src/Controls.cs`, `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs` | Hotkey box, equalizer curve, presets, persistent log |
 | `src/SettingsForm.cs` | The settings window; each control is bound to one (feature, parameter) |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows |
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance |

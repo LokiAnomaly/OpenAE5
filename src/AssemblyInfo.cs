@@ -13,9 +13,9 @@ using System.Runtime.CompilerServices;
 [assembly: AssemblyCompany("OpenAE5 contributors")]
 [assembly: AssemblyProduct("OpenAE5")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 OpenAE5 contributors")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 // Let the profile-verification tests (tests\ProfileTests.cs, built as ProfileTests.exe) call
 // internal helpers directly instead of reaching them through reflection.
 [assembly: InternalsVisibleTo("ProfileTests")]

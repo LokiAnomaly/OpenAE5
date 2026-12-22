@@ -24,6 +24,6 @@ if not exist "%CSC%" exit /b 1
 set LANGVER=
 if not "%CSC:Roslyn=%"=="%CSC%" set LANGVER=/langversion:latest
 if not exist bin mkdir bin
-"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
+"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Accessibility.dll src\*.cs
 if errorlevel 1 exit /b 1
 echo Built bin\OpenAE5.exe with %CSC%

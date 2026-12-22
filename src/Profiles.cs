@@ -88,10 +88,14 @@ namespace OpenAE5
         public static int ResetToDefaults(List<Item> items)
         {
             int failed = 0;
-            foreach (Item it in items)
+            // Smart Volume only takes its Strength in Normal mode, so the mode has to be reset first.
+            List<Item> ordered = new List<Item>(items);
+            int mode = ordered.FindIndex(delegate(Item i) { return i.Feature == Feature.SmartVolume && i.Id == FxParam.SmartVolMode; });
+            if (mode > 0) { Item m = ordered[mode]; ordered.RemoveAt(mode); ordered.Insert(0, m); }
+            foreach (Item it in ordered)
             {
                 try { Card.SetRaw(it.Feature, it.Id, it.Type, Card.GetDefaultRaw(it.Feature, it.Id)); }
-                catch (Exception) { failed++; }
+                catch (Exception ex) { if (!(it.Feature == Feature.XBass && Card.IsDenied(ex))) failed++; }   // Bass is refused on speakers
             }
             try { if (items == MicItems) Card.SyncMicState(); } catch (Exception) { failed++; }
             return failed;
@@ -99,7 +103,16 @@ namespace OpenAE5
 
         static string Root() { return AppPaths.Root(); }
         static string Dir() { return AppPaths.ProfilesDir(); }
-        static string FileOf(string name) { return Path.Combine(Dir(), CleanName(name) + ".txt"); }
+        static string FileOf(string name)
+        {
+            // A shared or hand-copied file may be named with characters Save would replace; open it as listed.
+            if (name != null && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.IndexOf('/') < 0 && name.IndexOf('\\') < 0)
+            {
+                string exact = Path.Combine(Dir(), name + ".txt");
+                if (File.Exists(exact)) return exact;
+            }
+            return Path.Combine(Dir(), CleanName(name) + ".txt");
+        }
 
         // Letters, digits, space and . _ - only (profile names become file names).
         public static string CleanName(string name)
@@ -148,6 +161,22 @@ namespace OpenAE5
         }
 
         public static void Save(string name) { Save(name, Card.GetRaw, Card.GetDirectMode(), null, ActiveOutput()); }
+
+        // The current settings, written outside the profile list (restored when a program with its own profile exits).
+        public static void SaveSnapshot(string dir, string name) { Save(name, Card.GetRaw, Card.GetDirectMode(), dir, ActiveOutput()); }
+
+        // Adds the active output's equalizer to a snapshot that does not have it yet.
+        public static void AddOutputEq(string path)
+        {
+            int output = ActiveOutput();
+            if (output < 0 || !File.Exists(path)) return;
+            List<string> lines = new List<string>(File.ReadAllLines(path));
+            if (lines.Exists(delegate(string l) { return l.EndsWith(" o" + output); })) return;
+            foreach (Item it in Items)
+                if (it.Feature == Feature.GraphicEq)
+                    lines.Add(it.Feature.ToString("X8") + " " + it.Id + " " + it.Type + " " + Card.GetRaw(it.Feature, it.Id) + " o" + output);
+            AtomicFile.WriteAllLines(path, lines);
+        }
 
         // Testable core: `getRaw` reads one parameter (the real card, or a fake in tests) and
         // `directMode` reports whether a snapshot would read "everything off".
@@ -422,6 +451,7 @@ namespace OpenAE5
             public int Failed;
             public List<string> Failures;
             public bool RolledBack;
+            public bool Undone;    // a write failed, so the card is back where it was
             public string Note;    // something the user should know that is not a failure (e.g. no EQ for this output in the profile)
         }
 
@@ -441,9 +471,11 @@ namespace OpenAE5
         // if the file does not pass verification.
         public static int Load(string name) { return LoadDetailed(name).Failed; }
 
-        public static LoadResult LoadDetailed(string name)
+        public static LoadResult LoadDetailed(string name) { return LoadFile(FileOf(name)); }
+
+        public static LoadResult LoadFile(string path)
         {
-            List<Checked> verified = ReadVerified(FileOf(name), Card.TryGetRangeRaw);
+            List<Checked> verified = ReadVerified(path, Card.TryGetRangeRaw);
             // The equalizer is per output: only the lines saved for the active output are applied.
             string note;
             uint outNow = Card.GetOutput();
@@ -452,7 +484,24 @@ namespace OpenAE5
             // snapshot below, so a dropped Strength is neither written nor rolled back.
             verified = OrderForLoad(verified);
             // Profile values are only meaningful with the effects active; this also restores the pre-Direct state first.
-            if (Card.GetDirectMode()) Card.SetDirectMode(false);
+            bool wasDirect = Card.GetDirectMode();
+            if (wasDirect) Card.SetDirectMode(false);
+            bool keep = false;
+            try
+            {
+                LoadResult done = Apply(verified, note);
+                keep = !done.Undone;
+                return done;
+            }
+            finally
+            {
+                // Nothing was applied (or it was rolled back): go back to Direct Mode too.
+                if (wasDirect && !keep) try { Card.SetDirectMode(true); } catch (Exception) { }
+            }
+        }
+
+        static LoadResult Apply(List<Checked> verified, string note)
+        {
             // Snapshot the current values BEFORE writing anything, so a load that fails part-way
             // through can be rolled back instead of leaving the card half-configured.
             List<uint> previous = new List<uint>();
@@ -491,6 +540,7 @@ namespace OpenAE5
                 // (A SyncMicState-only failure below deliberately does NOT roll back: the profile
                 // itself applied cleanly, so undoing it would be worse than reporting the failure.)
                 result.RolledBack = applied.Count > 0;
+                result.Undone = true;
                 for (int k = applied.Count - 1; k >= 0; k--)
                 {
                     Checked c = verified[applied[k]];
@@ -509,7 +559,7 @@ namespace OpenAE5
         {
             string path = FileOf(name);
             if (File.Exists(path)) File.Delete(path);
-            if (StartupProfile == CleanName(name)) StartupProfile = null;
+            if (StartupProfile == name || StartupProfile == CleanName(name)) StartupProfile = null;
         }
 
         // ---- startup profile (settings.txt: "startupProfile=<name>") ----

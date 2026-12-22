@@ -46,12 +46,15 @@ namespace OpenAE5
         }
     }
 
-    // Horizontal slider with the TrackBar members the window uses. FillFromZero draws the bar from 0 (for +/- dB ranges).
+    // Slider (horizontal, or upright with Vertical) with the TrackBar members the window uses. FillFromZero draws the bar from 0 (for +/- dB ranges).
     class Slider : Control
     {
         int min, max = 10, val;
         bool dragging, hover;
         public bool FillFromZero;
+        public bool Vertical;            // minimum at the bottom, maximum at the top
+        public bool Dragging { get { return dragging; } }
+        public Func<string> ValueText;   // what a screen reader says, e.g. "+3.0 dB"
         public event EventHandler ValueChanged;
         // Raised once per user gesture (mouse release, key press, wheel notch), not on every
         // intermediate ValueChanged during a drag. Card writes belong here; labels belong in ValueChanged.
@@ -79,19 +82,48 @@ namespace OpenAE5
             Invalidate();
             EventHandler h = ValueChanged;
             if (h != null) h(this, EventArgs.Empty);
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
         }
 
-        float X0 { get { return Theme.Px(12); } }
-        float X1 { get { return Math.Max(X0 + 1, Width - Theme.Px(12)); } }
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
 
-        float PosOf(int v)
+        class Accessible : ControlAccessibleObject
         {
-            return max == min ? X0 : X0 + (v - min) / (float)(max - min) * (X1 - X0);
+            readonly Slider s;
+            public Accessible(Slider s) : base(s) { this.s = s; }
+            public override AccessibleRole Role { get { return AccessibleRole.Slider; } }
+            public override string Value
+            {
+                get { int v = s.Value; return s.ValueText != null ? s.ValueText() : v.ToString(); }
+                set { int v; if (int.TryParse(value, out v)) { s.SetValue(v); s.RaiseCommitted(); } }
+            }
         }
 
-        void FromMouse(int x)
+        protected override void OnMouseCaptureChanged(EventArgs e)
         {
-            float t = (x - X0) / (X1 - X0);
+            base.OnMouseCaptureChanged(e);
+            if (!Capture && dragging) { dragging = false; Invalidate(); RaiseCommitted(); }   // Alt+Tab during a drag
+        }
+
+        // Positions are measured along the track from its minimum end; At() turns one into a point on the control.
+        float Start { get { return Theme.Px(12); } }
+        float Length { get { return Math.Max(1, (Vertical ? Height : Width) - 2 * Start); } }
+
+        float PosOf(int v) { return Start + (max == min ? 0 : (v - min) / (float)(max - min) * Length); }
+
+        PointF At(float pos) { return Vertical ? new PointF(Width / 2f, Height - pos) : new PointF(pos, Height / 2f); }
+
+        // The 4 px thick bar between two positions.
+        RectangleF Span(float a, float b)
+        {
+            PointF p = At(a), q = At(b);
+            return Vertical ? new RectangleF(p.X - 2, Math.Min(p.Y, q.Y), 4, Math.Abs(q.Y - p.Y))
+                            : new RectangleF(Math.Min(p.X, q.X), p.Y - 2, Math.Abs(q.X - p.X), 4);
+        }
+
+        void FromMouse(MouseEventArgs e)
+        {
+            float t = ((Vertical ? Height - e.Y : e.X) - Start) / Length;
             SetValue(min + (int)Math.Round(t * (max - min)));
         }
 
@@ -100,31 +132,35 @@ namespace OpenAE5
             Graphics g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float cy = Height / 2f;
             Color fill = Enabled ? Theme.Accent : Theme.Muted;
-            using (GraphicsPath track = Theme.RoundRect(new RectangleF(X0, cy - 2, X1 - X0, 4), 2))
+            using (GraphicsPath track = Theme.RoundRect(Span(Start, Start + Length), 2))
             using (SolidBrush b = new SolidBrush(Theme.Track))
                 g.FillPath(b, track);
 
+            bool zeroInside = FillFromZero && min < 0 && max > 0;
             float p = PosOf(val);
-            float from = FillFromZero && min < 0 && max > 0 ? PosOf(0) : X0;
-            float l = Math.Min(from, p), w = Math.Abs(p - from);
-            if (w >= 1)
-                using (GraphicsPath bar = Theme.RoundRect(new RectangleF(l, cy - 2, w, 4), 2))
+            float from = zeroInside ? PosOf(0) : Start;
+            if (Math.Abs(p - from) >= 1)
+                using (GraphicsPath bar = Theme.RoundRect(Span(from, p), 2))
                 using (SolidBrush b = new SolidBrush(fill))
                     g.FillPath(b, bar);
-            if (FillFromZero && min < 0 && max > 0)   // small tick at 0 dB
-                using (Pen tick = new Pen(Theme.Muted, 1f)) g.DrawLine(tick, PosOf(0), cy - 7, PosOf(0), cy - 5);
+            if (zeroInside)   // small tick at 0 dB
+                using (Pen tick = new Pen(Theme.Muted, 1f))
+                {
+                    PointF z = At(PosOf(0));
+                    if (Vertical) g.DrawLine(tick, z.X - 7, z.Y, z.X - 5, z.Y);
+                    else g.DrawLine(tick, z.X, z.Y - 7, z.X, z.Y - 5);
+                }
 
             // WinUI thumb: a round 20 px knob with a smaller accent dot that grows on hover and shrinks while dragging.
             float r = Theme.Px(10);
             float dot = dragging ? r * 0.45f : hover ? r * 0.7f : r * 0.6f;
-            using (SolidBrush b = new SolidBrush(Theme.Thumb)) g.FillEllipse(b, p - r, cy - r, r * 2, r * 2);
-            using (Pen edge = new Pen(Theme.Dark ? Theme.CardEdge : Theme.Border, 1f)) g.DrawEllipse(edge, p - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1);
-            using (SolidBrush b = new SolidBrush(fill)) g.FillEllipse(b, p - dot, cy - dot, dot * 2, dot * 2);
-            if (Focused && ShowFocusCues)
-                using (Pen ring = new Pen(Theme.Accent, 1.5f))
-                    g.DrawEllipse(ring, p - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);
+            PointF c = At(p);
+            float cx = c.X, cy = c.Y;
+            using (SolidBrush b = new SolidBrush(Theme.Thumb)) g.FillEllipse(b, cx - r, cy - r, r * 2, r * 2);
+            using (Pen edge = new Pen(Theme.Dark ? Theme.CardEdge : Theme.Border, 1f)) g.DrawEllipse(edge, cx - r + 0.5f, cy - r + 0.5f, r * 2 - 1, r * 2 - 1);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillEllipse(b, cx - dot, cy - dot, dot * 2, dot * 2);
+            if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2), r + 2);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -134,21 +170,21 @@ namespace OpenAE5
             Focus();
             dragging = true;
             Capture = true;
-            FromMouse(e.X);
+            FromMouse(e);
             Invalidate();
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (dragging) FromMouse(e.X);
+            if (dragging) FromMouse(e);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
             bool wasDragging = dragging;
-            dragging = false;
+            dragging = false;   // before releasing capture, so the capture-lost handler does not commit a second time
             Capture = false;
             Invalidate();
             if (wasDragging) RaiseCommitted();   // one write per drag, not one per mouse-move
@@ -216,12 +252,15 @@ namespace OpenAE5
             public int Count { get { return inner.Count; } }
             public object this[int i] { get { return inner[i]; } }
             public void AddRange(object[] items) { if (items != null) inner.AddRange(items); owner.Invalidate(); }
+            public void Clear() { inner.Clear(); owner.selectedIndex = -1; owner.ClosePopup(); }
+            public int IndexOf(object item) { return inner.IndexOf(item); }
             public System.Collections.IEnumerator GetEnumerator() { return inner.GetEnumerator(); }
         }
 
         readonly ItemCollection items;
         int selectedIndex = -1;
         FlatComboPopup popup;
+        int dismissedAt;   // TickCount of the last close by clicking elsewhere (including on this box)
 
         public FlatCombo()
         {
@@ -255,9 +294,23 @@ namespace OpenAE5
                     Invalidate();
                     EventHandler h = SelectedIndexChanged;
                     if (h != null) h(this, EventArgs.Empty);
+                    if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 }
             }
         }
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        class Accessible : ControlAccessibleObject
+        {
+            readonly FlatCombo c;
+            public Accessible(FlatCombo c) : base(c) { this.c = c; }
+            public override AccessibleRole Role { get { return AccessibleRole.ComboBox; } }
+            public override string Value { get { return c.SelectedItem == null ? "" : c.SelectedItem.ToString(); } }
+            public override AccessibleStates State { get { return base.State | (c.DroppedDown ? AccessibleStates.Expanded : AccessibleStates.Collapsed); } }
+            public override string DefaultAction { get { return "Open"; } }
+            public override void DoDefaultAction() { c.OpenPopup(); }
+        }
+
         public object SelectedItem { get { return selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null; } }
         public event EventHandler SelectedIndexChanged;
 
@@ -269,9 +322,10 @@ namespace OpenAE5
             using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, gp);
-                Color edge = !Enabled ? Theme.CardEdge : Focused || DroppedDown ? Theme.Accent : Theme.Border;
+                Color edge = !Enabled ? Theme.CardEdge : DroppedDown ? Theme.Accent : Theme.Border;
                 using (Pen p = new Pen(edge, 1f)) g.DrawPath(p, gp);
             }
+            if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(1.5f, 1.5f, Width - 3, Height - 3), 3);
             if (selectedIndex >= 0 && selectedIndex < items.Count)
                 TextRenderer.DrawText(g, items[selectedIndex].ToString(), Font,
                     new Rectangle(Theme.Px(12), 0, Math.Max(1, Width - Theme.Px(12) - Theme.Px(32)), Height),
@@ -288,7 +342,10 @@ namespace OpenAE5
             base.OnMouseDown(e);
             if (!Enabled || e.Button != MouseButtons.Left) return;
             Focus();
-            if (popup != null) ClosePopup(); else OpenPopup();
+            // The click on an open drop-down's box first deactivates (closes) the popup; it must not reopen it.
+            if (popup != null) ClosePopup();
+            else if (Environment.TickCount - dismissedAt > 200) OpenPopup();
+            dismissedAt = 0;
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -332,6 +389,7 @@ namespace OpenAE5
         }
 
         internal void PopupClosed(FlatComboPopup p) { if (popup == p) popup = null; Invalidate(); }
+        internal void Dismissed() { if (RectangleToScreen(ClientRectangle).Contains(Cursor.Position)) dismissedAt = Environment.TickCount; }
     }
 
     // The popup under a FlatCombo: one rounded Surface card, rows of the owner's items.
@@ -358,10 +416,23 @@ namespace OpenAE5
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Width = Math.Max(o.Width, Theme.Px(160));
             Height = Pad * 2 + o.Items.Count * ItemH;
-            using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), Theme.Px(6)))
-                Region = new Region(p);
-            Deactivate += delegate { ClosePopup(); };   // a click anywhere else dismisses it, unchanged
+            if (!Theme.Win11)   // Windows 11 rounds (and shadows) the window itself
+                using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), Theme.Px(6)))
+                    Region = new Region(p);
+            Deactivate += delegate { if (!closing) owner.Dismissed(); ClosePopup(); };   // a click anywhere else dismisses it
         }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= 0x20000;   // CS_DROPSHADOW
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.RoundCorners(Handle); }
 
         public void ShowPopup()
         {
@@ -370,6 +441,7 @@ namespace OpenAE5
             int top = b.Bottom + 4;
             if (top + Height > wa.Bottom) top = b.Top - Height - 4;   // open upwards near the bottom of the screen
             Location = new Point(b.X, Math.Max(wa.Top, top));
+            Motion.FadeIn(this);
             Show();
         }
 
@@ -396,7 +468,7 @@ namespace OpenAE5
             Graphics g = e.Graphics;
             g.Clear(Theme.Surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(6)))
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(Theme.Win11 ? 8 : 6)))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Surface)) g.FillPath(b, gp);
                 using (Pen p = new Pen(Theme.Border, 1f)) g.DrawPath(p, gp);
@@ -452,7 +524,7 @@ namespace OpenAE5
             g.Clear(c.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = c.Enabled;
-            int size = Theme.Px(18);
+            int size = Theme.Px(radio ? 20 : 18);
             float k = size / 18f;   // the check mark below is drawn in 18 px units
             int y = (c.Height - size) / 2;
             RectangleF box = new RectangleF(1.5f, y + 0.5f, size - 1, size - 1);
@@ -494,8 +566,7 @@ namespace OpenAE5
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             if (c.Focused && Control_ShowFocus(c))
             {
-                Size ts = TextRenderer.MeasureText(c.Text, c.Font);
-                ControlPaint.DrawFocusRectangle(g, new Rectangle(size + gap - 2, Math.Max(0, (c.Height - ts.Height) / 2 - 1), Math.Min(ts.Width + 4, textRect.Width + 2), ts.Height + 2), Theme.Accent, c.BackColor);
+                Theme.FocusRing(g, new RectangleF(1, 1, c.Width - 2, c.Height - 2), Theme.Px(4));
             }
         }
 
@@ -504,7 +575,7 @@ namespace OpenAE5
         public static Size Preferred(Control c)
         {
             Size ts = TextRenderer.MeasureText(string.IsNullOrEmpty(c.Text) ? " " : c.Text, c.Font);
-            return new Size(Theme.Px(18 + 8 + 6) + ts.Width, Math.Max(Theme.Px(24), ts.Height + 6));
+            return new Size(Theme.Px(20 + 8 + 6) + ts.Width, Math.Max(Theme.Px(24), ts.Height + 6));
         }
     }
 
@@ -516,6 +587,23 @@ namespace OpenAE5
         public string Sub;   // optional second line
         public bool FocusCues { get { return ShowFocusCues; } }
         public FlatCheck() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+
+        float knob = -1;   // 0 = off side, 1 = on side; -1 = not drawn yet
+        Timer slide;
+
+        void Slide()
+        {
+            float target = Checked ? 1f : 0f;
+            knob = target > knob ? Math.Min(target, knob + 0.2f) : Math.Max(target, knob - 0.2f);
+            if (knob == target) slide.Stop();
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && slide != null) slide.Dispose();
+            base.Dispose(disposing);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -549,7 +637,7 @@ namespace OpenAE5
                     int sh2 = TextRenderer.MeasureText("Ag", small).Height;
                     int top = (Height - th - sh2 - 1) / 2;
                     TextRenderer.DrawText(g, Text, Font, new Rectangle(area.X, top, area.Width, th), fg, tf | TextFormatFlags.Top);
-                    TextRenderer.DrawText(g, Sub, small, new Rectangle(area.X, top + th + 1, area.Width, sh2), Theme.Muted, tf | TextFormatFlags.Top);
+                    TextRenderer.DrawText(g, Sub, small, new Rectangle(area.X, top + th + 1, area.Width, sh2), Enabled ? Theme.Secondary : Theme.Muted, tf | TextFormatFlags.Top);
                 }
             }
 
@@ -563,14 +651,14 @@ namespace OpenAE5
             }
             float d = (hover && on ? 14f : 12f) * track.Height / 20f;
             float cy = track.Y + track.Height / 2f;
-            float cx = Checked ? track.Right - track.Height / 2f - 1f : track.X + track.Height / 2f + 1f;
+            if (knob < 0 || slide == null || !slide.Enabled) knob = Checked ? 1f : 0f;
+            float off = track.X + track.Height / 2f + 1f, onX = track.Right - track.Height / 2f - 1f;
+            float cx = off + (onX - off) * knob;
             // On knob is black in dark themes (OnAccentIndicator) and the off knob is the light
             // Strong grey, as in Windows dark; both fall back to OnAccent / Border when disabled.
             using (SolidBrush b = new SolidBrush(Checked ? (on ? Theme.OnAccentIndicator : Theme.Muted) : (on ? Theme.Strong : Theme.Border)))
                 g.FillEllipse(b, cx - d / 2f, cy - d / 2f, d, d);
-            if (Focused && ShowFocusCues)
-                using (GraphicsPath fp = Theme.RoundRect(new RectangleF(track.X - 3, track.Y - 3, track.Width + 6, track.Height + 6), track.Height / 2f + 3))
-                using (Pen p = new Pen(Theme.Accent, 1.5f)) g.DrawPath(p, fp);
+            if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(1, 1, Width - 2, Height - 2), Theme.Px(4));
         }
 
         public override Size GetPreferredSize(Size proposedSize)
@@ -580,7 +668,16 @@ namespace OpenAE5
         }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
-        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            base.OnCheckedChanged(e);
+            if (IsHandleCreated && Visible && knob >= 0 && NativeMethods.AnimationsEnabled())
+            {
+                if (slide == null) { slide = new Timer(); slide.Interval = 15; slide.Tick += delegate { Slide(); }; }
+                slide.Start();
+            }
+            Invalidate();
+        }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
@@ -654,6 +751,38 @@ namespace OpenAE5
             badges.Remove(i);
             for (int k = 0; k < pages.Count; k++) pages[k].Visible = k == sel;
             Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Selection, i);
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        // The entries are drawn, not child controls, so describe them to screen readers here.
+        class Accessible : ControlAccessibleObject
+        {
+            readonly NavHost n;
+            public Accessible(NavHost n) : base(n) { this.n = n; }
+            public override AccessibleRole Role { get { return AccessibleRole.PageTabList; } }
+            public override string Name { get { return "Settings pages"; } set { } }
+            public override int GetChildCount() { return n.names.Count; }
+            public override AccessibleObject GetChild(int index) { return new Entry(n, index, this); }
+            public override AccessibleObject GetSelected() { return GetChild(n.sel); }
+            public override AccessibleObject GetFocused() { return n.Focused ? GetChild(n.sel) : null; }
+        }
+
+        class Entry : AccessibleObject
+        {
+            readonly NavHost n; readonly int i; readonly AccessibleObject parent;
+            public Entry(NavHost n, int i, AccessibleObject parent) { this.n = n; this.i = i; this.parent = parent; }
+            public override string Name { get { return n.names[i] + (n.badges.Contains(i) ? ", new errors" : ""); } set { } }
+            public override AccessibleRole Role { get { return AccessibleRole.PageTab; } }
+            public override AccessibleObject Parent { get { return parent; } }
+            public override Rectangle Bounds { get { return n.RectangleToScreen(n.ItemRect(i)); } }
+            public override AccessibleStates State
+            {
+                get { return AccessibleStates.Selectable | (i == n.sel ? AccessibleStates.Selected | (n.Focused ? AccessibleStates.Focused : AccessibleStates.None) : AccessibleStates.None); }
+            }
+            public override string DefaultAction { get { return "Open"; } }
+            public override void DoDefaultAction() { n.SelectTab(i); }
         }
 
         Rectangle ItemRect(int i)
@@ -674,7 +803,7 @@ namespace OpenAE5
             g.Clear(Theme.Back);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Font icon = Theme.IconFont(11f);
-            using (Font body = Theme.UiFont(9.75f))
+            using (Font body = Theme.UiFont(Theme.BodyPt))
             {
                 for (int i = 0; i < names.Count; i++)
                 {
@@ -699,13 +828,12 @@ namespace OpenAE5
                     if (badges.Contains(i))
                         using (SolidBrush b = new SolidBrush(Theme.Accent))
                             g.FillEllipse(b, r.Right - Theme.Px(20), r.Y + (r.Height - Theme.Px(8)) / 2f, Theme.Px(8), Theme.Px(8));
-                    if (i == sel && Focused && ShowFocusCues)
-                        ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(r, -2, -2), Theme.Accent, Theme.Back);
+                    if (i == sel && Focused && ShowFocusCues) Theme.FocusRing(g, r, Theme.Px(4));
                 }
             }
             if (icon != null) icon.Dispose();
             if (sel >= 0 && sel < names.Count)
-                using (Font title = Theme.TitleFont(18f))
+                using (Font title = Theme.TitleFont(21f))
                     TextRenderer.DrawText(g, names[sel], title, new Rectangle(NavW + Theme.Px(16), 0, Math.Max(1, Width - NavW - Theme.Px(16)), HeaderH), Theme.Text,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
@@ -774,9 +902,7 @@ namespace OpenAE5
             TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Theme.Muted,
                 (left ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
                 | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
-            if (Focused && ShowFocusCues)
-                using (GraphicsPath fp = Theme.RoundRect(new RectangleF(2.5f, 2.5f, Width - 5, Height - 5), 3))
-                using (Pen p = new Pen(Theme.Accent, 1.5f)) g.DrawPath(p, fp);
+            if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(1.5f, 1.5f, Width - 3, Height - 3), 3);
         }
 
         public override Size GetPreferredSize(Size proposedSize)
@@ -876,7 +1002,7 @@ namespace OpenAE5
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(8)))
+            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(4)))
             {
                 using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, gp);
                 using (Pen p = new Pen(Theme.CardEdge, 1f)) g.DrawPath(p, gp);
@@ -1034,7 +1160,7 @@ namespace OpenAE5
                 int sh = TextRenderer.MeasureText("Ag", small).Height;
                 int top = (Height - th - sh - 1) / 2;
                 TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), top, Width - Theme.Px(2), th), fg, tf);
-                TextRenderer.DrawText(g, Sub, small, new Rectangle(Theme.Px(2), top + th + 1, Width - Theme.Px(2), sh), Theme.Muted, tf);
+                TextRenderer.DrawText(g, Sub, small, new Rectangle(Theme.Px(2), top + th + 1, Width - Theme.Px(2), sh), Enabled ? Theme.Secondary : Theme.Muted, tf);
             }
         }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
@@ -1113,30 +1239,44 @@ namespace OpenAE5
         }
     }
 
-    // Yes/No question in the current theme (the stock MessageBox cannot be made dark).
+    // Questions and messages in the current theme (the stock MessageBox cannot be made dark).
     static class ThemedDialog
     {
-        public static bool Confirm(IWin32Window owner, string text)
+        public static bool Confirm(IWin32Window owner, string text) { return Show(owner, text, true) == DialogResult.Yes; }
+
+        public static void Info(IWin32Window owner, string text) { Show(owner, text, false); }
+
+        static DialogResult Show(IWin32Window owner, string text, bool question)
         {
             using (Form f = new Form())
             {
                 f.Text = "OpenAE5";
                 f.AutoScaleMode = AutoScaleMode.None;   // scaled by DpiScaler below
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
-                f.StartPosition = FormStartPosition.CenterParent;
-                f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false;
-                f.ClientSize = new Size(340, 120);
-                f.Font = Theme.UiFont(9.5f);
+                f.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
+                f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = owner == null;
+                f.Font = Theme.UiFont(Theme.BodyPt);
+                // Measured text is in real pixels; the layout below is in 96-dpi units until DpiScaler runs.
+                Size need = TextRenderer.MeasureText(text, f.Font, new Size((int)(360 * Theme.Scale), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                int h = Math.Max(44, (int)Math.Ceiling(need.Height / Theme.Scale) + 8);
+                f.ClientSize = new Size(396, h + 80);
                 Lbl l = new Lbl();
                 l.Text = text;
-                l.SetBounds(18, 16, 304, 52);
-                Button yes = new FlatButton(); yes.Text = "Yes"; yes.Tag = "accent"; yes.SetBounds(150, 78, 80, 30); yes.DialogResult = DialogResult.Yes;
-                Button no = new FlatButton(); no.Text = "No"; no.SetBounds(240, 78, 80, 30); no.DialogResult = DialogResult.No;
-                f.Controls.AddRange(new Control[] { l, yes, no });
-                f.AcceptButton = no; f.CancelButton = no;   // Enter must not confirm a destructive question
+                l.SetBounds(18, 16, 360, h);
+                Button first = new FlatButton(); first.Text = question ? "Yes" : "OK"; first.Tag = "accent";
+                first.SetBounds(question ? 206 : 298, h + 32, 80, 32); first.DialogResult = question ? DialogResult.Yes : DialogResult.OK;
+                f.Controls.Add(l); f.Controls.Add(first);
+                Button no = null;
+                if (question)
+                {
+                    no = new FlatButton(); no.Text = "No"; no.SetBounds(298, h + 32, 80, 32); no.DialogResult = DialogResult.No;
+                    f.Controls.Add(no);
+                }
+                f.AcceptButton = question ? no : first;   // Enter must not confirm a destructive question
+                f.CancelButton = question ? no : first;
                 DpiScaler.Apply(f, Theme.Scale);
                 Theme.Apply(f);
-                return f.ShowDialog(owner) == DialogResult.Yes;
+                return owner == null ? f.ShowDialog() : f.ShowDialog(owner);
             }
         }
     }

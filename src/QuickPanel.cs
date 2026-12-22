@@ -20,7 +20,7 @@ namespace OpenAE5
     {
         // Layout is written in 96-dpi pixels; every number below goes through S() so it follows the display scale.
         static int S(int v) { return Theme.Px(v); }
-        static int W { get { return S(288); } }
+        static int W { get { return S(312); } }
         static int M { get { return S(14); } }
         readonly Action<uint> setOutput;
         readonly Action toggleDirect, toggleScout, openSettings;
@@ -41,7 +41,7 @@ namespace OpenAE5
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;   // scaled by hand with S(): Build() recreates the controls on every popup
-            Font = Theme.UiFont(9.5f);
+            Font = Theme.UiFont(Theme.BodyPt);
             Deactivate += delegate { HidePanel(); };
             Theme.Changed += OnTheme;
         }
@@ -88,6 +88,7 @@ namespace OpenAE5
             int x = Math.Max(wa.Left + S(8), Math.Min(cursor.X - Width / 2, wa.Right - Width - S(8)));
             int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + S(8) : wa.Bottom - Height - S(8);   // taskbar at top or bottom
             Location = new Point(x, y);
+            Motion.FadeIn(this);
             Show();
             Activate();
         }
@@ -171,7 +172,7 @@ namespace OpenAE5
             Restyle();
             ResumeLayout();
             Theme.TitleBar(this);   // harmless on a borderless window; keeps the call path in one place
-            try { int round = 2; NativeMethods.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception) { }   // rounded corners on Windows 11
+            Theme.RoundCorners(Handle);
         }
 
         Button Seg(string text, int x, int y, Action click)
@@ -192,7 +193,7 @@ namespace OpenAE5
             {
                 string tag = c.Tag as string;
                 if (tag == "line") c.BackColor = Theme.Border;
-                if (tag == "muted") c.ForeColor = Theme.Muted;
+                if (tag == "muted") c.ForeColor = Theme.Secondary;
             }
             SegColor(bSpk, spkOn);
             SegColor(bHp, hpOn);
