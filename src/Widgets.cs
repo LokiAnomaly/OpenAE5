@@ -60,7 +60,12 @@ namespace OpenAE5
         // intermediate ValueChanged during a drag. Card writes belong here; labels belong in ValueChanged.
         public event EventHandler ValueCommitted;
 
-        void RaiseCommitted() { EventHandler h = ValueCommitted; if (h != null) h(this, EventArgs.Empty); }
+        void RaiseCommitted()
+        {
+            if (AppLog.Debugging) AppLog.Action(this, "slider to " + (ValueText != null ? ValueText() : val.ToString()) + " on");
+            EventHandler h = ValueCommitted;
+            if (h != null) h(this, EventArgs.Empty);
+        }
 
         public Slider()
         {
@@ -311,6 +316,13 @@ namespace OpenAE5
             public override void DoDefaultAction() { c.OpenPopup(); }
         }
 
+        // A choice made by the user (not one made by the app to show the card's state).
+        internal void Pick(int i)
+        {
+            if (i >= 0 && i < items.Count) AppLog.Action(this, "chose " + items[i] + " in");
+            SelectedIndex = i;
+        }
+
         public object SelectedItem { get { return selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null; } }
         public event EventHandler SelectedIndexChanged;
 
@@ -361,9 +373,9 @@ namespace OpenAE5
             else if (e.KeyCode == Keys.Down)
             {
                 if (e.Alt) { OpenPopup(); e.Handled = true; }
-                else if (selectedIndex < items.Count - 1) { SelectedIndex = selectedIndex + 1; e.Handled = true; }
+                else if (selectedIndex < items.Count - 1) { Pick(selectedIndex + 1); e.Handled = true; }
             }
-            else if (e.KeyCode == Keys.Up && selectedIndex > 0) { SelectedIndex = selectedIndex - 1; e.Handled = true; }
+            else if (e.KeyCode == Keys.Up && selectedIndex > 0) { Pick(selectedIndex - 1); e.Handled = true; }
             else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { OpenPopup(); e.Handled = true; }
             if (!e.Handled) base.OnKeyDown(e);
         }
@@ -454,7 +466,7 @@ namespace OpenAE5
         }
 
         public void MoveHover(int d) { hover = Math.Max(-1, Math.Min(owner.Items.Count - 1, hover + d)); Invalidate(); }
-        public void ChooseHover() { if (hover >= 0) owner.SelectedIndex = hover; ClosePopup(); owner.Focus(); }
+        public void ChooseHover() { if (hover >= 0) owner.Pick(hover); ClosePopup(); owner.Focus(); }
 
         int IndexAt(int y)
         {
@@ -501,7 +513,7 @@ namespace OpenAE5
             base.OnMouseDown(e);
             if (!Enabled || e.Button != MouseButtons.Left) return;
             int i = IndexAt(e.Y);
-            if (i >= 0) owner.SelectedIndex = i;
+            if (i >= 0) owner.Pick(i);
             ClosePopup();
             owner.Focus();
         }
@@ -583,6 +595,12 @@ namespace OpenAE5
     // switch (with an On/Off word when there is room) on the right edge. Same members as a CheckBox.
     class FlatCheck : CheckBox
     {
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            AppLog.Action(this, "clicked switch");
+        }
+
         bool hover;
         public string Sub;   // optional second line
         public bool FocusCues { get { return ShowFocusCues; } }
@@ -685,6 +703,12 @@ namespace OpenAE5
 
     class FlatRadio : RadioButton
     {
+        protected override void OnClick(EventArgs e)
+        {
+            AppLog.Action(this, "selected");
+            base.OnClick(e);
+        }
+
         bool hover;
         public bool FocusCues { get { return ShowFocusCues; } }
         public FlatRadio() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
@@ -746,6 +770,7 @@ namespace OpenAE5
 
         public void SelectTab(int i)
         {
+            if (i >= 0 && i < pages.Count && i != sel) AppLog.Debug("ui: opened page \"" + names[i] + "\"");
             if (i < 0 || i >= pages.Count || i == sel) return;
             sel = i;
             badges.Remove(i);
@@ -877,6 +902,13 @@ namespace OpenAE5
     class FlatButton : Button
     {
         bool hover, down;
+
+        // Logged before the handlers run, so the line stands above whatever the button does.
+        protected override void OnClick(EventArgs e)
+        {
+            AppLog.Action(this, "clicked");
+            base.OnClick(e);
+        }
 
         public FlatButton()
         {
@@ -1312,7 +1344,10 @@ namespace OpenAE5
                 f.CancelButton = question ? no : first;
                 DpiScaler.Apply(f, Theme.Scale);
                 Theme.Apply(f);
-                return owner == null ? f.ShowDialog() : f.ShowDialog(owner);
+                AppLog.Debug("dialog: " + text);
+                DialogResult answer = owner == null ? f.ShowDialog() : f.ShowDialog(owner);
+                AppLog.Debug("dialog answered: " + answer);
+                return answer;
             }
         }
     }

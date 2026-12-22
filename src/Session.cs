@@ -130,6 +130,7 @@ namespace OpenAE5
             {
                 bool ok = true;
                 string message;
+                AppLog.Debug("task: " + what);
                 try { message = op(); }
                 catch (Exception ex) { ok = false; message = what + " failed: " + ex.Message; }
                 Finish(delegate
@@ -152,6 +153,7 @@ namespace OpenAE5
                 Action a;
                 lock (latest) { a = latest[key]; latest.Remove(key); }
                 string error = null;
+                AppLog.Debug("task: set " + what);
                 try { a(); }
                 catch (Exception ex) { error = what + " write failed: " + ex.Message; }
                 Finish(delegate { if (error != null) AppLog.Add(error); });

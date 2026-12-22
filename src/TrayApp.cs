@@ -86,7 +86,10 @@ namespace OpenAE5
         {
             const uint MOD_NOREPEAT = 0x4000;
             if (key.IsNone) return;
-            if (!window.Register(id, key.Mods | MOD_NOREPEAT, (uint)key.Key, action)) taken.Add(key.ToString());
+            string text = key.ToString();
+            Action pressed = delegate { AppLog.Debug("hotkey " + text); action(); };
+            if (!window.Register(id, key.Mods | MOD_NOREPEAT, (uint)key.Key, pressed)) taken.Add(text);
+            else AppLog.Debug("hotkey registered: " + text);
         }
     }
 
@@ -111,8 +114,12 @@ namespace OpenAE5
         public TrayApp()
         {
             IntPtr unused = marshal.Handle;   // forces handle creation on the UI thread
+            AppLog.Marshal = marshal;
             Session.Start(marshal);
             AppLog.Add("OpenAE5 " + Application.ProductVersion);   // first line of every run, handy in bug reports
+            HardwareInfo hw = Hardware.Detect(Card.ModelName);
+            AppLog.Add("Detected hardware: " + hw.Name + " (" + hw.Details + ")");
+            if (AppLog.Debugging) LogSettings();
             iconSpeakers = MakeIcon(Color.FromArgb(46, 160, 67), false);
             iconHeadphones = MakeIcon(Color.FromArgb(56, 132, 244), true);
             tray.Icon = iconSpeakers;
@@ -138,6 +145,9 @@ namespace OpenAE5
             menu.Opening += delegate { Session.Refresh(); BuildProfileMenu(); miAutostart.Checked = Autostart.Enabled; };
 
             tray.ContextMenuStrip = menu;
+            ToolStripItemClickedEventHandler logMenu = delegate(object s, ToolStripItemClickedEventArgs e) { AppLog.Debug("tray menu: " + e.ClickedItem.Text); };
+            menu.ItemClicked += logMenu;
+            miProfiles.DropDown.ItemClicked += logMenu;
             StyleMenus();
             Theme.Changed += OnTheme;
             SystemEvents.UserPreferenceChanged += OnSystemPrefs;
@@ -145,6 +155,7 @@ namespace OpenAE5
 
             tray.MouseClick += delegate(object s, MouseEventArgs e)
             {
+                AppLog.Debug("tray icon: " + e.Button + " click");
                 if (e.Button == MouseButtons.Middle) Toggle();
                 else if (e.Button == MouseButtons.Left)
                 {
@@ -171,6 +182,15 @@ namespace OpenAE5
             automation = new AutoEngine(Notify);
         }
 
+        static void LogSettings()
+        {
+            AutoRules rules = AutoEngine.Rules;
+            AppLog.Debug("settings: theme " + Theme.Mode + ", tray click " + AppSettings.LeftClick
+                + ", hotkeys " + AppSettings.OutputKey + " / " + AppSettings.DirectKey
+                + ", startup profile " + (Profiles.StartupProfile ?? "none")
+                + ", automation rules " + string.Join("; ", rules.ToLines().ToArray()));
+        }
+
         void StyleMenus()
         {
             Theme.StyleMenu(tray.ContextMenuStrip);
@@ -187,6 +207,7 @@ namespace OpenAE5
 
         void TogglePanel()
         {
+            AppLog.Debug(panel != null && panel.Visible ? "quick panel closed" : "quick panel opened");
             if (panel != null && panel.Visible) { panel.HidePanel(); return; }
             // the click that closes the panel first deactivates it; do not reopen it straight away
             if (panel != null && Environment.TickCount - panel.LastHidden < 300) return;
@@ -307,6 +328,7 @@ namespace OpenAE5
 
         void OpenSettings()
         {
+            AppLog.Debug("settings window opened");
             if (settings == null || settings.IsDisposed) settings = new SettingsForm();
             if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
             settings.Show();
@@ -359,10 +381,12 @@ namespace OpenAE5
             SystemEvents.UserPreferenceChanged -= OnSystemPrefs;
             Theme.Changed -= OnTheme;
             Session.StateChanged -= ShowState;
+            AppLog.Debug("exiting");
             GlobalKeys.Stop();
             if (panel != null) panel.Dispose();
             if (settings != null && !settings.IsDisposed) settings.Dispose();
             if (automation != null) { automation.RestoreNow(); automation.Dispose(); }   // after the windows: it logs from the card thread
+            AppLog.Marshal = null;
             Session.Stop();
             tray.Visible = false;
             tray.Dispose();

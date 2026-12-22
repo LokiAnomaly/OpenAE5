@@ -19,6 +19,9 @@ Not yet tested on real hardware or real Windows.
 - **Windows 11 look:** auto-hiding scroll bars, 4 px card corners, larger body and title text, rounded tray menu,
   name box and list selection with an accent bar, solid focus rings, short animations, contrast theme support.
 - Less flicker: cards and pages are double-buffered, and a refresh no longer blinks greyed-out controls.
+- **Detected hardware** (card, PCI ids, driver version) on the About page and in the log.
+- **`--debug`** logs every action and every write to the card.
+- Log lines say whether a setting is for playback (and which output) or the microphone.
 - **Screen readers:** sliders, drop-downs, switches and navigation report their names and values.
 - Fixes: the Smart Volume mode box was missing; Reset to defaults in Loud / Night mode; a failed profile load now returns to Direct Mode; profiles with
   brackets in the file name load; a refused write no longer leaves a control showing the wrong value; clicking an

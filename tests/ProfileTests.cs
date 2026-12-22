@@ -354,6 +354,11 @@ static class T {
     }
     Ok(presetsOk && EqPreset.All[0].Name == "Flat" && EqPreset.All[0].Preamp == 0f, "presets: 10 bands, within 12 dB, preamp covers the largest boost");
 
+    // --- detected hardware ---
+    Ok(Hardware.Subsystem(@"VEN_1102&DEV_0011&SUBSYS_01911102&REV_01") == "0191" && Hardware.Subsystem("FUNC_01&VEN_1102&DEV_0011&SUBSYS_11020051") == "0051", "subsystem read from PCI and HD Audio ids");
+    Ok(Hardware.Subsystem("VEN_1102&DEV_0011") == "" && Hardware.Subsystem("SUBSYS_zzzz1102") == "" && Hardware.Subsystem(null) == "", "no subsystem in a short or odd id");
+    Ok(Hardware.ProductName("0051") == "Sound BlasterX AE-5" && Hardware.ProductName("0191") == "Sound BlasterX AE-5 Plus" && Hardware.ProductName("9999") == null, "AE-5 and AE-5 Plus told apart");
+
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }

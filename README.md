@@ -146,6 +146,8 @@ Two read-only commands help with bug reports and adding support for new cards. B
 OpenAE5.exe --dump --redact
 ```
 
+`OpenAE5.exe --debug` additionally logs every action and every write to the card to `%APPDATA%\OpenAE5\app.log` (and the Log page); if the app is already running, this switches it on. The log can contain profile and program names, so read it before sharing.
+
 `OpenAE5.exe --version` and `--help` show the version and the command-line options. If the app hits an unexpected error it keeps running and appends the details to `%APPDATA%\OpenAE5\crash.log`; attach that file to bug reports.
 
 If the card isn't found automatically, pass the endpoint id of your card's “Speakers” output:
@@ -236,6 +238,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette, fonts, Mica, owner-drawn controls |
 | `src/FluentScroll.cs` | Windows 11 scroll bar, and the frame that puts it on the log and profile list |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic |
+| `src/Hardware.cs` | Which card and driver are installed (About page, log) |
 | `src/Diagnostics.cs` | The `--dump` and `--watch` reports |
 | `src/Hda.cs` | Driver-package and firmware inspection for `--dump` |
 | `docs/DRIVER-NOTES.md` | Reverse-engineering notes on the Creative driver package |

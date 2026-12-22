@@ -22,6 +22,11 @@ namespace OpenAE5
             // still stretched by Windows after a move to a monitor with another scale; restart the app there.
             if (AppSettings.DpiAware) { try { NativeMethods.SetProcessDPIAware(); } catch (Exception) { } }
 
+            // "--debug" can stand anywhere on the line; the rest is read as before.
+            bool debug = Array.IndexOf(args, "--debug") >= 0;
+            if (debug) args = Array.FindAll(args, delegate(string a) { return a != "--debug"; });
+            AppLog.Debugging = debug;
+
             if (IntPtr.Size != 4)
             {
                 MessageBox.Show("OpenAE5 must run as a 32-bit process (the sound card's COM server is 32-bit only).", "OpenAE5");
@@ -35,7 +40,7 @@ namespace OpenAE5
             }
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?"))
             {
-                MessageBox.Show("OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   write OpenAE5-dump.txt to the desktop\n  --watch [endpoint-id]             log what another app writes to the card\n  --version                         show the version\n\nWithout arguments OpenAE5 finds the card itself and runs in the tray.", "OpenAE5");
+                MessageBox.Show("OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   write OpenAE5-dump.txt to the desktop\n  --watch [endpoint-id]             log what another app writes to the card\n  --debug                           log every action and card write to app.log\n  --version                         show the version\n\nWithout arguments OpenAE5 finds the card itself and runs in the tray.", "OpenAE5");
                 return 0;
             }
             if (args.Length > 0 && args[0].StartsWith("--") && args[0] != "--dump" && args[0] != "--watch")
@@ -67,14 +72,17 @@ namespace OpenAE5
             // while holding the mutex surfaces as AbandonedMutexException instead of blocking us,
             // and so the mutex is always released explicitly in the finally below.
             EventWaitHandle showSettings = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.ShowSettings");
+            EventWaitHandle startDebug = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.Debug");
             Mutex mutex = new Mutex(false, @"Local\OpenAE5.SingleInstance");
             bool first;
             try { first = mutex.WaitOne(0, false); }
             catch (AbandonedMutexException) { first = true; } // previous copy died holding it: we are the first now
             if (!first)
             {
+                if (debug) startDebug.Set();   // the running copy starts logging in detail
                 showSettings.Set();
                 showSettings.Dispose();
+                startDebug.Dispose();
                 mutex.Dispose();
                 return 0;
             }
@@ -86,6 +94,8 @@ namespace OpenAE5
             bool pendingSettings = false;
             RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(showSettings,
                 delegate { if (app != null) app.RequestSettings(); else pendingSettings = true; }, null, Timeout.Infinite, false);
+            RegisteredWaitHandle debugWait = ThreadPool.RegisterWaitForSingleObject(startDebug,
+                delegate { AppLog.Debugging = true; AppLog.Debug("detailed logging switched on by a second start with --debug"); }, null, Timeout.Infinite, false);
             try
             {
                 string endpoint;
@@ -98,6 +108,7 @@ namespace OpenAE5
                     return 2;
                 }
                 Card.Init(endpoint);
+                AppLog.Debug("starting: Windows " + Environment.OSVersion.Version + ", arguments \"" + string.Join(" ", args) + "\", endpoint " + endpoint);
 
                 Application.EnableVisualStyles();
                 // A bug in a click handler should not end in the stock .NET crash dialog: keep running and write the details to crash.log.
@@ -111,6 +122,8 @@ namespace OpenAE5
             finally
             {
                 if (wait != null) wait.Unregister(null);
+                if (debugWait != null) debugWait.Unregister(null);
+                startDebug.Dispose();
                 Card.Close();
                 try { mutex.ReleaseMutex(); } catch (Exception) { }
                 mutex.Dispose();

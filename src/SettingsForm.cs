@@ -103,7 +103,7 @@ namespace OpenAE5
             };
             // Re-read when the window regains focus, so changes made elsewhere (e.g. Sound Blaster Command) show up.
             Activated += delegate { if (shown) Session.Refresh(); };
-            FormClosed += delegate { GlobalKeys.Apply(); };   // a hotkey box may still have had the keyboard
+            FormClosed += delegate { AppLog.Debug("settings window closed"); GlobalKeys.Apply(); };   // a hotkey box may still have had the keyboard
         }
 
         // At a high display scale the window can be taller than the screen (1080p at 150%+). Pages scroll,
@@ -280,6 +280,7 @@ namespace OpenAE5
             list.ItemHeight = Theme.Px(32);   // real pixels: DpiScaler does not scale item heights
             list.AccessibleName = name;
             list.DrawItem += DrawListItem;
+            list.Click += delegate { if (list.SelectedItem != null) AppLog.Action(list, "picked " + list.SelectedItem + " in"); };
             int r = t.NewRow(height);
             ScrollFrame frame = new ScrollFrame(list);
             frame.Dock = DockStyle.Fill;
@@ -509,21 +510,32 @@ namespace OpenAE5
         {
             FlatCheck cb = new FlatCheck();
             int row = AddSwitchRow(t, cb, name, null);
+            bool mic = IsMicFeature(feature);
+            cb.AccessibleName = (mic ? "Microphone " : "Playback ") + name;
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
                 bool on = cb.Checked;
                 UpdateAcousticLock();
-                Session.Run(name, delegate
+                string label = LogName(mic, name);
+                Session.Run(label, delegate
                 {
                     bool back = IsMicFeature(feature) ? Card.SetMicEffect(feature, on) : Card.SetBool(feature, FxParam.Enable, on);
-                    return name + (back ? " on" : " off");
+                    return label + (back ? " on" : " off");
                 }, null);
             };
             appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(feature, FxParam.Enable, out raw)) cb.Checked = raw != 0; });
             if (IsAcousticEngine(feature)) acousticToggles[feature] = cb;
             Reg(feature, cb);
             return row;
+        }
+
+        // Playback and microphone both have a Smart Volume, so log lines say which one (and for playback, the output).
+        string LogName(bool mic, string name)
+        {
+            if (mic) return "Microphone " + name;
+            string output = eqOutput == Card.Headphones ? " (Headphones)" : eqOutput == Card.Speakers ? " (Speakers)" : "";
+            return "Playback " + name + output;
         }
 
         // label | slider | value, the common shape of an effect parameter.
@@ -574,7 +586,7 @@ namespace OpenAE5
         void AddFxSlider(CardTable t, string effect, string name, uint feature, uint paramId, float min, float max, int scale)
         {
             Lbl l, val;
-            Slider bar = AddSliderRow(t, name, effect + " " + name, RowSlider, out l, out val);
+            Slider bar = AddSliderRow(t, name, "Playback " + effect + " " + name, RowSlider, out l, out val);
             bar.Minimum = (int)Math.Round(min * scale);
             bar.Maximum = (int)Math.Round(max * scale);
             Action showValue = delegate
@@ -585,7 +597,7 @@ namespace OpenAE5
             };
             bar.ValueChanged += delegate { showValue(); };
             showValue();   // a value equal to the minimum raises no change
-            Commit(bar, feature, paramId, name, delegate { return bar.Value / (float)scale; });
+            Commit(bar, feature, paramId, "Playback " + effect + " " + name, delegate { return bar.Value / (float)scale; });
             Bind(bar, feature, paramId, delegate(float v) { return (int)Math.Round(v * scale); });
             if (feature == Feature.SmartVolume && paramId == FxParam.Strength) svStrength = new Control[] { l, bar, val };
             Reg(feature, l, bar, val);
@@ -599,14 +611,15 @@ namespace OpenAE5
             l.Dock = DockStyle.Fill;
             l.TextAlign = ContentAlignment.MiddleLeft;
             FlatCombo cb = FillCombo(new FlatCombo(), modes);
-            cb.AccessibleName = "Smart Volume mode";
+            cb.AccessibleName = "Playback Smart Volume mode";
             cb.SelectedIndexChanged += delegate
             {
                 UpdateSmartVolumeStrength();
                 if (loading || cb.SelectedIndex < 0) return;
                 uint v = (uint)cb.SelectedIndex;
                 string label = cb.SelectedItem.ToString();
-                Session.Run("Smart Volume mode", delegate { Card.SetDword(feature, paramId, v); return "Smart Volume mode: " + label; }, null);
+                string what = LogName(false, "Smart Volume mode");
+                Session.Run(what, delegate { Card.SetDword(feature, paramId, v); return what + ": " + label; }, null);
             };
             svMode = cb;
             appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(feature, paramId, out raw)) SelectClamped(cb, raw); });
@@ -738,14 +751,14 @@ namespace OpenAE5
         void AddRangeSlider(CardTable t, string effect, MicRangeDef d, uint feature)
         {
             Lbl l, val;
-            Slider bar = AddSliderRow(t, d.Name, effect + " " + d.Name, RowSlider, out l, out val);
+            Slider bar = AddSliderRow(t, d.Name, "Microphone " + effect + " " + d.Name, RowSlider, out l, out val);
             int steps = (int)Math.Round((d.Max - d.Min) / d.Step);
             bar.Minimum = 0;
             bar.Maximum = steps;
             Func<float> value = delegate { return Math.Min(d.Max, d.Min + bar.Value * d.Step); };
             bar.ValueChanged += delegate { val.Text = (value() * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit; };
             val.Text = (d.Min * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit;
-            Commit(bar, feature, d.ParamId, d.Name, value);
+            Commit(bar, feature, d.ParamId, "Microphone " + effect + " " + d.Name, value);
             Bind(bar, feature, d.ParamId, delegate(float v) { return (int)Math.Round((v - d.Min) / d.Step); });
             Reg(feature, l, bar, val);
         }
@@ -1055,6 +1068,19 @@ namespace OpenAE5
             title.Dock = DockStyle.Fill;
             c1.Controls.Add(title, 0, r1);
             c1.SetColumnSpan(title, 2);
+
+            // detected hardware
+            HardwareInfo hw = Hardware.Detect(Card.ModelName);
+            CardTable ch = PairCard(stack, 220);
+            AddHeading(ch, "Detected hardware", null);
+            int rh = ch.NewRow(RowToggleSub);
+            RowTitle device = new RowTitle();
+            device.Text = hw.Name;
+            device.Sub = hw.Details;
+            device.Dock = DockStyle.Fill;
+            ch.Controls.Add(device, 0, rh);
+            ch.SetColumnSpan(device, 2);
+            tips.SetToolTip(device, hw.Details);
 
             // card 2: author and licence
             CardTable c2 = PairCard(stack, 220);

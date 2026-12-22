@@ -161,6 +161,13 @@ namespace OpenAE5
             if (f == Feature.SmartVolume) return "Smart Volume";
             if (f == Feature.DialogPlus) return "Dialog Plus";
             if (f == Feature.GraphicEq) return "Equalizer";
+            if (f == Feature.MicSmartVolume) return "Microphone Smart Volume";
+            if (f == Feature.NoiseReduction) return "Microphone Noise Reduction";
+            if (f == Feature.Aec) return "Microphone Echo Cancellation";
+            if (f == Feature.VoiceFx) return "Microphone Voice Morph";
+            if (f == Feature.DeviceControl) return "Device";
+            if (f == Feature.EfxMaster) return "Effects master";
+            if (f == Feature.ProcessingControl) return "Processing";
             return "feature 0x" + f.ToString("X8");
         }
 
@@ -287,7 +294,28 @@ namespace OpenAE5
 
         public static uint SetRaw(uint feature, uint id, int type, uint raw)
         {
-            return Retry<uint>("write", feature, id, delegate { lock (gate) { return WriteOnce(feature, id, type, raw); } });
+            try
+            {
+                uint back = Retry<uint>("write", feature, id, delegate { lock (gate) { return WriteOnce(feature, id, type, raw); } });
+                if (AppLog.Debugging) AppLog.Debug("card write: " + Describe(feature, id, type, raw) + " -> ok, card holds " + Show(type, back));
+                return back;
+            }
+            catch (Exception ex)
+            {
+                if (AppLog.Debugging) AppLog.Debug("card write: " + Describe(feature, id, type, raw) + " -> failed: " + ex.Message);
+                throw;
+            }
+        }
+
+        static string Describe(uint feature, uint id, int type, uint raw)
+        {
+            return FeatureName(feature) + " (" + feature.ToString("X8") + ") param " + id + " = " + Show(type, raw);
+        }
+
+        static string Show(int type, uint raw)
+        {
+            if (type != ParamType.Float) return raw.ToString();
+            return BitConverter.ToSingle(BitConverter.GetBytes(raw), 0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         // ---- typed helpers ----
