@@ -299,6 +299,9 @@ namespace OpenAE5
             if (tag == "page") bg = Back;
             if (tag == "card" || tag == "popup") bg = Surface;
 
+            ScrollFrame frame = c as ScrollFrame;
+            if (frame != null) { frame.Restyle(bg); return; }
+
             if (c is Button)
             {
                 Button b = (Button)c;
@@ -340,44 +343,18 @@ namespace OpenAE5
                 tb.BorderStyle = BorderStyle.FixedSingle;
                 tb.BackColor = Field;
                 tb.ForeColor = Text;
-                if (tb.Multiline) ScrollBars(tb);
             }
-            else if (c is ListBox)
-            {
-                ListBox lb = (ListBox)c;
-                lb.BorderStyle = BorderStyle.FixedSingle;
-                lb.BackColor = Field;
-                lb.ForeColor = Text;
-                ScrollBars(lb);
-            }
-            else if (c is OverlayThumb) { c.Invalidate(); }   // keeps its transparent background: only the thumb is drawn
             else
             {
                 c.BackColor = bg;
                 c.ForeColor = Text;
-                if (c is Panel && ((Panel)c).AutoScroll) ScrollBars(c);
             }
 
             foreach (Control child in c.Controls) Apply(child, bg);
         }
 
-        // ---- native bits: dark scroll bars and dark title bar (Windows 10 1809 and later; ignored elsewhere) ----
+        // ---- native bits: dark title bar (Windows 10 1809 and later; ignored elsewhere) ----
         // P/Invoke declarations live in NativeMethods; call sites are qualified below.
-
-        static void ScrollBars(Control c)
-        {
-            c.HandleCreated -= OnScrollHandle;
-            c.HandleCreated += OnScrollHandle;
-            if (c.IsHandleCreated) SetScrollTheme(c);
-        }
-
-        static void OnScrollHandle(object sender, EventArgs e) { SetScrollTheme((Control)sender); }
-
-        static void SetScrollTheme(Control c)
-        {
-            try { NativeMethods.SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); }
-            catch (Exception) { }
-        }
 
         public static void TitleBar(Form f)
         {

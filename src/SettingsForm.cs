@@ -899,15 +899,16 @@ namespace OpenAE5
             c1.Divider(r);
 
             r = c1.NewRow(140);
-            lbProfiles.Dock = DockStyle.Fill;
-            lbProfiles.Margin = new Padding(0, 8, 0, 8);
             lbProfiles.SelectedIndexChanged += delegate
             {
                 if (lbProfiles.SelectedItem != null) tbProfile.Text = (string)lbProfiles.SelectedItem;
                 SyncStartupCheck();
             };
-            c1.Controls.Add(lbProfiles, 0, r);
-            c1.SetColumnSpan(lbProfiles, 2);
+            ScrollFrame listFrame = new ScrollFrame(lbProfiles);
+            listFrame.Dock = DockStyle.Fill;
+            listFrame.Margin = new Padding(0, 8, 0, 8);
+            c1.Controls.Add(listFrame, 0, r);
+            c1.SetColumnSpan(listFrame, 2);
 
             tbProfile.MaxLength = 40;
             AddPairRow(c1, "Profile name", null, tbProfile, 44);
@@ -1197,9 +1198,10 @@ namespace OpenAE5
             logBox.ReadOnly = true;
             logBox.ScrollBars = ScrollBars.Vertical;
             logBox.WordWrap = true;
-            logBox.Dock = DockStyle.Fill;
             try { logBox.Font = new Font("Consolas", 9f); } catch (Exception) { }
-            body.Controls.Add(logBox);
+            ScrollFrame logFrame = new ScrollFrame(logBox);
+            logFrame.Dock = DockStyle.Fill;
+            body.Controls.Add(logFrame);
             page.Controls.Add(body);
 
             Panel bar = new Panel();

@@ -15,9 +15,6 @@ namespace OpenAE5
 {
     static class NativeMethods
     {
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-        public static extern int SetWindowTheme(IntPtr hWnd, string appName, string idList);
-
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 
@@ -34,6 +31,17 @@ namespace OpenAE5
 
         [DllImport("user32.dll")]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        static extern bool SystemParametersInfo(int action, int param, out int value, int flags);
+
+        // Settings > Accessibility > Visual effects > Animation effects. True when it cannot be read.
+        public static bool AnimationsEnabled()
+        {
+            const int SPI_GETCLIENTAREAANIMATION = 0x1042;
+            try { int on; return !SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out on, 0) || on != 0; }
+            catch (Exception) { return true; }
+        }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct OsVersionInfo

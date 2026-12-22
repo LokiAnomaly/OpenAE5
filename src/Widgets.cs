@@ -325,7 +325,7 @@ namespace OpenAE5
             Invalidate();
         }
 
-        void ClosePopup()
+        internal void ClosePopup()
         {
             if (popup != null) { FlatComboPopup p = popup; popup = null; p.ClosePopup(); }
             Invalidate();
@@ -895,18 +895,15 @@ namespace OpenAE5
         }
     }
 
-    // Vertical, scrolling stack of cards. The native scroll bar is not used: its track has its own
-    // background colour (black in the dark theme) instead of blending with the page. Instead the
-    // cards sit in an inner panel clipped to this panel and shifted by the scroll offset, and an
-    // OverlayThumb draws just a thin thumb with a transparent track, like Windows 11. Cards always
-    // get the same width, with room for the thumb reserved whether it is showing or not, so showing
-    // it never pushes the cards sideways (no horizontal bar, no jitter).
-    class CardStack : Panel
+    // Vertical, scrolling stack of cards (also the quick panel's profile list). The native scroll bar is not used:
+    // the cards sit in an inner panel clipped to this panel and shifted by the scroll offset, and a FluentScrollBar
+    // sits in a 12 px lane on the right. The lane is reserved whether the bar is showing or not, so showing it never
+    // pushes the cards sideways (no horizontal bar, no jitter).
+    class CardStack : Panel, IScrollSource
     {
-        const int Side = 16;
         readonly FlowLayoutPanel inner = new FlowLayoutPanel();
-        readonly OverlayThumb thumb = new OverlayThumb();
-        int offset;
+        readonly FluentScrollBar bar;
+        int offset, wheelRest;
 
         public int Offset { get { return offset; } }
         public int MaxOffset { get { return Math.Max(0, ContentHeight - ClientSize.Height); } }
@@ -920,33 +917,77 @@ namespace OpenAE5
             }
         }
 
-        public CardStack()
+        int IScrollSource.ScrollPos { get { return offset; } }
+        int IScrollSource.ViewSize { get { return ClientSize.Height; } }
+        int IScrollSource.ContentSize { get { return ContentHeight; } }
+        int IScrollSource.SmallStep { get { return Theme.Px(16); } }
+        void IScrollSource.ScrollTo(int pos) { SetOffset(pos); }
+
+        public CardStack() : this(new Padding(16, 2, 0, 12)) { }
+
+        public CardStack(Padding content)
         {
             Dock = DockStyle.Fill;
             inner.FlowDirection = FlowDirection.TopDown;
             inner.WrapContents = false;
-            inner.Padding = new Padding(Side, 2, 0, 12);
+            inner.Padding = content;
             Controls.Add(inner);   // wheel events bubble from the inner panel to this one
-            thumb.Dock = DockStyle.Right;
-            thumb.Width = Theme.Px(12);
-            Controls.Add(thumb);
+            bar = new FluentScrollBar(this);
+            Controls.Add(bar);
+            Watch(inner);
             MouseWheel += OnWheel;
         }
 
         public void AddCard(Control c) { inner.Controls.Add(c); Fit(); }
 
+        // Keyboard focus moving to a control that is scrolled out of view brings it into view (the stock AutoScroll
+        // did this; a custom scroll offset has to do it itself).
+        void Watch(Control c)
+        {
+            c.GotFocus += OnChildFocus;
+            c.ControlAdded += delegate(object s, ControlEventArgs e) { Watch(e.Control); };
+            foreach (Control child in c.Controls) Watch(child);
+        }
+
+        void OnChildFocus(object sender, EventArgs e)
+        {
+            if (MouseButtons != MouseButtons.None) return;   // a click must not move the control from under the pointer
+            Control c = (Control)sender;
+            if (!c.IsHandleCreated) return;
+            Rectangle r = RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
+            int margin = Theme.Px(8);
+            if (r.Top < margin) SetOffset(offset + r.Top - margin);
+            else if (r.Bottom > ClientSize.Height - margin) SetOffset(offset + Math.Min(r.Top - margin, r.Bottom - ClientSize.Height + margin));
+        }
+
+        // Proportional to the wheel delta, so precision touchpads (many small deltas) scroll smoothly instead of
+        // jumping a full notch for each message.
         void OnWheel(object sender, MouseEventArgs e)
         {
-            int notches = Math.Max(1, Math.Abs(e.Delta) / 120);
-            SetOffset(offset + (e.Delta > 0 ? -48 : 48) * notches);
+            int lines = SystemInformation.MouseWheelScrollLines;   // -1 means "one screen at a time"
+            int notch = lines < 0 ? ClientSize.Height : Theme.Px(16) * lines;
+            wheelRest += e.Delta * notch;
+            int move = wheelRest / 120;
+            wheelRest -= move * 120;
+            SetOffset(offset - move);
             ((HandledMouseEventArgs)e).Handled = true;
         }
 
         public void SetOffset(int value)
         {
-            offset = Math.Max(0, Math.Min(MaxOffset, value));
+            int next = Math.Max(0, Math.Min(MaxOffset, value));
+            if (next != offset) CloseDropDowns(inner);   // an open drop-down would stay behind while its box moves away
+            offset = next;
             inner.Top = -offset;
-            thumb.Invalidate();
+            bar.Invalidate();
+            bar.Reveal();
+        }
+
+        static void CloseDropDowns(Control c)
+        {
+            FlatCombo combo = c as FlatCombo;
+            if (combo != null) combo.ClosePopup();
+            foreach (Control child in c.Controls) CloseDropDowns(child);
         }
 
         protected override void OnLayout(LayoutEventArgs levent) { Fit(); base.OnLayout(levent); }
@@ -954,93 +995,18 @@ namespace OpenAE5
 
         void Fit()
         {
-            if (ClientSize.Width < 60 || ClientSize.Height < 10) return;
-            int gutter = Theme.Px(12);
+            if (bar == null || ClientSize.Width < 60 || ClientSize.Height < 10) return;
+            int lane = Theme.Px(12);
             inner.Left = 0;
-            inner.Width = ClientSize.Width - gutter;
+            inner.Width = ClientSize.Width - lane;
             inner.Height = ContentHeight;
             int w = inner.ClientSize.Width - inner.Padding.Horizontal;   // left + right padding (right is 0, so Left * 2 was 16 px too narrow)
             foreach (Control c in inner.Controls) c.Width = w - c.Margin.Horizontal;
-            SetOffset(offset);
+            // Placed here (not docked) so DpiScaler cannot scale the lane a second time.
+            bar.SetBounds(ClientSize.Width - lane, 0, lane, ClientSize.Height);
+            int next = Math.Max(0, Math.Min(MaxOffset, offset));
+            if (next != offset) SetOffset(next); else { inner.Top = -offset; bar.Invalidate(); }
         }
-    }
-
-    // Thin thumb with a transparent track (Windows 11 overlay style), drawn over the right edge of
-    // a CardStack. Dragging it scrolls; clicking above or below it pages. No background is painted:
-    // the page colour shows through the track.
-    class OverlayThumb : Control
-    {
-        bool dragging, hover;
-        int startY, startOffset;
-
-        public OverlayThumb()
-        {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
-                   | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
-        }
-
-        CardStack Stack { get { return Parent as CardStack; } }
-
-        Rectangle ThumbRect()
-        {
-            CardStack s = Stack;
-            if (s == null || Height <= 0 || s.MaxOffset <= 0 || s.ContentHeight <= s.ClientSize.Height) return Rectangle.Empty;
-            int h = Math.Max(Theme.Px(24), Height * s.ClientSize.Height / Math.Max(1, s.ContentHeight));
-            int y = s.Offset * (Height - h) / s.MaxOffset;
-            int w = Theme.Px(6);
-            return new Rectangle((Width - w) / 2, y, w, h);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Rectangle r = ThumbRect();
-            if (r.IsEmpty) return;
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Theme.RoundRect(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), r.Width / 2f))
-            using (SolidBrush b = new SolidBrush(dragging || hover ? Theme.Text : Theme.Strong))
-                e.Graphics.FillPath(b, gp);
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            CardStack s = Stack;
-            if (s == null || s.MaxOffset <= 0) return;
-            Rectangle r = ThumbRect();
-            if (r.Contains(e.Location))
-            {
-                dragging = true; Capture = true; startY = e.Y; startOffset = s.Offset; Invalidate();
-            }
-            else if (e.Y < r.Top) s.SetOffset(s.Offset - s.ClientSize.Height);
-            else if (e.Y > r.Bottom) s.SetOffset(s.Offset + s.ClientSize.Height);
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            CardStack s = Stack;
-            if (dragging && s != null)
-            {
-                Rectangle r = ThumbRect();
-                if (Height > r.Height) s.SetOffset(startOffset + (e.Y - startY) * s.MaxOffset / (Height - r.Height));
-            }
-            else if (hover != (s != null && ThumbRect().Contains(e.Location)))
-            {
-                hover = s != null && ThumbRect().Contains(e.Location);
-                Cursor = hover ? Cursors.Hand : Cursors.Default;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            if (dragging) { dragging = false; Capture = false; Invalidate(); }
-        }
-
-        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Cursor = Cursors.Default; Invalidate(); }   // dragging survives a leave: Capture keeps MouseMove coming until MouseUp
     }
 
     // Row heading with a grey description under it (like "Mono audio / Combine left and right..." in Settings).

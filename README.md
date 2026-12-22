@@ -220,6 +220,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows |
 | `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance |
 | `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette, fonts, Mica, owner-drawn controls |
+| `src/FluentScroll.cs` | Windows 11 scroll bar, and the frame that puts it on the log and profile list |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic |
 | `src/Diagnostics.cs` | The `--dump` and `--watch` reports |
 | `src/Hda.cs` | Driver-package and firmware inspection for `--dump` |

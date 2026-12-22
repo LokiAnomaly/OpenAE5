@@ -142,10 +142,9 @@ namespace OpenAE5
             else
             {
                 int rowH = S(28); const int maxRows = 6;
-                Panel list = new Panel();
-                list.AutoScroll = true;
-                list.SetBounds(M, y, W - 2 * M, Math.Min(names.Count, maxRows) * rowH);
-                int w = W - 2 * M - (names.Count > maxRows ? SystemInformation.VerticalScrollBarWidth : 0);
+                CardStack list = new CardStack(new Padding(0));
+                list.Dock = DockStyle.None;
+                list.SetBounds(M, y, W - M - S(2), Math.Min(names.Count, maxRows) * rowH);   // the scroll lane uses the right margin
                 for (int i = 0; i < names.Count; i++)
                 {
                     string name = names[i];
@@ -154,9 +153,10 @@ namespace OpenAE5
                     b.Tag = "plain";
                     b.TextAlign = ContentAlignment.MiddleLeft;
                     b.Padding = new Padding(S(6), 0, 0, 0);
-                    b.SetBounds(0, i * rowH, w, rowH - S(2));
+                    b.Margin = new Padding(0, 0, 0, S(2));
+                    b.Height = rowH - S(2);
                     b.Click += delegate { loadProfile(name); };
-                    list.Controls.Add(b);
+                    list.AddCard(b);
                 }
                 Controls.Add(list);
                 y += list.Height + S(6);
