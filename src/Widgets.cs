@@ -948,6 +948,29 @@ namespace OpenAE5
         public SmoothFlowPanel() { DoubleBuffered = true; }
     }
 
+    // A table cell that places a drop-down itself: centred in the row, at most 200 px wide (96 dpi). Leaving that to
+    // the table (anchors plus a MaximumSize) made the Smart Volume mode box vanish on a real Windows machine.
+    class ComboHost : SmoothPanel
+    {
+        readonly FlatCombo combo;
+
+        public ComboHost(FlatCombo combo)
+        {
+            this.combo = combo;
+            Dock = DockStyle.Fill;
+            Margin = new Padding(0);
+            Controls.Add(combo);
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int h = Theme.Px(32), left = Theme.Px(3);
+            int w = Math.Max(0, Math.Min(Width - 2 * left, Theme.Px(200)));
+            combo.SetBounds(left, (Height - h) / 2, w, h);
+        }
+    }
+
     class CardTable : TableLayoutPanel
     {
         int used;

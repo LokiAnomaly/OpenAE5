@@ -600,11 +600,6 @@ namespace OpenAE5
             l.TextAlign = ContentAlignment.MiddleLeft;
             FlatCombo cb = FillCombo(new FlatCombo(), modes);
             cb.AccessibleName = "Smart Volume mode";
-            // Same anchoring as the combos that work on every page, with the width capped instead of fixed: a combo that was
-            // anchored to the left only with a hard-coded Width collapsed to a hairline after scaling.
-            cb.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            cb.Margin = new Padding(3, (RowCombo - 32) / 2, 3, (RowCombo - 32) / 2);   // centre the 32 px combo in the row
-            cb.MaximumSize = new Size(200, 0);
             cb.SelectedIndexChanged += delegate
             {
                 UpdateSmartVolumeStrength();
@@ -616,7 +611,7 @@ namespace OpenAE5
             svMode = cb;
             appliers.Add(delegate(CardState s) { uint raw; if (s.TryRaw(feature, paramId, out raw)) SelectClamped(cb, raw); });
             t.Controls.Add(l, 0, row);
-            t.Controls.Add(cb, 1, row);
+            t.Controls.Add(new ComboHost(cb), 1, row);
             Reg(feature, l, cb);
         }
 

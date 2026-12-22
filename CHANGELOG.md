@@ -20,7 +20,7 @@ Not yet tested on real hardware or real Windows.
   name box and list selection with an accent bar, solid focus rings, short animations, contrast theme support.
 - Less flicker: cards and pages are double-buffered, and a refresh no longer blinks greyed-out controls.
 - **Screen readers:** sliders, drop-downs, switches and navigation report their names and values.
-- Fixes: Reset to defaults in Loud / Night mode; a failed profile load now returns to Direct Mode; profiles with
+- Fixes: the Smart Volume mode box was missing; Reset to defaults in Loud / Night mode; a failed profile load now returns to Direct Mode; profiles with
   brackets in the file name load; a refused write no longer leaves a control showing the wrong value; clicking an
   open drop-down closes it.
 
