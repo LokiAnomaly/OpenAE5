@@ -6,8 +6,6 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## 1.1.0 (unreleased)
 
-Not yet tested on real hardware or real Windows.
-
 - **Card access moved to its own thread.** A busy or refusing driver no longer freezes the windows, and every control
   is redrawn from what the card reports afterwards.
 - **Automatic profiles:** one per output, and one per running program (your previous settings come back when it closes).
