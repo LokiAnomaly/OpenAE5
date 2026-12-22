@@ -37,6 +37,7 @@ namespace OpenAE5
             this.setOutput = setOutput; this.toggleDirect = toggleDirect; this.toggleScout = toggleScout;
             this.loadProfile = loadProfile; this.openSettings = openSettings;
             FormBorderStyle = FormBorderStyle.None;
+            DoubleBuffered = true;
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;

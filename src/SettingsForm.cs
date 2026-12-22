@@ -155,9 +155,9 @@ namespace OpenAE5
                 cbRetain.Checked = s.Retain;
                 cbScout.Checked = s.Scout;
                 eqOutput = s.Output;
-                cbEqOn.Sub = s.Output == Card.Headphones ? "Headphones equalizer (each output has its own)"
-                           : s.Output == Card.Speakers ? "Speakers equalizer (each output has its own)" : "Equalizer of the active output";
-                cbEqOn.Invalidate();
+                string eqSub = s.Output == Card.Headphones ? "Headphones equalizer (each output has its own)"
+                             : s.Output == Card.Speakers ? "Speakers equalizer (each output has its own)" : "Equalizer of the active output";
+                if (cbEqOn.Sub != eqSub) { cbEqOn.Sub = eqSub; cbEqOn.Invalidate(); }
                 foreach (Action<CardState> a in appliers) a(s);
                 ShowDspTabs(s.Direct);
                 ShowAvailability(s);
@@ -668,8 +668,14 @@ namespace OpenAE5
         {
             refusedFx.Clear();
             refusedFx.AddRange(s.Refused);
+            // The last-effect-on switch and Smart Volume's Strength have rules of their own below. Set every control
+            // once: enabling it here and disabling it again a moment later made it blink on every refresh.
             foreach (KeyValuePair<uint, List<Control>> kv in fxControls)
-                foreach (Control c in kv.Value) c.Enabled = !refusedFx.Contains(kv.Key);
+                foreach (Control c in kv.Value)
+                {
+                    bool ruledBelow = (c is FlatCheck && acousticToggles.ContainsKey(kv.Key)) || (svStrength != null && Array.IndexOf(svStrength, c) >= 0);
+                    if (!ruledBelow) c.Enabled = !refusedFx.Contains(kv.Key);
+                }
             UpdateAcousticLock();
             UpdateSmartVolumeStrength();
         }
@@ -677,7 +683,7 @@ namespace OpenAE5
         // Bottom strip with one button.
         Panel ResetBar(string text, Action click)
         {
-            Panel bar = new Panel();
+            Panel bar = new SmoothPanel();
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
             Button b = NewButton(text, 160, click);

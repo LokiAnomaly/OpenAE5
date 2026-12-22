@@ -732,7 +732,7 @@ namespace OpenAE5
         // glyph: a code point of Segoe Fluent Icons / Segoe MDL2 Assets, e.g. "\uE767" (volume)
         public Panel AddPage(string name, string glyph)
         {
-            Panel p = new Panel();
+            Panel p = new SmoothPanel();
             p.Dock = DockStyle.Fill;
             p.Tag = "page";
             p.Visible = pages.Count == 0;
@@ -936,6 +936,18 @@ namespace OpenAE5
 
     // A group of setting rows on a rounded card (like the cards in the Windows 11 Settings app). Row heights are
     // fixed so the card knows its own height; Divider(row) adds a 2 px separator row under a row.
+    // Containers that paint into a buffer first. Without it a repaint clears the area on screen before drawing
+    // it again, which shows as flicker while a slider changes.
+    class SmoothPanel : Panel
+    {
+        public SmoothPanel() { DoubleBuffered = true; }
+    }
+
+    class SmoothFlowPanel : FlowLayoutPanel
+    {
+        public SmoothFlowPanel() { DoubleBuffered = true; }
+    }
+
     class CardTable : TableLayoutPanel
     {
         int used;
@@ -947,7 +959,7 @@ namespace OpenAE5
             Tag = "card";
             Padding = new Padding(12, 6, 12, 6);
             Margin = new Padding(0, 0, 0, 8);
-            SetStyle(ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         }
 
         // Adds a row of the given height and returns its index.
@@ -1027,7 +1039,7 @@ namespace OpenAE5
     // pushes the cards sideways (no horizontal bar, no jitter).
     class CardStack : Panel, IScrollSource
     {
-        readonly FlowLayoutPanel inner = new FlowLayoutPanel();
+        readonly FlowLayoutPanel inner = new SmoothFlowPanel();
         readonly FluentScrollBar bar;
         int offset, wheelRest;
 
@@ -1054,6 +1066,7 @@ namespace OpenAE5
         public CardStack(Padding content)
         {
             Dock = DockStyle.Fill;
+            DoubleBuffered = true;
             inner.FlowDirection = FlowDirection.TopDown;
             inner.WrapContents = false;
             inner.Padding = content;
