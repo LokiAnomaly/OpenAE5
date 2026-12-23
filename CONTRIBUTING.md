@@ -42,6 +42,10 @@ Command's own UI, as above, and don't write values by hand.
 ## Translating OpenAE5 (no programming needed)
 
 All interface text is in `lang/`, one file per language. `lang/en.lang` is the reference.
+You can send a pull request, or open an issue with the **Translation** template and attach your file
+(renamed to `.lang.txt` or zipped). The same template takes corrections and requests for a language.
+
+### Adding a language
 
 1. Copy `lang/en.lang` and name the copy after the language code: `fr.lang`, `pl.lang`, `pt-BR.lang`.
 2. Set `language.name` to the language's own name (it is what the language list shows).
@@ -49,6 +53,16 @@ All interface text is in `lang/`, one file per language. `lang/en.lang` is the r
    break. Save as UTF-8.
 4. To try it without building, put the file in a folder called `lang` next to `OpenAE5.exe` and restart the app.
 5. Run `build.cmd`. It checks every file and embeds it in the exe.
+
+### Updating an existing language
+
+1. Edit the file in `lang/`, for example `lang/de.lang`. Change only the text after `=`.
+2. To find texts that are not translated yet, run `build.cmd`: it lists the missing keys for each language.
+   Copy those lines from `en.lang` and translate them.
+3. Try and check it as above. For a small correction you don't need the file: name the key or the current text
+   in a **Translation** issue and give the better wording.
+
+### What the build checks
 
 The build **stops** on a broken line, an unknown or repeated key, wrong placeholders, a missing `language.name`,
 a file that is not UTF-8, or code that asks for a key `en.lang` lacks. A text you have **not translated** is only a
