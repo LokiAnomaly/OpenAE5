@@ -5,7 +5,7 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Windows 11 (WinUI) vertical scroll bar, and the frame that puts it on a stock TextBox or ListBox.
+// Windows 11 (WinUI) vertical scroll bar, and the frame that puts it on a ListBox or the log view.
 // Sizes, colours and timings follow WinUI's ScrollBar_themeresources.xaml:
 //   * 12 px lane; hidden while idle;
 //   * a 2 px indicator while the pointer moves over the content or the content scrolls;
@@ -308,21 +308,19 @@ namespace OpenAE5
         }
     }
 
-    // A rounded Windows 11 input frame around a multi-line TextBox or a ListBox, with a FluentScrollBar in place of
-    // the native one. The native bar stays enabled (wheel, keyboard and selection keep working as before) but is
-    // pushed outside a clipping panel, so it is never seen.
+    // A rounded Windows 11 input frame around a ListBox or a LogView, with a FluentScrollBar. A ListBox's native bar
+    // stays enabled (wheel, keyboard and selection keep working as before) but is pushed outside a clipping panel,
+    // so it is never seen.
     class ScrollFrame : Panel, IScrollSource
     {
         readonly Control content;
-        readonly Panel clip = new Panel();
+        readonly Panel clip = new SmoothPanel();
         readonly FluentScrollBar bar;
 
         public ScrollFrame(Control content)
         {
             this.content = content;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            TextBox tb = content as TextBox;
-            if (tb != null) tb.BorderStyle = BorderStyle.None;
             ListBox lb = content as ListBox;
             if (lb != null) { lb.BorderStyle = BorderStyle.None; lb.IntegralHeight = false; }
             content.Dock = DockStyle.None;
@@ -332,18 +330,12 @@ namespace OpenAE5
             Controls.Add(bar);
         }
 
-        // A layered child is composited as solid, which the native text box and list need on a Mica window.
-        protected override CreateParams CreateParams { get { return Mica.Layered(base.CreateParams); } }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Composite(this); }
-        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Mica.Composite(this); }
-
         // Called by Theme.Apply instead of the generic recolouring.
         public void Restyle(Color behind)
         {
             BackColor = behind;
             clip.BackColor = content.BackColor = bar.BackColor = Theme.Field;
             content.ForeColor = Theme.Text;
-            Mica.Composite(this);
             PerformLayout();
             Invalidate(true);
         }
@@ -355,34 +347,32 @@ namespace OpenAE5
             int w = Width - pad - lane - edge, h = Height - 2 * pad;
             if (w < 1 || h < 1) return;
             clip.SetBounds(pad, pad, w, h);
-            content.SetBounds(0, 0, w + SystemInformation.VerticalScrollBarWidth, h);
+            content.SetBounds(0, 0, content is ListBox ? w + SystemInformation.VerticalScrollBarWidth : w, h);
             bar.SetBounds(pad + w, edge, lane, Math.Max(1, Height - 2 * edge));
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(4)))
             {
-                using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
-                using (Pen pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, p);
+                using (SolidBrush b = new SolidBrush(Mica.Fill(g, Theme.Field))) g.FillPath(b, p);
+                using (Pen pen = new Pen(Mica.Stroke(g, Theme.Border), 1f)) g.DrawPath(pen, p);
             }
         }
 
-        // ---- IScrollSource: lines for a TextBox, items for a ListBox ----
+        // ---- IScrollSource: items for a ListBox; the log view counts its own rows ----
         public int ScrollPos
         {
             get
             {
                 ListBox lb = content as ListBox;
-                if (lb != null) return lb.TopIndex;
-                TextBox tb = (TextBox)content;
-                if (!tb.IsHandleCreated) return 0;
-                const int EM_GETFIRSTVISIBLELINE = 0x00CE;
-                try { return (int)NativeMethods.SendMessage(tb.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero); }
-                catch (Exception) { return 0; }
+                return lb != null ? lb.TopIndex : ((IScrollSource)content).ScrollPos;
             }
         }
 
@@ -391,8 +381,7 @@ namespace OpenAE5
             get
             {
                 ListBox lb = content as ListBox;
-                int line = lb != null ? lb.ItemHeight : TextRenderer.MeasureText("Ag", content.Font, Size.Empty, TextFormatFlags.NoPadding).Height;
-                return Math.Max(1, content.ClientSize.Height / Math.Max(1, line));
+                return lb != null ? Math.Max(1, lb.ClientSize.Height / Math.Max(1, lb.ItemHeight)) : ((IScrollSource)content).ViewSize;
             }
         }
 
@@ -401,10 +390,7 @@ namespace OpenAE5
             get
             {
                 ListBox lb = content as ListBox;
-                if (lb != null) return lb.Items.Count;
-                TextBox tb = (TextBox)content;
-                if (!tb.IsHandleCreated || tb.TextLength == 0) return 0;
-                return tb.GetLineFromCharIndex(tb.TextLength) + 1;   // counts wrapped lines
+                return lb != null ? lb.Items.Count : ((IScrollSource)content).ContentSize;
             }
         }
 
@@ -412,15 +398,9 @@ namespace OpenAE5
 
         public void ScrollTo(int pos)
         {
-            pos = Math.Max(0, Math.Min(Math.Max(0, ContentSize - ViewSize), pos));
             ListBox lb = content as ListBox;
-            if (lb != null) { if (lb.Items.Count > 0) lb.TopIndex = pos; }
-            else
-            {
-                int delta = pos - ScrollPos;
-                const int EM_LINESCROLL = 0x00B6;
-                if (delta != 0) try { NativeMethods.SendMessage(content.Handle, EM_LINESCROLL, IntPtr.Zero, (IntPtr)delta); } catch (Exception) { }
-            }
+            if (lb == null) ((IScrollSource)content).ScrollTo(pos);
+            else if (lb.Items.Count > 0) lb.TopIndex = Math.Max(0, Math.Min(Math.Max(0, ContentSize - ViewSize), pos));
             bar.Invalidate();
         }
     }

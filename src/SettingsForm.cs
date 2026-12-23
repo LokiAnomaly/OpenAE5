@@ -32,7 +32,7 @@ namespace OpenAE5
         readonly List<Action<CardState>> appliers = new List<Action<CardState>>();   // each shows one value of a snapshot
         Panel tpEq, tpFx, tpMic;
 
-        readonly TextBox logBox = new TextBox();
+        readonly LogView logBox = new LogView();
         readonly FlatRadio rbSpeakers = new FlatRadio();
         readonly FlatRadio rbHeadphones = new FlatRadio();
         readonly FlatCombo cbLineOut = new FlatCombo();
@@ -46,7 +46,7 @@ namespace OpenAE5
         readonly EqCurve curve = new EqCurve();
         readonly FlatCheck cbDirect = new FlatCheck();
         readonly FlatCheck cbScout = new FlatCheck();
-        readonly ListBox lbProfiles = new ListBox();
+        readonly ListBox lbProfiles = new GlassList();
         readonly TextBox tbProfile = new TextBox();
         readonly FlatCheck cbStartupProfile = new FlatCheck();
         readonly FlatCheck cbAutostart = new FlatCheck();
@@ -54,7 +54,7 @@ namespace OpenAE5
         readonly FlatCombo cbClick = new FlatCombo();
         readonly FlatCombo cbAutoSpeakers = new FlatCombo();
         readonly FlatCombo cbAutoHeadphones = new FlatCombo();
-        readonly ListBox lbApps = new ListBox();
+        readonly ListBox lbApps = new GlassList();
         readonly TextBox tbApp = new TextBox();
         readonly FlatCombo cbAppProfile = new FlatCombo();
         readonly HotkeyBox hkOutput = new HotkeyBox();
@@ -315,7 +315,6 @@ namespace OpenAE5
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.ItemHeight = Theme.Px(32);   // real pixels: DpiScaler does not scale item heights
             list.AccessibleName = name;
-            list.DrawItem += DrawListItem;
             list.Click += delegate { if (list.SelectedItem != null) AppLog.Action(list, "picked " + list.SelectedItem + " in"); };
             int r = t.NewRow(height);
             ScrollFrame frame = new ScrollFrame(list);
@@ -324,30 +323,6 @@ namespace OpenAE5
             t.Controls.Add(frame, 0, r);
             t.SetColumnSpan(frame, t.ColumnCount);
             return frame;
-        }
-
-        static void DrawListItem(object sender, DrawItemEventArgs e)
-        {
-            ListBox list = (ListBox)sender;
-            Graphics g = e.Graphics;
-            using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillRectangle(b, e.Bounds);
-            if (e.Index < 0 || e.Index >= list.Items.Count) return;
-            bool selected = (e.State & DrawItemState.Selected) != 0;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (selected)
-            {
-                RectangleF r = new RectangleF(e.Bounds.X + Theme.Px(2), e.Bounds.Y + 1, e.Bounds.Width - Theme.Px(4), e.Bounds.Height - 2);
-                using (GraphicsPath p = Theme.RoundRect(r, Theme.Px(4)))
-                {
-                    using (SolidBrush b = new SolidBrush(Theme.Hover)) g.FillPath(b, p);
-                    if (Theme.HighContrast) using (Pen pen = new Pen(Theme.Accent, 1f)) g.DrawPath(pen, p);
-                }
-                using (GraphicsPath pill = Theme.RoundRect(new RectangleF(e.Bounds.X + Theme.Px(5), e.Bounds.Y + (e.Bounds.Height - Theme.Px(16)) / 2f, Theme.Px(3), Theme.Px(16)), Theme.Px(2)))
-                using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pill);
-            }
-            TextRenderer.DrawText(g, list.Items[e.Index].ToString(), list.Font,
-                new Rectangle(e.Bounds.X + Theme.Px(16), e.Bounds.Y, e.Bounds.Width - Theme.Px(20), e.Bounds.Height), Theme.Text,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
 
         static FlatCombo FillCombo(FlatCombo cb, params object[] items)
@@ -1273,7 +1248,7 @@ namespace OpenAE5
         void OnLogLine(string line)
         {
             if (IsDisposed) return;
-            if (logBox.TextLength > 60000) FillLog(); else logBox.AppendText(line + "\r\n");
+            if (logBox.TextLength > 60000) FillLog(); else logBox.Append(line);
             if (tabs.Selected != LogPage && AppLog.LooksLikeError(line)) tabs.SetBadge(LogPage, true);
         }
 
@@ -1281,8 +1256,8 @@ namespace OpenAE5
         {
             string[] lines = AppLog.Lines;
             int from = Math.Max(0, lines.Length - 200);
-            logBox.Text = "";
-            for (int i = from; i < lines.Length; i++) logBox.AppendText(lines[i] + "\r\n");
+            logBox.Clear();
+            for (int i = from; i < lines.Length; i++) logBox.Append(lines[i]);
         }
 
         void BuildLogTab()
@@ -1292,10 +1267,6 @@ namespace OpenAE5
             body.Dock = DockStyle.Fill;
             body.Padding = new Padding(16, 2, 16, 8);
             body.Tag = "page";
-            logBox.Multiline = true;
-            logBox.ReadOnly = true;
-            logBox.ScrollBars = ScrollBars.Vertical;
-            logBox.WordWrap = true;
             logBox.AccessibleName = L.T("nav.log");
             try { logBox.Font = new Font("Consolas", 9.5f); } catch (Exception) { }
             ScrollFrame logFrame = new ScrollFrame(logBox);
@@ -1308,7 +1279,7 @@ namespace OpenAE5
             bar.Height = 48;
             Button copy = NewButton(L.T("log.copy"), 120, delegate
             {
-                try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.Text); }
+                try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.AllText); }
                 catch (Exception ex) { Say("Could not copy the log: " + ex.Message); }
             });
             Button clear = NewButton(L.T("log.clear"), 96, delegate { AppLog.Clear(); logBox.Clear(); });

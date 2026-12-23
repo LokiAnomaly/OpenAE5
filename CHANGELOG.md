@@ -6,6 +6,9 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## 1.1.0 (23.12.2026)
 
+- Fix: the log and the program list and name box stayed dark after switching to the light theme on another page.
+- Text boxes and lists are now translucent like the rest of the window. A text box turns solid while you type in it.
+  The log selects whole lines (drag, Ctrl+A, Ctrl+C) rather than single characters.
 - **Mica across the settings window** (Windows 11 22H2 or later): navigation, header and page background now show
   the backdrop, and the cards are a light wash over it. Drop-down lists use Acrylic. Earlier versions only had it on the title bar. `mica=off` in `ui.txt` turns it off.
   Not yet checked on real Windows.

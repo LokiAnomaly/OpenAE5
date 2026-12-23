@@ -10,8 +10,9 @@
 //  - every owner-drawn control on the window paints into a 32-bit buffer that keeps the alpha channel: the page is
 //    fully transparent and the cards are a translucent wash over the backdrop;
 //  - control fills and outlines are translucent too (see Fill and Stroke);
-//  - the native text boxes and lists cannot paint with alpha, so their frames are layered child windows, which
-//    Windows blends with the backdrop as a whole (text included, so only slightly).
+//  - the lists paint through the same buffer (see GlassList), and the log is our own control (LogView);
+//  - a native text box cannot paint with alpha. Its text is drawn by the frame around it, and while it has the
+//    keyboard the real box is shown in a solid, layered child window (EditHost), as Windows 11 does.
 // "mica=off" in ui.txt turns it off. Contrast themes, Windows 10 and early Windows 11 get the solid window.
 
 using System;
@@ -82,26 +83,24 @@ namespace OpenAE5
             return cp;
         }
 
-        // For a layered frame around a native control: blend it with the backdrop and round off its corners.
-        // The alpha covers the whole window, text included, so it stays high enough for text to be easy to read.
+        // For the layered window around a native text box: fully opaque, with rounded corners.
         public static void Composite(Control c)
         {
             if (!Supported || !c.IsHandleCreated) return;
-            byte alpha = (byte)(!Active ? 255 : Theme.Dark ? 200 : 225);
-            SetLayeredWindowAttributes(c.Handle, 0, alpha, 2);   // LWA_ALPHA
+            SetLayeredWindowAttributes(c.Handle, 0, 255, 2);   // LWA_ALPHA
             Region old = c.Region;
             if (!Active || c.Width < 8 || c.Height < 8) c.Region = null;
-            else using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, c.Width, c.Height), Theme.Px(4))) c.Region = new Region(p);
+            else using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, c.Width, c.Height), Theme.Px(3))) c.Region = new Region(p);
             if (old != null) old.Dispose();
         }
 
-        // Whether this control has to paint with alpha: it sits on the settings window, outside any layered frame.
+        // Whether this control has to paint with alpha: it sits on the settings window, outside the solid editor.
         public static bool On(Control c)
         {
             if (!Active) return false;
             for (; c != null; c = c.Parent)
             {
-                if (c is InputFrame || c is ScrollFrame) return false;
+                if (c is EditHost) return false;
                 if (c is SettingsForm || c is QuickPanel || c is MicaForm) return true;
             }
             return false;
@@ -167,12 +166,26 @@ namespace OpenAE5
         // Controls clear to a solid colour; inside the alpha buffer the backdrop is already there.
         public static void Clear(Graphics g, Color colour) { if (g != buffer) g.Clear(colour); }
 
-        // What lies behind a control: the card wash inside a card, nothing on the page itself.
-        static Color Behind(Control c)
+        // The wash of a text box or list, on top of whatever is under it.
+        public static Color FieldFill { get { return Color.FromArgb(Theme.Dark ? 15 : 179, Color.White); } }
+
+        static Color Over(Color top, Color under)
         {
+            int rest = under.A * (255 - top.A) / 255, a = top.A + rest;
+            if (a == 0) return Color.Transparent;
+            return Color.FromArgb(a, (top.R * top.A + under.R * rest) / a, (top.G * top.A + under.G * rest) / a, (top.B * top.A + under.B * rest) / a);
+        }
+
+        // What lies behind a control: the card wash inside a card, the field wash inside a frame, nothing on the page itself.
+        public static Color Behind(Control c)
+        {
+            bool framed = false;
             for (Control p = c.Parent; p != null; p = p.Parent)
-                if (p is CardTable) return CardFill;
-            return Color.Transparent;
+            {
+                if (p is InputFrame || p is ScrollFrame) framed = true;
+                if (p is CardTable) return framed ? Over(FieldFill, CardFill) : CardFill;
+            }
+            return framed ? FieldFill : Color.Transparent;
         }
 
         // For a paint method: on Mica, runs it again into an alpha buffer and returns true.

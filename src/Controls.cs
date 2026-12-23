@@ -33,59 +33,117 @@ namespace OpenAE5
         }
     }
 
+    // The solid window a native text box lives in on a Mica window: GDI text has no alpha, so on the glass itself
+    // it would not be readable.
+    class EditHost : Panel
+    {
+        protected override CreateParams CreateParams { get { return Mica.Layered(base.CreateParams); } }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Composite(this); }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Mica.Composite(this); }
+    }
+
     // Windows 11 text box: rounded outline, accent line under it while it has the keyboard.
+    // On Mica the box is translucent like the other controls and draws the text itself; the native TextBox appears
+    // (solid, as in Windows 11) only while the box has the keyboard.
     class InputFrame : Panel
     {
         readonly TextBox box;
+        readonly EditHost host = new EditHost();
 
         public InputFrame(TextBox box)
         {
             this.box = box;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, Mica.Supported);
+            TabStop = Mica.Active;
+            AccessibleRole = AccessibleRole.Text;
             box.BorderStyle = BorderStyle.None;
             box.GotFocus += delegate { Invalidate(); };
             box.LostFocus += delegate { Invalidate(); };
-            Controls.Add(box);
+            box.TextChanged += delegate { Invalidate(); };
+            host.Visible = !Mica.Active;
+            host.Controls.Add(box);
+            Controls.Add(host);
             Height = 32;
-            Click += delegate { box.Focus(); };
         }
 
-        // A layered child is composited as solid, which the native text box needs on a Mica window.
-        protected override CreateParams CreateParams { get { return Mica.Layered(base.CreateParams); } }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Composite(this); }
-        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Mica.Composite(this); }
+        void StartEditing()
+        {
+            if (!host.Visible)
+            {
+                host.Visible = true;
+                host.Invalidate(true);
+                box.SelectionStart = box.TextLength;
+            }
+            TabStop = false;   // otherwise Shift+Tab from the box would land here and jump straight back
+            box.Focus();
+        }
+
+        protected override void OnEnter(EventArgs e)
+        {
+            base.OnEnter(e);
+            // Focus cannot be moved from inside the Enter event, so this runs right after it.
+            if (Mica.Active && !host.Visible && IsHandleCreated) BeginInvoke((MethodInvoker)StartEditing);
+        }
+
+        protected override void OnLeave(EventArgs e)
+        {
+            base.OnLeave(e);
+            if (!Mica.Active) return;
+            host.Visible = false;
+            TabStop = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            StartEditing();
+        }
 
         // Called by Theme.Apply instead of the generic recolouring.
         public void Restyle(Color behind)
         {
             BackColor = behind;
-            box.BackColor = Theme.Field;
+            host.BackColor = box.BackColor = Theme.Field;
             box.ForeColor = Theme.Text;
-            Mica.Composite(this);
+            host.Visible = !Mica.Active || box.Focused;
+            TabStop = Mica.Active && !box.Focused;
+            Mica.Composite(host);
             PerformLayout();
-            Invalidate();
+            Invalidate(true);
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
-            int pad = Theme.Px(10);
-            if (box != null) box.SetBounds(pad, Math.Max(0, (Height - box.PreferredHeight) / 2), Math.Max(1, Width - 2 * pad), box.PreferredHeight);
+            if (box == null || host == null) return;
+            int pad = Theme.Px(10), edge = Theme.Px(3);
+            host.SetBounds(edge, 1, Math.Max(1, Width - 2 * edge), Math.Max(1, Height - 1 - Theme.Px(3)));
+            box.SetBounds(pad - edge, Math.Max(0, (Height - box.PreferredHeight) / 2 - 1), Math.Max(1, Width - 2 * pad), box.PreferredHeight);
         }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(4)))
             {
-                using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
-                using (Pen pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, p);
+                using (SolidBrush b = new SolidBrush(box.Focused ? Theme.Field : Mica.Fill(g, Theme.Field))) g.FillPath(b, p);
+                using (Pen pen = new Pen(Mica.Stroke(g, Theme.Border), 1f)) g.DrawPath(pen, p);
             }
             float h = box.Focused ? 2f : 1f;
-            using (SolidBrush b = new SolidBrush(box.Focused ? Theme.Accent : Theme.Strong))
+            Color line = box.Focused ? Theme.Accent : Theme.Strong;
+            if (!box.Focused && Mica.Buffering(g)) line = Color.FromArgb(Theme.Dark ? 139 : 114, Theme.Dark ? Color.White : Color.Black);
+            using (SolidBrush b = new SolidBrush(line))
                 g.FillRectangle(b, Theme.Px(3), Height - h, Width - 2 * Theme.Px(3), h);
+            if (!host.Visible)
+                Mica.Text(g, box.Text, box.Font, new Rectangle(Theme.Px(10), 0, Math.Max(1, Width - 2 * Theme.Px(10)), Height - 2), Theme.Text,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
     }
 
