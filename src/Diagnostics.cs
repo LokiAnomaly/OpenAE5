@@ -192,6 +192,10 @@ namespace OpenAE5
         internal static string Redact(string text)
         {
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}", "{GUID-REDACTED}");
+            // Some card values hold endpoint ids ({0.0.x.00000000}.{GUID}), shown as UTF-16 bytes and as text that is
+            // often cut off mid-GUID. Drop everything from the start of the id: "{0." in bytes, then in the text.
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"7b 00 30 00 2e 00[0-9a-f .]*", "<endpoint id redacted> ");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"u""\{0\.0\.[^""\r\n]*""?", "u\"<endpoint id redacted>\"");
             string[] lines = text.Split(new char[] { '\n' }, StringSplitOptions.None);
             for (int i = 0; i < lines.Length; i++)
             {

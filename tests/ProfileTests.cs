@@ -373,6 +373,10 @@ static class T {
     string red = Diagnostics.Redact("PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\4&abc&0&0001\nUSB\\VID_041E&PID_0001");
     Ok(red == "PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\<redacted>\nUSB\\VID_041E&PID_0001", "redaction keeps the card's ids and hides only instance serials: " + red);
 
+    // a variable-size value as in the AE-7 dump: the id is in the bytes and, cut off, in the text
+    string val = Diagnostics.Redact("  [0] size=177 hex=41 00 00 00 7b 00 30 00 2e 00 30 00 2e 00 31 00 ... text=u\"mic1\" | u\"{0.0.1.00000000}.{f922e47a-58e2\nnext line");
+    Ok(val == "  [0] size=177 hex=41 00 00 00 <endpoint id redacted> text=u\"mic1\" | u\"<endpoint id redacted>\"\nnext line", "redaction removes endpoint ids inside card values: " + val);
+
     // --- language files ---
     var problems = new List<string>();
     var parsed = LangFile.Parse("\uFEFF# c\r\nlanguage.name = X\r\na.b = one\\ntwo \r\na.c = %APPDATA%\\\\x\r\n", problems);
