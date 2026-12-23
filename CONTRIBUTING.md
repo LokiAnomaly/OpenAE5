@@ -78,8 +78,8 @@ Please look at every page afterwards: a text that is much longer than the Englis
 | `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |
 
 To support a new model once its dump is mapped: add its ids to `Com.cs`, show or hide controls by
-which parameters its dump contains, and extend `Card.FindEndpoint` if its output isn't named
-"Speakers (... AE-5 ...)". Please keep the code buildable with the C# compiler that ships with Windows
+which parameters its dump contains, and add its model name to `Card.Models` so that
+`Card.FindEndpoint` recognises its speaker output. Please keep the code buildable with the C# compiler that ships with Windows
 (`build.cmd`, C# 5), so nobody needs to install an SDK.
 
 ## Help wanted: speaker calibrator

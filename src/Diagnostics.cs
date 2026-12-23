@@ -187,8 +187,9 @@ namespace OpenAE5
         }
 
         // Masks hardware identifiers before the report is written: GUIDs anywhere, and the
-        // instance serial (last backslash segment) of PCI/HDAUDIO/USB device paths.
-        static string Redact(string text)
+        // instance serial (last backslash segment) of PCI/HDAUDIO/USB device paths. A line with only
+        // "bus\device id" has no serial and keeps the id: it says which card model the report is from.
+        internal static string Redact(string text)
         {
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}", "{GUID-REDACTED}");
             string[] lines = text.Split(new char[] { '\n' }, StringSplitOptions.None);
@@ -197,7 +198,7 @@ namespace OpenAE5
                 if (lines[i].StartsWith("PCI\\") || lines[i].StartsWith("HDAUDIO\\") || lines[i].StartsWith("USB\\"))
                 {
                     int cut = lines[i].LastIndexOf('\\');
-                    if (cut > 0) lines[i] = lines[i].Substring(0, cut + 1) + "<redacted>";
+                    if (cut > lines[i].IndexOf('\\')) lines[i] = lines[i].Substring(0, cut + 1) + "<redacted>";
                 }
             }
             return string.Join("\n", lines);
@@ -219,7 +220,8 @@ namespace OpenAE5
             catch (Exception ex) { sb.AppendLine(bus + ": " + ex.Message); }
         }
 
-        // Lists active render endpoints with their name strings; returns the id of a likely Creative "Speakers" endpoint.
+        // Lists active render endpoints with their name strings; returns the id of a likely Creative speaker endpoint
+        // (also of a Sound Blaster model the app does not know yet).
         static string AppendEndpoints(StringBuilder sb)
         {
             string guess = null;
@@ -238,25 +240,21 @@ namespace OpenAE5
                             int stateInt;
                             try { stateInt = Convert.ToInt32(state); } catch (Exception) { continue; }   // one bad endpoint must not kill the whole list
                             if (state == null || stateInt != 1) continue;
+                            List<string> all = new List<string>();
+                            int formFactor;
+                            Card.ReadEndpoint(k, all, out formFactor);
                             List<string> strings = new List<string>();
-                            using (RegistryKey props = k.OpenSubKey("Properties"))
-                            {
-                                if (props != null)
-                                    foreach (string vn in props.GetValueNames())
-                                    {
-                                        string s = props.GetValue(vn) as string;
-                                        if (s != null && s.Length > 0 && s.Length < 80 && s.IndexOf('{') < 0 && s.IndexOf('\\') < 0 && !strings.Contains(s)) strings.Add(s);
-                                    }
-                            }
+                            foreach (string s in all)
+                                if (s.Length > 0 && s.Length < 80 && s.IndexOf('{') < 0 && s.IndexOf('\\') < 0 && !strings.Contains(s)) strings.Add(s);
                             string id = "{0.0.0.00000000}." + name;
-                            sb.AppendLine(id + "  " + string.Join(" | ", strings.ToArray()));
+                            sb.AppendLine(id + "  " + string.Join(" | ", strings.ToArray()) + "  [form factor " + formFactor + "]");
                             bool creative = false, speakers = false;
                             foreach (string s in strings)
                             {
                                 if (s.IndexOf("Sound Blaster", StringComparison.OrdinalIgnoreCase) >= 0) creative = true;
                                 if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) speakers = true;
                             }
-                            if (creative && speakers && guess == null) guess = id;
+                            if (creative && (speakers || formFactor == Card.SpeakersFormFactor) && guess == null) guess = id;
                         }
                     }
                 }

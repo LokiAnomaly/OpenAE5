@@ -9,6 +9,11 @@ tested on hardware; other models are detected by name and their feature support 
 An earlier build of this version was tried on an AE-5 Plus; the translation support below was added afterwards and
 has not been run on real Windows yet.
 
+- **AE-7 and non-English Windows:** the card is now found when Windows names its output something other than
+  "Speakers" (reported from an AE-7 on a Polish system, where it is "Głośniki"). Not yet tried on an AE-7.
+- Fix: `--dump --redact` removed the card's whole hardware id instead of only the instance serial.
+- Fix: `--dump` looked for the driver package in `Windows\DriverStore` instead of `Windows\System32\DriverStore`.
+
 - **Translations:** all interface text lives in `lang\*.lang`, checked and embedded by `build.cmd`. German is included.
   A language setting appears on the Profiles page when a translation is available. The log stays in English.
 

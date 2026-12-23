@@ -254,7 +254,8 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | --- | --- |
 | **AE-5 Plus** | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
 | AE-5 | Matched by name only — untested |
-| AE-7, AE-9, AE-3 | Matched by name only — untested |
+| AE-7 | Found by name and speaker form factor, on any Windows language — controls not yet tested on hardware |
+| AE-9, AE-3 | Matched by name only — untested |
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-model status and release notes.
 

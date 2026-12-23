@@ -141,7 +141,8 @@ namespace OpenAE5
 
         public static void Append(StringBuilder sb)
         {
-            string repo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "DriverStore", "FileRepository");
+            // System32\DriverStore is exempt from WOW64 redirection, so this 32-bit process reads the real folder.
+            string repo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "DriverStore", "FileRepository");
             try
             {
                 foreach (string dir in Directory.GetDirectories(repo))

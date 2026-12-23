@@ -686,18 +686,67 @@ namespace OpenAE5
             return Step<bool>("reading Direct Mode", GetDirectMode);
         }
 
-        // Finds the active render endpoint called "Speakers (... AE-5 ...)" via the MMDevices registry key.
-        // Returns an id like {0.0.0.00000000}.{GUID}, or null.
         // Cards the driver package covers. Only the AE-5 Plus is tested; the rest are matched by name so owners can send a --dump.
         static readonly string[] Models = { "AE-5", "AE-7", "AE-9", "AE-3" };
         public static string ModelName = "AE-5";
 
+        // Windows translates the output's name ("Speakers" is "Głośniki" in Polish, "Lautsprecher" in German), but not
+        // its form factor (PKEY_AudioEndpoint_FormFactor), so that is what identifies the speaker output on those systems.
+        const string FormFactorValue = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0";
+        public const int SpeakersFormFactor = 1;   // the others include 3 headphones and 8 S/PDIF
+
+        public enum EndpointMatch { None, ByFormFactor, ByName }
+
+        // Is this the speaker output of a card we know? `strings` are the string values of the endpoint's properties,
+        // `formFactor` is -1 if unknown. ByName (the English name) wins over ByFormFactor when both exist.
+        public static EndpointMatch MatchEndpoint(IEnumerable<string> strings, int formFactor, out string model)
+        {
+            model = null;
+            bool isSpeakers = false, together = false;
+            foreach (string s in strings)
+            {
+                if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) isSpeakers = true;
+                // Device paths and property keys are full of GUIDs, where "AE-9" and the like can appear by chance.
+                if (s.IndexOf('{') >= 0 || s.IndexOf('\\') >= 0) continue;
+                foreach (string m in Models)
+                {
+                    if (s.IndexOf(m, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (model == null) model = m;
+                    if (s.IndexOf("Speakers", StringComparison.OrdinalIgnoreCase) >= 0) together = true;
+                }
+            }
+            if (model == null) return EndpointMatch.None;
+            if (together || isSpeakers) return EndpointMatch.ByName;
+            return formFactor == SpeakersFormFactor ? EndpointMatch.ByFormFactor : EndpointMatch.None;
+        }
+
+        // The string values and form factor of one MMDevices endpoint key. False if it has no properties.
+        internal static bool ReadEndpoint(RegistryKey endpointKey, List<string> strings, out int formFactor)
+        {
+            formFactor = -1;
+            using (RegistryKey props = endpointKey.OpenSubKey("Properties"))
+            {
+                if (props == null) return false;
+                foreach (string vn in props.GetValueNames())
+                {
+                    object v = props.GetValue(vn);
+                    string s = v as string;
+                    if (s != null) strings.Add(s);
+                    else if (v is int && vn.Equals(FormFactorValue, StringComparison.OrdinalIgnoreCase)) formFactor = (int)v;
+                }
+            }
+            return true;
+        }
+
+        // Finds the active render endpoint of the card's speaker output via the MMDevices registry key.
+        // Returns an id like {0.0.0.00000000}.{GUID}, or null.
         public static string FindEndpoint()
         {
             using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             using (RegistryKey render = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"))
             {
                 if (render == null) return null;
+                string fallback = null, fallbackModel = null;
                 foreach (string name in render.GetSubKeyNames())
                 {
                     using (RegistryKey k = render.OpenSubKey(name))
@@ -707,27 +756,19 @@ namespace OpenAE5
                         int stateInt;
                         try { stateInt = Convert.ToInt32(state); } catch (Exception) { continue; }
                         if (state == null || stateInt != 1) continue; // 1 = active
-                        using (RegistryKey props = k.OpenSubKey("Properties"))
-                        {
-                            if (props == null) continue;
-                            string model = null; bool isSpeakers = false; bool together = false;
-                            foreach (string vn in props.GetValueNames())
-                            {
-                                string s = props.GetValue(vn) as string;
-                                if (s == null) continue;
-                                foreach (string m in Models)
-                                {
-                                    if (model == null && s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0) model = m;
-                                    if (s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0 && s.IndexOf("Speakers", StringComparison.OrdinalIgnoreCase) >= 0) together = true;
-                                }
-                                if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) isSpeakers = true;
-                            }
-                            if (together || (model != null && isSpeakers)) { ModelName = model; return "{0.0.0.00000000}." + name; }
-                        }
+                        List<string> strings = new List<string>();
+                        int formFactor;
+                        if (!ReadEndpoint(k, strings, out formFactor)) continue;
+                        string model;
+                        EndpointMatch match = MatchEndpoint(strings, formFactor, out model);
+                        string id = "{0.0.0.00000000}." + name;
+                        if (match == EndpointMatch.ByName) { ModelName = model; return id; }
+                        if (match == EndpointMatch.ByFormFactor && fallback == null) { fallback = id; fallbackModel = model; }
                     }
                 }
+                if (fallback != null) ModelName = fallbackModel;
+                return fallback;
             }
-            return null;
         }
     }
 }

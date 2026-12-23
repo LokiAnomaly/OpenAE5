@@ -209,5 +209,5 @@ error.unreadable_load = Profil nicht geladen: Die Karte meldet die aktuellen Wer
 app.needs_32bit = OpenAE5 muss als 32-Bit-Prozess laufen (der COM-Server der Soundkarte ist nur 32-Bit).
 app.help = OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   OpenAE5-dump.txt auf den Desktop schreiben\n  --watch [endpoint-id]             mitschreiben, was eine andere App an die Karte sendet\n  --debug                           jede Aktion und jeden Schreibzugriff in app.log festhalten\n  --version                         Version anzeigen\n\nOhne Argumente sucht OpenAE5 die Karte selbst und läuft im Infobereich.
 app.unknown_option = Unbekannte Option {0}. OpenAE5.exe --help zeigt die Liste.
-app.no_card = Kein aktiver „Lautsprecher“-Endpunkt einer AE-5, AE-7, AE-9 oder AE-3 gefunden.\n\nÜbergib die Endpunkt-ID als Argument, z. B.\nOpenAE5.exe "{0}"
+app.no_card = Keine aktive Lautsprecherausgabe einer AE-5, AE-7, AE-9 oder AE-3 gefunden.\n\nÜbergib die Endpunkt-ID als Argument, z. B.\nOpenAE5.exe "{0}"
 app.crash = In OpenAE5 ist ein unerwarteter Fehler aufgetreten, die App läuft weiter:\n\n{0}\n\nDetails stehen in %APPDATA%\\OpenAE5\\crash.log. Bitte häng die Datei an die Fehlermeldung an.

@@ -360,6 +360,20 @@ static class T {
     Ok(Hardware.Subsystem("VEN_1102&DEV_0011") == "" && Hardware.Subsystem("SUBSYS_zzzz1102") == "" && Hardware.Subsystem(null) == "", "no subsystem in a short or odd id");
     Ok(Hardware.ProductName("0051") == "Sound BlasterX AE-5" && Hardware.ProductName("0191") == "Sound BlasterX AE-5 Plus" && Hardware.ProductName("9999") == null, "AE-5 and AE-5 Plus told apart");
 
+    // --- finding the card's speaker output ---
+    string m;
+    // the strings of a real AE-7 dump from a Polish Windows
+    var ae7 = new[] { "Głośniki", "Sound Blaster AE-7", "oem153.inf", "SoundCore3D.NTAMD64", "HDAUDIO" };
+    Ok(Card.MatchEndpoint(ae7, 1, out m) == Card.EndpointMatch.ByFormFactor && m == "AE-7", "AE-7 speakers found when Windows is not English");
+    Ok(Card.MatchEndpoint(ae7, -1, out m) == Card.EndpointMatch.None && Card.MatchEndpoint(ae7, 8, out m) == Card.EndpointMatch.None, "unknown form factor and S/PDIF are not taken for speakers");
+    Ok(Card.MatchEndpoint(new[] { "Speakers", "Sound BlasterX AE-5 Plus" }, -1, out m) == Card.EndpointMatch.ByName && m == "AE-5", "English name still matches without a form factor");
+    Ok(Card.MatchEndpoint(new[] { "Line", "Realphones System-Wide" }, 1, out m) == Card.EndpointMatch.None, "another device's speakers are not taken");
+    Ok(Card.MatchEndpoint(new[] { "Speakers", "Realtek Audio", "{1}.ROOT\\X\\{0000AE-9000}" }, 1, out m) == Card.EndpointMatch.None, "a model name inside a GUID or device path does not count");
+
+    // --- redacted dumps ---
+    string red = Diagnostics.Redact("PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\4&abc&0&0001\nUSB\\VID_041E&PID_0001");
+    Ok(red == "PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\<redacted>\nUSB\\VID_041E&PID_0001", "redaction keeps the card's ids and hides only instance serials: " + red);
+
     // --- language files ---
     var problems = new List<string>();
     var parsed = LangFile.Parse("\uFEFF# c\r\nlanguage.name = X\r\na.b = one\\ntwo \r\na.c = %APPDATA%\\\\x\r\n", problems);
