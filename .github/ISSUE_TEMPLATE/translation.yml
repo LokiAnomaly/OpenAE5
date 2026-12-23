@@ -1,0 +1,51 @@
+name: Translation
+description: Add a new language, or correct or complete an existing one
+title: "[Translation] <language>"
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! No programming is needed. The steps are in CONTRIBUTING.md in this repository (section "Translating OpenAE5").
+        If you only want to report a wrong text, you don't need to attach a file.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would you like to do?
+      options:
+        - Add a new language
+        - Update or correct an existing language
+        - Ask for a language (someone else would have to translate it)
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language and code
+      placeholder: Polish (pl), Portuguese of Brazil (pt-BR)
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: Language file
+      description: GitHub may not accept a `.lang` attachment, so rename it (for example `pl.lang` to `pl.lang.txt`) or zip it, then drag it into this box.
+  - type: textarea
+    id: changes
+    attributes:
+      label: Texts to change (for corrections)
+      description: "One per line: the key or the current text, the new text, and why."
+      placeholder: "output.gain_low: current text -> better text (reason)"
+  - type: dropdown
+    id: checked
+    attributes:
+      label: Have you seen the translation in the app?
+      options:
+        - "Yes, I looked at every page"
+        - "Partly"
+        - "No"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: For example texts that are cut off (a screenshot helps) or terms you were unsure about.
