@@ -9,6 +9,9 @@ tested on hardware; other models are detected by name and their feature support 
 An earlier build of this version was tried on an AE-5 Plus; the translation support below was added afterwards and
 the translations have not been checked on real Windows yet.
 
+- **Mica across the settings window** (Windows 11 22H2 or later): navigation, header and page background now show
+  the backdrop, and the cards are a light wash over it. Drop-down lists use Acrylic. Earlier versions only had it on the title bar. `mica=off` in `ui.txt` turns it off.
+  Not yet checked on real Windows.
 - **AE-7 and non-English Windows:** the speaker output is now found by model name and connector type,
   no longer by the English name "Speakers" (reported from an AE-7 on a Polish system, where it is "Głośniki").
   An AE-7 owner reports the card recognised and the features working.

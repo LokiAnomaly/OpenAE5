@@ -26,9 +26,12 @@ namespace OpenAE5
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(BackColor);
+            if (Mica.Redirect(this, e, OnPaint)) return;
+            Mica.Clear(e.Graphics, BackColor);
             if (string.IsNullOrEmpty(Text)) return;
             Rectangle area = new Rectangle(Padding.Left, Padding.Top, Math.Max(1, Width - Padding.Horizontal), Math.Max(1, Height - Padding.Vertical));
             ContentAlignment a = TextAlign;
@@ -42,7 +45,7 @@ namespace OpenAE5
             bool fits = TextRenderer.MeasureText(Text, Font).Width <= area.Width || Text.IndexOf(' ') < 0;
             if (fits) f |= TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | (top ? TextFormatFlags.Top : bottom ? TextFormatFlags.Bottom : TextFormatFlags.VerticalCenter);
             else f |= TextFormatFlags.WordBreak | TextFormatFlags.Top;   // long text wraps from the top
-            TextRenderer.DrawText(e.Graphics, Text, Font, area, Enabled ? ForeColor : Theme.Muted, f);
+            Mica.Text(e.Graphics, Text, Font, area, Enabled ? ForeColor : Theme.Muted, f);
         }
     }
 
@@ -132,10 +135,13 @@ namespace OpenAE5
             SetValue(min + (int)Math.Round(t * (max - min)));
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color fill = Enabled ? Theme.Accent : Theme.Muted;
             using (GraphicsPath track = Theme.RoundRect(Span(Start, Start + Length), 2))
@@ -326,20 +332,23 @@ namespace OpenAE5
         public object SelectedItem { get { return selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null; } }
         public event EventHandler SelectedIndexChanged;
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(Theme.Field);
+            Mica.Clear(g, Theme.Field);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
             {
-                using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, gp);
+                using (SolidBrush b = new SolidBrush(Mica.Fill(g, Theme.Field))) g.FillPath(b, gp);
                 Color edge = !Enabled ? Theme.CardEdge : DroppedDown ? Theme.Accent : Theme.Border;
-                using (Pen p = new Pen(edge, 1f)) g.DrawPath(p, gp);
+                using (Pen p = new Pen(Mica.Stroke(g, edge), 1f)) g.DrawPath(p, gp);
             }
             if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(1.5f, 1.5f, Width - 3, Height - 3), 3);
             if (selectedIndex >= 0 && selectedIndex < items.Count)
-                TextRenderer.DrawText(g, items[selectedIndex].ToString(), Font,
+                Mica.Text(g, items[selectedIndex].ToString(), Font,
                     new Rectangle(Theme.Px(12), 0, Math.Max(1, Width - Theme.Px(12) - Theme.Px(32)), Height),
                     Enabled ? Theme.Text : Theme.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -408,8 +417,12 @@ namespace OpenAE5
     class FlatComboPopup : Form
     {
         readonly FlatCombo owner;
+        readonly bool glass;   // Acrylic behind the list
         int hover = -1;
         bool closing;
+
+        // While an Acrylic list is open, its window keeps looking active, so its Mica does not turn solid.
+        internal static bool HoldsActivation;
 
         int ItemH { get { return Theme.Px(32); } }
         int Pad { get { return Theme.Px(6); } }
@@ -417,6 +430,7 @@ namespace OpenAE5
         public FlatComboPopup(FlatCombo o)
         {
             owner = o;
+            glass = Mica.On(o);
             hover = o.SelectedIndex;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -425,13 +439,20 @@ namespace OpenAE5
             BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             Font = o.Font;
-            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.OptimizedDoubleBuffer, !glass);
             Width = Math.Max(o.Width, Theme.Px(160));
             Height = Pad * 2 + o.Items.Count * ItemH;
             if (!Theme.Win11)   // Windows 11 rounds (and shadows) the window itself
                 using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), Theme.Px(6)))
                     Region = new Region(p);
-            Deactivate += delegate { if (!closing) owner.Dismissed(); ClosePopup(); };   // a click anywhere else dismisses it
+            Deactivate += delegate
+            {
+                bool elsewhere = !closing;
+                if (elsewhere) owner.Dismissed();
+                ClosePopup();
+                if (elsewhere && glass) ReleaseActivation(owner.FindForm());
+            };   // a click anywhere else dismisses it
         }
 
         protected override CreateParams CreateParams
@@ -444,7 +465,22 @@ namespace OpenAE5
             }
         }
 
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Theme.RoundCorners(Handle); }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.RoundCorners(Handle);
+            if (glass) Mica.Acrylic(this);
+        }
+
+        // The click went to another program: let the window under the list look inactive after all.
+        static void ReleaseActivation(Form f)
+        {
+            if (f == null || !f.IsHandleCreated) return;
+            f.BeginInvoke((MethodInvoker)delegate
+            {
+                if (!f.IsDisposed && Form.ActiveForm != f) NativeMethods.SendMessage(f.Handle, 0x0086, IntPtr.Zero, IntPtr.Zero);   // WM_NCACTIVATE
+            });
+        }
 
         public void ShowPopup()
         {
@@ -453,14 +489,23 @@ namespace OpenAE5
             int top = b.Bottom + 4;
             if (top + Height > wa.Bottom) top = b.Top - Height - 4;   // open upwards near the bottom of the screen
             Location = new Point(b.X, Math.Max(wa.Top, top));
-            Motion.FadeIn(this);
-            Show();
+            if (glass)
+            {
+                HoldsActivation = true;
+                Show(owner.FindForm());   // no fade: window opacity would switch the backdrop off
+            }
+            else
+            {
+                Motion.FadeIn(this);
+                Show();
+            }
         }
 
         public void ClosePopup()
         {
             if (closing) return;
             closing = true;
+            HoldsActivation = false;
             owner.PopupClosed(this);
             Close();
         }
@@ -475,11 +520,19 @@ namespace OpenAE5
             return i < owner.Items.Count ? i : -1;
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!glass) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Theme.Surface);
+            if (glass && !Mica.Buffering(g))
+            {
+                Mica.Paint(g, ClientSize, delegate(Graphics into) { OnPaint(new PaintEventArgs(into, ClientRectangle)); });
+                return;
+            }
+            Mica.Clear(g, Theme.Surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (!glass)   // on Acrylic, Windows supplies the surface and the rounded edge
             using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(Theme.Win11 ? 8 : 6)))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Surface)) g.FillPath(b, gp);
@@ -490,11 +543,11 @@ namespace OpenAE5
                 int y = Pad + i * ItemH;
                 if (i == hover)
                     using (GraphicsPath gp = Theme.RoundRect(new RectangleF(Theme.Px(4), y, Width - Theme.Px(8), ItemH), 4))
-                    using (SolidBrush b = new SolidBrush(Theme.Hover)) g.FillPath(b, gp);
+                    using (SolidBrush b = new SolidBrush(glass ? Color.FromArgb(Theme.Dark ? 24 : 16, Theme.Dark ? Color.White : Color.Black) : Theme.Hover)) g.FillPath(b, gp);
                 if (i == owner.SelectedIndex)   // accent bar beside the current value, not a filled row
                     using (GraphicsPath gp = Theme.RoundRect(new RectangleF(Theme.Px(10), y + (ItemH - Theme.Px(18)) / 2f, 3, Theme.Px(18)), 1.5f))
                     using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, gp);
-                TextRenderer.DrawText(g, owner.Items[i].ToString(), Font,
+                Mica.Text(g, owner.Items[i].ToString(), Font,
                     new Rectangle(Theme.Px(24), y, Math.Max(1, Width - Theme.Px(24) - Theme.Px(8)), ItemH),
                     Enabled ? Theme.Text : Theme.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -533,7 +586,7 @@ namespace OpenAE5
     {
         public static void Draw(Control c, Graphics g, bool radio, bool isChecked, bool hover)
         {
-            g.Clear(c.BackColor);
+            Mica.Clear(g, c.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = c.Enabled;
             int size = Theme.Px(radio ? 20 : 18);
@@ -556,7 +609,7 @@ namespace OpenAE5
                 }
                 else
                 {
-                    using (SolidBrush b = new SolidBrush(on ? Theme.Field : Theme.Surface)) g.FillEllipse(b, box);
+                    using (SolidBrush b = new SolidBrush(Mica.Fill(g, on ? Theme.Field : Theme.Surface))) g.FillEllipse(b, box);
                     using (Pen p = new Pen(on ? (hover ? Theme.Text : Theme.Strong) : Theme.Border, 1.2f)) g.DrawEllipse(p, box);
                 }
             }
@@ -564,7 +617,7 @@ namespace OpenAE5
             {
                 using (GraphicsPath path = Theme.RoundRect(box, 3))
                 {
-                    using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                    using (SolidBrush b = new SolidBrush(Mica.Fill(g, fill))) g.FillPath(b, path);
                     using (Pen p = new Pen(edge, 1.3f)) g.DrawPath(p, path);
                 }
                 if (isChecked)
@@ -574,7 +627,7 @@ namespace OpenAE5
 
             int gap = Theme.Px(8);
             Rectangle textRect = new Rectangle(size + gap, 0, Math.Max(1, c.Width - size - gap), c.Height);
-            TextRenderer.DrawText(g, c.Text, c.Font, textRect, on ? c.ForeColor : Theme.Muted,
+            Mica.Text(g, c.Text, c.Font, textRect, on ? c.ForeColor : Theme.Muted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             if (c.Focused && Control_ShowFocus(c))
             {
@@ -623,10 +676,13 @@ namespace OpenAE5
             base.Dispose(disposing);
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = Enabled;
             int sw = Theme.Px(40), sh = Theme.Px(20);
@@ -637,7 +693,7 @@ namespace OpenAE5
             if (Width >= Theme.Px(230))
             {
                 Rectangle w = new Rectangle(track.X - Theme.Px(44), 0, Theme.Px(38), Height);
-                TextRenderer.DrawText(g, L.T(Checked ? L.K("common.on") : L.K("common.off")), Font, w, on ? Theme.Text : Theme.Muted,
+                Mica.Text(g, L.T(Checked ? L.K("common.on") : L.K("common.off")), Font, w, on ? Theme.Text : Theme.Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 textRight = w.X - Theme.Px(6);
             }
@@ -646,7 +702,7 @@ namespace OpenAE5
             Rectangle area = new Rectangle(Theme.Px(2), 0, Math.Max(1, textRight - Theme.Px(2)), Height);
             const TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
             if (string.IsNullOrEmpty(Sub))
-                TextRenderer.DrawText(g, Text, Font, area, fg, tf | TextFormatFlags.VerticalCenter);
+                Mica.Text(g, Text, Font, area, fg, tf | TextFormatFlags.VerticalCenter);
             else
             {
                 int th = TextRenderer.MeasureText("Ag", Font).Height;
@@ -654,8 +710,8 @@ namespace OpenAE5
                 {
                     int sh2 = TextRenderer.MeasureText("Ag", small).Height;
                     int top = (Height - th - sh2 - 1) / 2;
-                    TextRenderer.DrawText(g, Text, Font, new Rectangle(area.X, top, area.Width, th), fg, tf | TextFormatFlags.Top);
-                    TextRenderer.DrawText(g, Sub, small, new Rectangle(area.X, top + th + 1, area.Width, sh2), Enabled ? Theme.Secondary : Theme.Muted, tf | TextFormatFlags.Top);
+                    Mica.Text(g, Text, Font, new Rectangle(area.X, top, area.Width, th), fg, tf | TextFormatFlags.Top);
+                    Mica.Text(g, Sub, small, new Rectangle(area.X, top + th + 1, area.Width, sh2), Enabled ? Theme.Secondary : Theme.Muted, tf | TextFormatFlags.Top);
                 }
             }
 
@@ -712,7 +768,13 @@ namespace OpenAE5
         bool hover;
         public bool FocusCues { get { return ShowFocusCues; } }
         public FlatRadio() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
-        protected override void OnPaint(PaintEventArgs e) { Glyph.Draw(this, e.Graphics, true, Checked, hover); }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Mica.Redirect(this, e, OnPaint)) return;
+            Glyph.Draw(this, e.Graphics, true, Checked, hover);
+        }
         public override Size GetPreferredSize(Size proposedSize) { return Glyph.Preferred(this); }
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
@@ -822,11 +884,46 @@ namespace OpenAE5
             return -1;
         }
 
+        // After a theme change: Mica needs its own buffer instead of the built-in double buffer.
+        public void RefreshMica()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer, !Mica.Active);
+            Invalidate();
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); RefreshMica(); }
+
+        // Windows can drop what was painted before the window was on screen, leaving black patches.
+        // Hiding and showing the page (what switching tabs does) makes all of it paint again.
+        public void RepaintPage()
+        {
+            if (!Mica.Active || sel >= pages.Count) return;
+            Form f = FindForm();
+            Control focused = f == null ? null : f.ActiveControl;
+            pages[sel].Visible = false;
+            pages[sel].Visible = true;
+            if (focused != null && focused.CanFocus) focused.Focus();
+            Invalidate(true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.Active) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
-            g.Clear(Theme.Back);
+            if (Mica.Active) Mica.Paint(e.Graphics, ClientSize, delegate(Graphics g) { Draw(g, true); });
+            else
+            {
+                e.Graphics.Clear(Theme.Back);
+                Draw(e.Graphics, false);
+            }
+        }
+
+        void Draw(Graphics g, bool mica)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            // On Mica the highlights are a translucent wash, so the backdrop stays visible through them.
+            Color selFill = mica ? Color.FromArgb(Theme.Dark ? 24 : 14, Theme.Dark ? Color.White : Color.Black) : Theme.NavSel;
+            Color hotFill = mica ? Color.FromArgb(Theme.Dark ? 14 : 8, Theme.Dark ? Color.White : Color.Black) : Theme.NavHover;
             Font icon = Theme.IconFont(11f);
             using (Font body = Theme.UiFont(Theme.BodyPt))
             {
@@ -835,7 +932,7 @@ namespace OpenAE5
                     Rectangle r = ItemRect(i);
                     if (i == sel || i == hot)
                         using (GraphicsPath gp = Theme.RoundRect(r, Theme.Px(4)))
-                        using (SolidBrush b = new SolidBrush(i == sel ? Theme.NavSel : Theme.NavHover))
+                        using (SolidBrush b = new SolidBrush(i == sel ? selFill : hotFill))
                             g.FillPath(b, gp);
                     if (i == sel)
                         using (GraphicsPath pill = Theme.RoundRect(new RectangleF(r.X + Theme.Px(3), r.Y + (r.Height - Theme.Px(16)) / 2f, Theme.Px(3), Theme.Px(16)), Theme.Px(2)))
@@ -844,11 +941,15 @@ namespace OpenAE5
                     int textX = r.X + Theme.Px(16);
                     if (icon != null)
                     {
-                        TextRenderer.DrawText(g, icons[i], icon, new Rectangle(r.X + Theme.Px(12), r.Y, Theme.Px(24), r.Height), Theme.Text,
+                        Rectangle iconBox = new Rectangle(r.X + Theme.Px(12), r.Y, Theme.Px(24), r.Height);
+                        if (mica) Mica.DrawText(g, icons[i], icon, iconBox, Theme.Text, true);
+                        else Mica.Text(g, icons[i], icon, iconBox, Theme.Text,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                         textX = r.X + Theme.Px(44);
                     }
-                    TextRenderer.DrawText(g, names[i], body, new Rectangle(textX, r.Y, r.Right - textX, r.Height), Theme.Text,
+                    Rectangle nameBox = new Rectangle(textX, r.Y, r.Right - textX, r.Height);
+                    if (mica) Mica.DrawText(g, names[i], body, nameBox, Theme.Text, false);
+                    else Mica.Text(g, names[i], body, nameBox, Theme.Text,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                     if (badges.Contains(i))
                         using (SolidBrush b = new SolidBrush(Theme.Accent))
@@ -859,8 +960,12 @@ namespace OpenAE5
             if (icon != null) icon.Dispose();
             if (sel >= 0 && sel < names.Count)
                 using (Font title = Theme.TitleFont(21f))
-                    TextRenderer.DrawText(g, names[sel], title, new Rectangle(NavW + Theme.Px(16), 0, Math.Max(1, Width - NavW - Theme.Px(16)), HeaderH), Theme.Text,
+                {
+                    Rectangle box = new Rectangle(NavW + Theme.Px(16), 0, Math.Max(1, Width - NavW - Theme.Px(16)), HeaderH);
+                    if (mica) Mica.DrawText(g, names[sel], title, box, Theme.Text, false);
+                    else Mica.Text(g, names[sel], title, box, Theme.Text,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -915,23 +1020,28 @@ namespace OpenAE5
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : BackColor);
+            Mica.Clear(g, Parent != null ? Parent.BackColor : BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color fill = !Enabled ? Theme.Surface : down ? FlatAppearance.MouseDownBackColor : hover ? FlatAppearance.MouseOverBackColor : BackColor;
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             using (GraphicsPath gp = Theme.RoundRect(r, 4))
             {
-                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp);
+                // "plain" buttons have no fill of their own at rest
+                bool bare = FlatAppearance.BorderSize == 0 && Enabled && !hover && !down && Tag as string == "plain" && Mica.Buffering(g);
+                using (SolidBrush b = new SolidBrush(bare ? Color.Transparent : Mica.Fill(g, fill))) g.FillPath(b, gp);
                 if (FlatAppearance.BorderSize > 0)
-                    using (Pen p = new Pen(Enabled ? FlatAppearance.BorderColor : Theme.CardEdge, 1f)) g.DrawPath(p, gp);
+                    using (Pen p = new Pen(Mica.Stroke(g, Enabled ? FlatAppearance.BorderColor : Theme.CardEdge), 1f)) g.DrawPath(p, gp);
             }
             ContentAlignment a = TextAlign;
             bool left = a == ContentAlignment.TopLeft || a == ContentAlignment.MiddleLeft || a == ContentAlignment.BottomLeft;
             Rectangle area = new Rectangle(Padding.Left + 1, 0, Math.Max(1, Width - Padding.Horizontal - 2), Height);
-            TextRenderer.DrawText(g, Text, Font, area, Enabled ? ForeColor : Theme.Muted,
+            Mica.Text(g, Text, Font, area, Enabled ? ForeColor : Theme.Muted,
                 (left ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
                 | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) Theme.FocusRing(g, new RectangleF(1.5f, 1.5f, Width - 3, Height - 3), 3);
@@ -960,9 +1070,26 @@ namespace OpenAE5
         // Margin must be 0: the default 3 px margin pushed a 2 px separator row 3 px down into
         // the next row, so the line floated above the next row instead of sitting on the boundary.
         public CardSeparator() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Margin = new Padding(0); }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
+            if (Mica.Buffering(e.Graphics)) { e.Graphics.Clear(Color.Transparent); return; }   // on Mica: a cut in the card
             using (SolidBrush b = new SolidBrush(Theme.Separator)) e.Graphics.FillRectangle(b, new Rectangle(0, 0, Width, Height));
+        }
+    }
+
+    // A one-pixel divider that also shows on a translucent backdrop.
+    class Rule : Control
+    {
+        public Rule() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); TabStop = false; }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Mica.Redirect(this, e, OnPaint)) return;
+            using (SolidBrush b = new SolidBrush(Mica.Stroke(e.Graphics, Theme.Border))) e.Graphics.FillRectangle(b, ClientRectangle);
         }
     }
 
@@ -973,11 +1100,13 @@ namespace OpenAE5
     class SmoothPanel : Panel
     {
         public SmoothPanel() { DoubleBuffered = true; }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.Backdrop(this, e)) base.OnPaintBackground(e); }
     }
 
     class SmoothFlowPanel : FlowLayoutPanel
     {
         public SmoothFlowPanel() { DoubleBuffered = true; }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.Backdrop(this, e)) base.OnPaintBackground(e); }
     }
 
     // A table cell that places a drop-down itself: centred in the row, at most 200 px wide (96 dpi). Leaving that to
@@ -1066,18 +1195,21 @@ namespace OpenAE5
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaintBackground)) return;
             Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : Theme.Back);
+            bool mica = Mica.Buffering(g);
+            Mica.Clear(g, Parent != null ? Parent.BackColor : Theme.Back);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(4)))
             {
-                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, gp);
-                using (Pen p = new Pen(Theme.CardEdge, 1f)) g.DrawPath(p, gp);
+                using (SolidBrush b = new SolidBrush(mica ? Mica.CardFill : BackColor)) g.FillPath(b, gp);
+                using (Pen p = new Pen(mica ? Mica.CardEdge : Theme.CardEdge, 1f)) g.DrawPath(p, gp);
             }
             g.SmoothingMode = SmoothingMode.None;
             // Row heights as laid out right now (they are scaled with the display DPI, so they are not the numbers passed to NewRow).
             int[] heights = GetRowHeights();
-            using (Pen p = new Pen(Theme.Separator, 2f))
+            if (mica) g.CompositingMode = CompositingMode.SourceCopy;   // cut the line out instead of painting it
+            using (Pen p = new Pen(mica ? Color.Transparent : Theme.Separator, 2f))
                 foreach (int row in dividers)
                     if (row >= 0 && row < heights.Length)
                     {
@@ -1097,6 +1229,8 @@ namespace OpenAE5
         readonly FlowLayoutPanel inner = new SmoothFlowPanel();
         readonly FluentScrollBar bar;
         int offset, wheelRest;
+
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.Backdrop(this, e)) base.OnPaintBackground(e); }
 
         public int Offset { get { return offset; } }
         public int MaxOffset { get { return Math.Max(0, ContentHeight - ClientSize.Height); } }
@@ -1211,15 +1345,18 @@ namespace OpenAE5
         // switch-row text start at the same inset from the card edge.
         public RowTitle() { Margin = new Padding(0); SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             const TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top;
             Color fg = Enabled ? ForeColor : Theme.Muted;
             if (string.IsNullOrEmpty(Sub))
             {
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), 0, Width - Theme.Px(2), Height), fg, (tf & ~TextFormatFlags.Top) | TextFormatFlags.VerticalCenter);
+                Mica.Text(g, Text, Font, new Rectangle(Theme.Px(2), 0, Width - Theme.Px(2), Height), fg, (tf & ~TextFormatFlags.Top) | TextFormatFlags.VerticalCenter);
                 return;
             }
             int th = TextRenderer.MeasureText("Ag", Font).Height;
@@ -1227,8 +1364,8 @@ namespace OpenAE5
             {
                 int sh = TextRenderer.MeasureText("Ag", small).Height;
                 int top = (Height - th - sh - 1) / 2;
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), top, Width - Theme.Px(2), th), fg, tf);
-                TextRenderer.DrawText(g, Sub, small, new Rectangle(Theme.Px(2), top + th + 1, Width - Theme.Px(2), sh), Enabled ? Theme.Secondary : Theme.Muted, tf);
+                Mica.Text(g, Text, Font, new Rectangle(Theme.Px(2), top, Width - Theme.Px(2), th), fg, tf);
+                Mica.Text(g, Sub, small, new Rectangle(Theme.Px(2), top + th + 1, Width - Theme.Px(2), sh), Enabled ? Theme.Secondary : Theme.Muted, tf);
             }
         }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
@@ -1238,10 +1375,13 @@ namespace OpenAE5
     class Swatch : Control
     {
         public Swatch() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath gp = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 4))
             {
@@ -1316,7 +1456,7 @@ namespace OpenAE5
 
         static DialogResult Show(IWin32Window owner, string text, bool question)
         {
-            using (Form f = new Form())
+            using (Form f = new MicaForm())
             {
                 f.Text = "OpenAE5";
                 f.AutoScaleMode = AutoScaleMode.None;   // scaled by DpiScaler below
@@ -1344,6 +1484,7 @@ namespace OpenAE5
                 f.CancelButton = question ? no : first;
                 DpiScaler.Apply(f, Theme.Scale);
                 Theme.Apply(f);
+                Mica.Prepare(f);
                 AppLog.Debug("dialog: " + L.ToEnglish(text));
                 DialogResult answer = owner == null ? f.ShowDialog() : f.ShowDialog(owner);
                 AppLog.Debug("dialog answered: " + answer);

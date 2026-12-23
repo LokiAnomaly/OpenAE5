@@ -89,6 +89,9 @@ namespace OpenAE5
 
             DpiScaler.Apply(this, Theme.Scale);
             Theme.Apply(this);
+            Mica.Prepare(this);
+            HandleCreated += delegate { Mica.ExtendFrame(this); };
+            VisibleChanged += delegate { if (Visible) RepaintWhenShown(); };
             Theme.Changed += OnTheme;
             Session.StateChanged += ShowState;
             AppLog.Added += OnLogLine;
@@ -117,9 +120,40 @@ namespace OpenAE5
             Location = new Point(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2);
         }
 
+        protected override void WndProc(ref Message m)
+        {
+            // WM_NCACTIVATE "off" while one of this window's Acrylic drop-downs takes the focus: stay "on".
+            if (m.Msg == 0x0086 && m.WParam == IntPtr.Zero && FlatComboPopup.HoldsActivation) m.WParam = new IntPtr(1);
+            base.WndProc(ref m);
+        }
+
+        // Black with no alpha is what lets the Mica backdrop through; GDI+ would paint it opaque.
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (!Mica.Active) { base.OnPaintBackground(e); return; }
+            Mica.Black(e.Graphics, ClientSize);
+        }
+
+        // A short delay, so that this runs after the window has really appeared.
+        void RepaintWhenShown()
+        {
+            if (!Mica.Active) return;
+            System.Windows.Forms.Timer once = new System.Windows.Forms.Timer();
+            once.Interval = 60;
+            once.Tick += delegate
+            {
+                once.Dispose();
+                if (!IsDisposed && Visible) tabs.RepaintPage();
+            };
+            once.Start();
+        }
+
         void OnTheme()
         {
             Theme.Apply(this);
+            Mica.ExtendFrame(this);
+            tabs.RefreshMica();
+            Mica.Prepare(this);
             syncing = true;
             try { cbTheme.SelectedIndex = (int)Theme.Mode; } finally { syncing = false; }
         }
@@ -242,7 +276,7 @@ namespace OpenAE5
         void AddButtonRow(CardTable t, params Button[] buttons)
         {
             int r = t.NewRow(RowCombo);
-            FlowLayoutPanel p = new FlowLayoutPanel();
+            FlowLayoutPanel p = new SmoothFlowPanel();
             p.Dock = DockStyle.Fill;
             p.WrapContents = false;
             p.Controls.AddRange(buttons);
@@ -1132,7 +1166,7 @@ namespace OpenAE5
             c3.Divider(r3);
 
             r3 = c3.NewRow(48);
-            FlowLayoutPanel linkRow = new FlowLayoutPanel();
+            FlowLayoutPanel linkRow = new SmoothFlowPanel();
             linkRow.Dock = DockStyle.Fill;
             linkRow.WrapContents = false;
             Button github = new FlatButton(); github.Text = "github.com/LokiAnomaly/OpenAE5"; github.Tag = "accent"; github.Size = new Size(270, 32);
@@ -1254,7 +1288,7 @@ namespace OpenAE5
         void BuildLogTab()
         {
             Panel page = tabs.AddPage(L.T("nav.log"), "\uE8A5");
-            Panel body = new Panel();
+            Panel body = new SmoothPanel();
             body.Dock = DockStyle.Fill;
             body.Padding = new Padding(16, 2, 16, 8);
             body.Tag = "page";
@@ -1269,7 +1303,7 @@ namespace OpenAE5
             body.Controls.Add(logFrame);
             page.Controls.Add(body);
 
-            Panel bar = new Panel();
+            Panel bar = new SmoothPanel();
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
             Button copy = NewButton(L.T("log.copy"), 120, delegate

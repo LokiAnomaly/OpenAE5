@@ -257,10 +257,13 @@ namespace OpenAE5
         // ---- painting ----
         static Color Fade(Color c, float a) { return Color.FromArgb((int)Math.Round(c.A * Math.Max(0f, Math.Min(1f, a))), c); }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             if (!Scrollable || opacity <= 0f) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
@@ -273,12 +276,12 @@ namespace OpenAE5
             float t = 1f - (1f - expand) * (1f - expand);   // ease out
             float u = Theme.Scale;
 
+            Rectangle r = ThumbRect();
             if (t > 0f)
                 using (GraphicsPath p = Theme.RoundRect(new RectangleF(0, 0, Width, Height), 6 * u))
                 using (SolidBrush b = new SolidBrush(Fade(track, t * opacity)))
                     g.FillPath(b, p);
 
-            Rectangle r = ThumbRect();
             if (!r.IsEmpty)
             {
                 float w = (2f + 4f * t) * u;                      // 2 px indicator -> 6 px thumb
@@ -329,12 +332,18 @@ namespace OpenAE5
             Controls.Add(bar);
         }
 
+        // A layered child is composited as solid, which the native text box and list need on a Mica window.
+        protected override CreateParams CreateParams { get { return Mica.Layered(base.CreateParams); } }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Composite(this); }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Mica.Composite(this); }
+
         // Called by Theme.Apply instead of the generic recolouring.
         public void Restyle(Color behind)
         {
             BackColor = behind;
             clip.BackColor = content.BackColor = bar.BackColor = Theme.Field;
             content.ForeColor = Theme.Text;
+            Mica.Composite(this);
             PerformLayout();
             Invalidate(true);
         }

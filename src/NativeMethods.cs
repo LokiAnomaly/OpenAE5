@@ -18,6 +18,11 @@ namespace OpenAE5
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 
+        [DllImport("gdi32.dll")]
+        static extern bool PatBlt(IntPtr hdc, int x, int y, int w, int h, int rop);
+
+        public static void FillBlack(IntPtr hdc, int w, int h) { PatBlt(hdc, 0, 0, w, h, 0x00000042); }   // BLACKNESS
+
         [DllImport("user32.dll")]
         public static extern bool SetProcessDPIAware();
 

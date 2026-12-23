@@ -50,12 +50,18 @@ namespace OpenAE5
             Click += delegate { box.Focus(); };
         }
 
+        // A layered child is composited as solid, which the native text box needs on a Mica window.
+        protected override CreateParams CreateParams { get { return Mica.Layered(base.CreateParams); } }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Composite(this); }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Mica.Composite(this); }
+
         // Called by Theme.Apply instead of the generic recolouring.
         public void Restyle(Color behind)
         {
             BackColor = behind;
             box.BackColor = Theme.Field;
             box.ForeColor = Theme.Text;
+            Mica.Composite(this);
             PerformLayout();
             Invalidate();
         }
@@ -121,17 +127,20 @@ namespace OpenAE5
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.Px(4)))
             {
-                using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
-                using (Pen pen = new Pen(Focused ? Theme.Accent : Theme.Border, Focused ? 2f : 1f)) g.DrawPath(pen, p);
+                using (SolidBrush b = new SolidBrush(Mica.Fill(g, Theme.Field))) g.FillPath(b, p);
+                using (Pen pen = new Pen(Focused ? Theme.Accent : Mica.Stroke(g, Theme.Border), Focused ? 2f : 1f)) g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, value.IsNone ? L.T(Focused ? L.K("auto.press_keys") : L.K("auto.no_key")) : value.ToString(), Font, ClientRectangle, Theme.Text,
+            Mica.Text(g, value.IsNone ? L.T(Focused ? L.K("auto.press_keys") : L.K("auto.no_key")) : value.ToString(), Font, ClientRectangle, Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
@@ -168,10 +177,13 @@ namespace OpenAE5
 
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
+        protected override void OnPaintBackground(PaintEventArgs e) { if (!Mica.On(this)) base.OnPaintBackground(e); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Mica.Redirect(this, e, OnPaint)) return;
             Graphics g = e.Graphics;
-            g.Clear(BackColor);
+            Mica.Clear(g, BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float pad = Theme.Px(8), w = Width, h = Height - 2 * pad, mid = pad + h / 2f;
             if (w <= 0 || h <= 0) return;

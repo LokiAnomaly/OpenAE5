@@ -29,6 +29,6 @@ rem Check the translations in lang\ and list them for embedding (see tools\LangC
 if errorlevel 1 exit /b 1
 bin\LangCheck.exe lang src bin\lang.rsp
 if errorlevel 1 exit /b 1
-"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Accessibility.dll @bin\lang.rsp src\*.cs
+"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /win32manifest:assets\OpenAE5.manifest /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Accessibility.dll @bin\lang.rsp src\*.cs
 if errorlevel 1 exit /b 1
 echo Built bin\OpenAE5.exe with %CSC%

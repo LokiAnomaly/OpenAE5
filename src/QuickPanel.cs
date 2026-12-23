@@ -47,6 +47,14 @@ namespace OpenAE5
             Theme.Changed += OnTheme;
         }
 
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Acrylic(this); }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (!Mica.Active) { base.OnPaintBackground(e); return; }
+            Mica.Black(e.Graphics, ClientSize);
+        }
+
         protected override CreateParams CreateParams
         {
             get
@@ -64,7 +72,7 @@ namespace OpenAE5
             base.Dispose(disposing);
         }
 
-        void OnTheme() { if (Visible) { Theme.Apply(this); Restyle(); } }
+        void OnTheme() { if (Visible) { Theme.Apply(this); Restyle(); Mica.Acrylic(this); Mica.Prepare(this); } }
 
         public void HidePanel()
         {
@@ -89,7 +97,7 @@ namespace OpenAE5
             int x = Math.Max(wa.Left + S(8), Math.Min(cursor.X - Width / 2, wa.Right - Width - S(8)));
             int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + S(8) : wa.Bottom - Height - S(8);   // taskbar at top or bottom
             Location = new Point(x, y);
-            Motion.FadeIn(this);
+            if (!Mica.Active) Motion.FadeIn(this);   // window opacity would switch the backdrop off
             Show();
             Activate();
         }
@@ -126,7 +134,7 @@ namespace OpenAE5
             y += S(34);
             Controls.Add(cDirect); Controls.Add(cScout);
 
-            Panel line = new Panel(); line.Tag = "line"; line.SetBounds(M, y, W - 2 * M, 1);
+            Control line = new Rule(); line.Tag = "line"; line.SetBounds(M, y, W - 2 * M, 1);
             Controls.Add(line);
             y += S(10);
 
@@ -172,9 +180,11 @@ namespace OpenAE5
             ClientSize = new Size(W, y);
             Theme.Apply(this);
             Restyle();
+            Mica.Prepare(this);
             ResumeLayout();
             Theme.TitleBar(this);   // harmless on a borderless window; keeps the call path in one place
             Theme.RoundCorners(Handle);
+            Mica.Acrylic(this);
         }
 
         Button Seg(string text, int x, int y, Action click)

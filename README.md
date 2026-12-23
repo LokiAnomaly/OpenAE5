@@ -81,7 +81,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 
 ### Appearance and profiles
 
-- Windows 11 Settings look: left navigation, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme; Mica title bar on Windows 11.
+- Windows 11 Settings look: left navigation, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme; Mica behind the settings window on Windows 11 22H2 or later (`mica=off` in `ui.txt` turns it off).
 - Works with Windows contrast themes and screen readers.
 - Named profiles for EQ, effects, microphone, gain, and DAC filter — save, load, and apply one at startup.
 - Optional start with Windows (per-user Run key).
