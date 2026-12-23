@@ -1,0 +1,216 @@
+# Интерфейс OpenAE5 на русском языке. Переводит ключи из en.lang.
+
+language.name = Русский
+
+common.speakers = Динамики
+common.headphones = Наушники
+common.direct_mode = Direct Mode
+common.scout_mode = Scout Mode
+common.profiles = Профили
+common.microphone = Микрофон
+common.equalizer = Эквалайзер
+common.effects = Эффекты
+common.smart_volume = Smart Volume
+common.strength = Сила
+common.on = Вкл.
+common.off = Выкл.
+common.ok = ОК
+common.yes = Да
+common.no = Нет
+common.load = Загрузить
+common.delete = Удалить
+common.settings_button = Настройки...
+common.settings_title = Настройки OpenAE5
+
+# название элемента управления, как его произносит программа чтения с экрана
+spoken.playback = Воспроизведение: {0}
+spoken.microphone = Микрофон: {0}
+spoken.equalizer = Эквалайзер: {0}
+spoken.pair = {0} {1}
+
+nav.output = Вывод
+nav.automation = Автоматика
+nav.log = Журнал
+nav.about = О программе
+nav.pages = Разделы настроек
+nav.new_errors = {0}, есть новые ошибки
+
+output.sub = Через какой разъём играет карта
+output.direct_sub = В обход всех эффектов и эквалайзера
+output.scout_sub = Делает слышнее тихие звуки, например шаги
+output.line_out = Режим линейного выхода
+output.line_multi = Многоканальный
+output.line_stereo = Стерео / две пары наушников
+output.line_pseudo = Многоканальный, псевдо-7.1
+output.gain = Усиление наушников
+output.gain_sub = Уровень под ваши наушники
+output.gain_low = Низкое (16–31 Ом)
+output.gain_normal = Среднее (32–149 Ом)
+output.gain_high = Высокое (150–600 Ом)
+output.gain_remember = Запоминать усиление наушников
+output.gain_remember_tip = Карта сохраняет выбранное усиление (по умолчанию включено). На AE-5 Plus проверено только чтение этого параметра.
+output.dac = Фильтр ЦАП
+output.dac_sub = Фильтр цифро-аналогового преобразователя
+output.dac_fast = Крутой спад
+output.dac_slow = Плавный спад
+output.dac_min = Минимальная фаза
+output.high_gain_question = Включить высокое усиление наушников? Оно предназначено для наушников 150–600 Ом, в других может быть опасно громко. Сначала убавьте громкость.
+
+eq.sub_headphones = Эквалайзер наушников (у каждого выхода свой)
+eq.sub_speakers = Эквалайзер динамиков (у каждого выхода свой)
+eq.sub_active = Эквалайзер активного выхода
+eq.preset = Пресет
+eq.custom = Свой
+eq.flat = Ровный
+eq.bass_boost = Усиление басов
+eq.treble_boost = Усиление верхов
+eq.voice_clarity = Чёткость голоса
+eq.v_shape = V-образный
+eq.footsteps = Шаги
+eq.enable = Включить эквалайзер
+eq.preamp = Предусиление
+eq.preamp_short = Пред.
+eq.curve = Кривая эквалайзера
+eq.reset = Сбросить в ноль
+
+effects.surround = Объёмный звук
+effects.crystalizer = Crystalizer
+effects.bass = Басы (X-Bass)
+effects.dialog = Dialog Plus
+effects.immersion = Погружение
+effects.level = Уровень
+effects.frequency = Частота
+effects.mode = Режим
+effects.mode_normal = Обычный
+effects.mode_loud = Громкий
+effects.mode_night = Ночной
+effects.smart_volume_mode = Режим Smart Volume
+effects.reset = Сбросить по умолчанию
+
+mic.noise = Шумоподавление
+mic.echo = Подавление акустического эха
+mic.voice_morph = Изменение голоса
+mic.formant1 = Форманта 1
+mic.formant2 = Форманта 2
+mic.formant3 = Форманта 3
+mic.pitch = Высота тона
+mic.envelope = Огибающая
+mic.variability = Изменчивость тона
+mic.quiver = Глубина дрожания
+mic.contour = Глубина контура
+
+profiles.saved = Сохранённые профили
+profiles.saved_sub = Эквалайзер, эффекты, микрофон, усиление и фильтр ЦАП
+profiles.name = Имя профиля
+profiles.save = Сохранить текущие настройки
+profiles.at_start = Применять выбранный профиль при запуске
+profiles.at_start_sub = Загружается при каждом запуске OpenAE5
+profiles.autostart = Запускать OpenAE5 вместе с Windows
+profiles.autostart_sub = Работает в трее после входа в систему
+profiles.theme = Тема
+profiles.theme_sub = Светлая, тёмная или как в Windows
+profiles.theme_system = Как в Windows
+profiles.theme_light = Светлая
+profiles.theme_dark = Тёмная
+profiles.tray_click = Щелчок по значку
+profiles.tray_click_sub = Левый щелчок по значку в трее
+profiles.click_panel = Открыть быструю панель
+profiles.click_switch = Переключить выход
+profiles.accent = Цвет акцента
+profiles.accent_sub = Из настроек Windows
+profiles.language = Язык
+profiles.language_sub = Язык этого приложения
+profiles.language_system = Как в Windows
+profiles.replace_question = Профиль «{0}» уже существует. Заменить его текущими настройками?
+profiles.delete_question = Удалить профиль «{0}»?
+
+auto.per_output = Профиль для каждого выхода
+auto.per_output_sub = Применяется при переключении на этот выход
+auto.per_program = Профиль для каждой программы
+auto.per_program_sub = Ваши настройки вернутся после закрытия программы
+auto.rules = Правила для программ
+auto.program_name = Имя программы
+auto.program = Программа
+auto.program_sub = Например, game.exe
+auto.profile = Профиль
+auto.add = Добавить правило
+auto.browse = Обзор...
+auto.remove = Убрать
+auto.hotkeys = Горячие клавиши
+auto.hotkeys_sub = Щёлкните по полю и нажмите клавиши. Backspace удаляет.
+auto.switch_output = Переключить выход
+auto.nothing = Ничего не делать
+auto.choose_profile = Выберите профиль
+auto.need_both = Сначала введите имя программы и выберите профиль.
+auto.filter_programs = Программы
+auto.press_keys = Нажмите клавиши...
+auto.no_key = Нет
+
+about.subtitle = Приложение для управления Creative Sound BlasterX AE-5 / AE-5 Plus
+about.hardware = Обнаруженное оборудование
+about.unknown_card = Неизвестная карта
+about.no_ids = Идентификаторы PCI не найдены
+about.driver = {0}, драйвер {1}
+about.author = Автор: {0}
+about.licence = Открытый исходный код (GPL-3.0-or-later). Не связано с Creative.
+about.project = Проект
+about.project_sub = Исходный код, релизы и список проблем
+
+log.copy = Копировать журнал
+log.clear = Очистить
+log.folder = Открыть папку журнала
+
+tray.profiles_none = (пока нет — сохраните в настройках)
+tray.at_start = {0}  (при запуске)
+tray.autostart = Запускать с Windows
+tray.exit = Выход
+tray.error_title = Ошибка OpenAE5
+tray.unknown_output = неизвестный выход
+tray.direct_suffix = (Direct)
+tray.hotkey_taken = Сочетание клавиш уже занято: {0}. Выберите другое в разделе «Настройки > Автоматика».
+
+panel.no_profiles = Пока нет. Сохраните в настройках.
+
+# уведомления
+msg.failed = {0}: ошибка — {1}
+msg.output_speakers = Вывод: динамики
+msg.output_headphones = Вывод: наушники
+msg.direct_on = Direct Mode включён
+msg.direct_off = Direct Mode выключен
+msg.scout_on = Scout Mode включён
+msg.scout_off = Scout Mode выключен
+msg.scout_in_direct = Scout Mode недоступен в режиме Direct Mode
+msg.profile_loaded = Профиль «{0}» загружен
+msg.profile_applied = Профиль «{0}» применён
+msg.rolled_back = (изменения отменены)
+msg.values_failed = (не удалось задать значений: {0}; {1})
+msg.saved = Профиль «{0}» сохранён
+msg.direct_not_applied = Включён Direct Mode, поэтому профиль «{0}» не применён
+msg.program_line = {0}: {1}
+msg.closed = Программа {0} закрыта
+msg.restored = Программа {0} закрыта: прежние настройки восстановлены
+msg.no_eq_for_output = в этом профиле нет эквалайзера для этого выхода ({0}), поэтому эквалайзер не изменён
+msg.this_output = текущий
+
+# что делалось, когда произошла ошибка
+task.output = Переключение выхода
+task.load = Загрузка
+task.save = Сохранение профиля
+task.auto = Автоматический профиль
+task.startup = Профиль при запуске
+
+error.name_first = Сначала введите имя профиля.
+error.direct_save = Перед сохранением профиля выключите Direct Mode.
+error.unreadable_save = Не удалось сохранить профиль, карта не сообщила: {0}. Ничего не записано.
+error.not_found = Профиль не найден: {0}
+error.too_large = Файл профиля слишком большой.
+error.too_many_lines = В файле профиля слишком много строк.
+error.rejected = Профиль отклонён, ничего не изменено (проблем: {0}): {1}
+error.empty = Профиль пуст.
+error.unreadable_load = Не удалось загрузить профиль: карта не сообщила текущие значения для {0}, поэтому ничего не изменено.
+
+app.needs_32bit = OpenAE5 должен работать как 32-разрядный процесс (COM-сервер звуковой карты только 32-разрядный).
+app.help = OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   записать OpenAE5-dump.txt на рабочий стол\n  --watch [endpoint-id]             записывать то, что другое приложение отправляет на карту\n  --debug                           записывать каждое действие и запись на карту в app.log\n  --version                         показать версию\n\nБез аргументов OpenAE5 сам находит карту и работает в трее.
+app.unknown_option = Неизвестный параметр {0}. Список: OpenAE5.exe --help.
+app.no_card = Не найден активный выход на динамики у AE-5, AE-7, AE-9 или AE-3.\n\nУкажите идентификатор конечной точки в качестве аргумента, например:\nOpenAE5.exe "{0}"
+app.crash = В OpenAE5 произошла непредвиденная ошибка, приложение продолжает работать:\n\n{0}\n\nПодробности записаны в %APPDATA%\\OpenAE5\\crash.log. Приложите этот файл к сообщению об ошибке.
