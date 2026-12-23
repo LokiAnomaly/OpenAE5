@@ -690,34 +690,37 @@ namespace OpenAE5
         static readonly string[] Models = { "AE-5", "AE-7", "AE-9", "AE-3" };
         public static string ModelName = "AE-5";
 
-        // Windows translates the output's name ("Speakers" is "Głośniki" in Polish, "Lautsprecher" in German), but not
-        // its form factor (PKEY_AudioEndpoint_FormFactor), so that is what identifies the speaker output on those systems.
+        // The speaker output is told apart by its form factor (PKEY_AudioEndpoint_FormFactor), never by its name: Windows
+        // translates "Speakers" ("Głośniki" in Polish, "Lautsprecher" in German). Model names are not translated.
         const string FormFactorValue = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0";
-        public const int SpeakersFormFactor = 1;   // the others include 3 headphones and 8 S/PDIF
+        public const int SpeakersFormFactor = 1;
+        const int DigitalPassthroughFormFactor = 7, SpdifFormFactor = 8;
 
-        public enum EndpointMatch { None, ByFormFactor, ByName }
-
-        // Is this the speaker output of a card we know? `strings` are the string values of the endpoint's properties,
-        // `formFactor` is -1 if unknown. ByName (the English name) wins over ByFormFactor when both exist.
-        public static EndpointMatch MatchEndpoint(IEnumerable<string> strings, int formFactor, out string model)
+        // The model of a card we know, from the string values of an endpoint's properties; null for any other device.
+        public static string ModelOf(IEnumerable<string> strings)
         {
-            model = null;
-            bool isSpeakers = false, together = false;
             foreach (string s in strings)
             {
-                if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) isSpeakers = true;
                 // Device paths and property keys are full of GUIDs, where "AE-9" and the like can appear by chance.
                 if (s.IndexOf('{') >= 0 || s.IndexOf('\\') >= 0) continue;
                 foreach (string m in Models)
-                {
-                    if (s.IndexOf(m, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    if (model == null) model = m;
-                    if (s.IndexOf("Speakers", StringComparison.OrdinalIgnoreCase) >= 0) together = true;
-                }
+                    if (s.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0) return m;
             }
-            if (model == null) return EndpointMatch.None;
-            if (together || isSpeakers) return EndpointMatch.ByName;
-            return formFactor == SpeakersFormFactor ? EndpointMatch.ByFormFactor : EndpointMatch.None;
+            return null;
+        }
+
+        // Which of the card's active outputs is the speaker output, given their form factors (-1 = unknown): the first
+        // one that says "speakers", else the only one that is not digital. Returns -1 if that does not settle it.
+        public static int PickSpeakers(IList<int> formFactors)
+        {
+            int only = -1, others = 0;
+            for (int i = 0; i < formFactors.Count; i++)
+            {
+                if (formFactors[i] == SpeakersFormFactor) return i;
+                if (formFactors[i] == SpdifFormFactor || formFactors[i] == DigitalPassthroughFormFactor) continue;
+                only = i; others++;
+            }
+            return others == 1 ? only : -1;
         }
 
         // The string values and form factor of one MMDevices endpoint key. False if it has no properties.
@@ -746,7 +749,8 @@ namespace OpenAE5
             using (RegistryKey render = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"))
             {
                 if (render == null) return null;
-                string fallback = null, fallbackModel = null;
+                List<string> ids = new List<string>(), models = new List<string>();
+                List<int> formFactors = new List<int>();
                 foreach (string name in render.GetSubKeyNames())
                 {
                     using (RegistryKey k = render.OpenSubKey(name))
@@ -759,15 +763,15 @@ namespace OpenAE5
                         List<string> strings = new List<string>();
                         int formFactor;
                         if (!ReadEndpoint(k, strings, out formFactor)) continue;
-                        string model;
-                        EndpointMatch match = MatchEndpoint(strings, formFactor, out model);
-                        string id = "{0.0.0.00000000}." + name;
-                        if (match == EndpointMatch.ByName) { ModelName = model; return id; }
-                        if (match == EndpointMatch.ByFormFactor && fallback == null) { fallback = id; fallbackModel = model; }
+                        string model = ModelOf(strings);
+                        if (model == null) continue;
+                        ids.Add("{0.0.0.00000000}." + name); models.Add(model); formFactors.Add(formFactor);
                     }
                 }
-                if (fallback != null) ModelName = fallbackModel;
-                return fallback;
+                int pick = PickSpeakers(formFactors);
+                if (pick < 0) return null;
+                ModelName = models[pick];
+                return ids[pick];
             }
         }
     }

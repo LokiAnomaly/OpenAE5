@@ -224,7 +224,8 @@ namespace OpenAE5
         // (also of a Sound Blaster model the app does not know yet).
         static string AppendEndpoints(StringBuilder sb)
         {
-            string guess = null;
+            List<string> creativeIds = new List<string>();
+            List<int> creativeForms = new List<int>();
             try
             {
                 using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
@@ -248,19 +249,19 @@ namespace OpenAE5
                                 if (s.Length > 0 && s.Length < 80 && s.IndexOf('{') < 0 && s.IndexOf('\\') < 0 && !strings.Contains(s)) strings.Add(s);
                             string id = "{0.0.0.00000000}." + name;
                             sb.AppendLine(id + "  " + string.Join(" | ", strings.ToArray()) + "  [form factor " + formFactor + "]");
-                            bool creative = false, speakers = false;
                             foreach (string s in strings)
-                            {
-                                if (s.IndexOf("Sound Blaster", StringComparison.OrdinalIgnoreCase) >= 0) creative = true;
-                                if (s.Equals("Speakers", StringComparison.OrdinalIgnoreCase)) speakers = true;
-                            }
-                            if (creative && (speakers || formFactor == Card.SpeakersFormFactor) && guess == null) guess = id;
+                                if (s.IndexOf("Sound Blaster", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    creativeIds.Add(id); creativeForms.Add(formFactor);
+                                    break;
+                                }
                         }
                     }
                 }
             }
             catch (Exception ex) { sb.AppendLine("(could not read endpoints: " + ex.Message + ")"); }
-            return guess;
+            int pick = Card.PickSpeakers(creativeForms);
+            return pick < 0 ? null : creativeIds[pick];
         }
 
         static string Str(byte[] a)

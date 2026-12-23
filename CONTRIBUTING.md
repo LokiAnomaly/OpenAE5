@@ -17,7 +17,7 @@ contribution is a report from a card we haven't seen.
    raw contents of variable-size parameters (names of options, jack information, firmware string), every
    context the card reports, parameter ids the card answers to but does not list (marked `PROBE`), and a
    copy of Creative's driver settings from the registry (the `Creative Tech` keys in HKLM and HKCU).
-3. If it says it could not find your card, copy the id of your card's "Speakers" output from the
+3. If it says it could not find your card, copy the id of your card's speaker output (named in your Windows language) from the
    dump's endpoint list and run `OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"`.
 4. Open an issue with the **New card support** template and attach the file. Check the file first: it
    lists device names, the Windows version and Creative's driver settings. Registry values can contain

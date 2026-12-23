@@ -151,7 +151,7 @@ OpenAE5.exe --dump --redact
 
 `OpenAE5.exe --version` and `--help` show the version and the command-line options. If the app hits an unexpected error it keeps running and appends the details to `%APPDATA%\OpenAE5\crash.log`; attach that file to bug reports.
 
-If the card isn't found automatically, pass the endpoint id of your card's “Speakers” output:
+If the card isn't found automatically, pass the endpoint id of your card's speaker output (“Speakers” on an English Windows):
 
 ```cmd
 OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"
@@ -187,7 +187,7 @@ bin\OpenAE5.exe "{0.0.0.00000000}.{GUID}"
 In PowerShell, find the id from the part of the `InstanceId` after `SWD\MMDEVAPI\`:
 
 ```powershell
-Get-PnpDevice -FriendlyName "Speakers (Sound BlasterX*"
+Get-PnpDevice -Class AudioEndpoint -FriendlyName "*Sound Blaster*"
 ```
 
 ## How it works
@@ -254,7 +254,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | --- | --- |
 | **AE-5 Plus** | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
 | AE-5 | Matched by name only — untested |
-| AE-7 | Found by name and speaker form factor, on any Windows language — controls not yet tested on hardware |
+| AE-7 | Found by model name and connector type, whatever the Windows language — controls not yet tested on hardware |
 | AE-9, AE-3 | Matched by name only — untested |
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-model status and release notes.

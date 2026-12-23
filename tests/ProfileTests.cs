@@ -361,14 +361,13 @@ static class T {
     Ok(Hardware.ProductName("0051") == "Sound BlasterX AE-5" && Hardware.ProductName("0191") == "Sound BlasterX AE-5 Plus" && Hardware.ProductName("9999") == null, "AE-5 and AE-5 Plus told apart");
 
     // --- finding the card's speaker output ---
-    string m;
     // the strings of a real AE-7 dump from a Polish Windows
     var ae7 = new[] { "Głośniki", "Sound Blaster AE-7", "oem153.inf", "SoundCore3D.NTAMD64", "HDAUDIO" };
-    Ok(Card.MatchEndpoint(ae7, 1, out m) == Card.EndpointMatch.ByFormFactor && m == "AE-7", "AE-7 speakers found when Windows is not English");
-    Ok(Card.MatchEndpoint(ae7, -1, out m) == Card.EndpointMatch.None && Card.MatchEndpoint(ae7, 8, out m) == Card.EndpointMatch.None, "unknown form factor and S/PDIF are not taken for speakers");
-    Ok(Card.MatchEndpoint(new[] { "Speakers", "Sound BlasterX AE-5 Plus" }, -1, out m) == Card.EndpointMatch.ByName && m == "AE-5", "English name still matches without a form factor");
-    Ok(Card.MatchEndpoint(new[] { "Line", "Realphones System-Wide" }, 1, out m) == Card.EndpointMatch.None, "another device's speakers are not taken");
-    Ok(Card.MatchEndpoint(new[] { "Speakers", "Realtek Audio", "{1}.ROOT\\X\\{0000AE-9000}" }, 1, out m) == Card.EndpointMatch.None, "a model name inside a GUID or device path does not count");
+    Ok(Card.ModelOf(ae7) == "AE-7" && Card.ModelOf(new[] { "Sound BlasterX AE-5 Plus" }) == "AE-5", "card found by model name");
+    Ok(Card.ModelOf(new[] { "Speakers", "Realtek Audio", "{1}.ROOT\\X\\{0000AE-9000}" }) == null, "another device, or a model name inside a GUID or path, does not count");
+    Ok(Card.PickSpeakers(new[] { 8, 1 }) == 1 && Card.PickSpeakers(new[] { 3, 1 }) == 1, "the speakers form factor wins");
+    Ok(Card.PickSpeakers(new[] { -1 }) == 0 && Card.PickSpeakers(new[] { 8, 2 }) == 1, "else the only output that is not digital");
+    Ok(Card.PickSpeakers(new int[0]) == -1 && Card.PickSpeakers(new[] { 8 }) == -1 && Card.PickSpeakers(new[] { 2, 3 }) == -1, "S/PDIF alone or two unclear outputs: no guess");
 
     // --- redacted dumps ---
     string red = Diagnostics.Redact("PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\4&abc&0&0001\nUSB\\VID_041E&PID_0001");
