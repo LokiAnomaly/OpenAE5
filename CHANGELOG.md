@@ -4,10 +4,7 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## 1.1.0 (unreleased)
-
-An earlier build of this version was tried on an AE-5 Plus; the translation support below was added afterwards and
-the translations have not been checked on real Windows yet.
+## 1.1.0 (23.12.2026)
 
 - **Mica across the settings window** (Windows 11 22H2 or later): navigation, header and page background now show
   the backdrop, and the cards are a light wash over it. Drop-down lists use Acrylic. Earlier versions only had it on the title bar. `mica=off` in `ui.txt` turns it off.
