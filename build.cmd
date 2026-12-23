@@ -24,6 +24,11 @@ if not exist "%CSC%" exit /b 1
 set LANGVER=
 if not "%CSC:Roslyn=%"=="%CSC%" set LANGVER=/langversion:latest
 if not exist bin mkdir bin
-"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Accessibility.dll src\*.cs
+rem Check the translations in lang\ and list them for embedding (see tools\LangCheck.cs).
+"%CSC%" /nologo /warnaserror %LANGVER% /out:bin\LangCheck.exe src\Lang.cs tools\LangCheck.cs
+if errorlevel 1 exit /b 1
+bin\LangCheck.exe lang src bin\lang.rsp
+if errorlevel 1 exit /b 1
+"%CSC%" /nologo /debug+ /warnaserror /target:winexe /platform:x86 %LANGVER% /win32icon:assets\OpenAE5.ico /out:bin\OpenAE5.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Accessibility.dll @bin\lang.rsp src\*.cs
 if errorlevel 1 exit /b 1
 echo Built bin\OpenAE5.exe with %CSC%

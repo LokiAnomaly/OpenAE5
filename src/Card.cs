@@ -347,7 +347,7 @@ namespace OpenAE5
         public static bool GetScoutMode() { return GetBool(Feature.EfxMaster, EfxParam.ScoutMode); }
         public static bool SetScoutMode(bool on)
         {
-            if (on && GetDirectMode()) throw new InvalidOperationException("Scout Mode is not available in Direct Mode.");
+            if (on && GetDirectMode()) throw new LocalizedException(L.M("msg.scout_in_direct"));
             return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on);
         }
 

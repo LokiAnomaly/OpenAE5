@@ -41,7 +41,7 @@ namespace OpenAE5
             string name = string.IsNullOrEmpty(c.AccessibleName) ? c.Text : c.AccessibleName;
             Form form = c.FindForm();
             string where = form is QuickPanel ? " (quick panel)" : form is SettingsForm ? " (settings)" : "";
-            Debug("ui" + where + ": " + what + " \"" + name + "\"");
+            Debug("ui" + where + ": " + L.ToEnglish(what) + " \"" + L.ToEnglish(name) + "\"");
         }
 
         public static string[] Lines { get { lock (lines) return lines.ToArray(); } }

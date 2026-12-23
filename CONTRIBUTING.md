@@ -39,10 +39,30 @@ Warning: values outside the range a setting really supports can misbehave. For e
 headphone-gain values 3 and 4 do nothing and crash Command. Please map settings only through
 Command's own UI, as above, and don't write values by hand.
 
+## Translating OpenAE5 (no programming needed)
+
+All interface text is in `lang/`, one file per language. `lang/en.lang` is the reference.
+
+1. Copy `lang/en.lang` and name the copy after the language code: `fr.lang`, `pl.lang`, `pt-BR.lang`.
+2. Set `language.name` to the language's own name (it is what the language list shows).
+3. Translate the text after each `=`. Keep the keys, and keep `{0}`, `{1}` where English has them. `\n` is a line
+   break. Save as UTF-8.
+4. To try it without building, put the file in a folder called `lang` next to `OpenAE5.exe` and restart the app.
+5. Run `build.cmd`. It checks every file and embeds it in the exe.
+
+The build **stops** on a broken line, an unknown or repeated key, wrong placeholders, a missing `language.name`,
+a file that is not UTF-8, or code that asks for a key `en.lang` lacks. A text you have **not translated** is only a
+warning; the app shows the English one.
+
+Please look at every page afterwards: a text that is much longer than the English can be cut off. The log and the
+`--dump` / `--watch` reports stay in English on purpose, so that bug reports can be read by the maintainers.
+
 ## How the code is organised
 
 | File | Role |
 |---|---|
+| `lang/*.lang` | All interface text. Code names a key (`L.T("nav.output")`), never the wording. |
+| `src/Lang.cs`, `tools/LangCheck.cs` | Loading translations, and the build step that checks them. |
 | `src/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
 | `src/Session.cs`, `src/CardState.cs` | The card thread. Windows never call `Card` directly: they post work with `Session` and redraw from `CardState`. |

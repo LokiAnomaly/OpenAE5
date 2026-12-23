@@ -6,6 +6,12 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## 1.1.0 (unreleased)
 
+An earlier build of this version was tried on an AE-5 Plus; the translation support below was added afterwards and
+has not been run on real Windows yet.
+
+- **Translations:** all interface text lives in `lang\*.lang`, checked and embedded by `build.cmd`. German is included.
+  A language setting appears on the Profiles page when a translation is available. The log stays in English.
+
 - **Card access moved to its own thread.** A busy or refusing driver no longer freezes the windows, and every control
   is redrawn from what the card reports afterwards.
 - **Automatic profiles:** one per output, and one per running program (your previous settings come back when it closes).

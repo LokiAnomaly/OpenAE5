@@ -131,7 +131,7 @@ namespace OpenAE5
                 using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, p);
                 using (Pen pen = new Pen(Focused ? Theme.Accent : Theme.Border, Focused ? 2f : 1f)) g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, Focused && value.IsNone ? "Press keys..." : value.ToString(), Font, ClientRectangle, Theme.Text,
+            TextRenderer.DrawText(g, value.IsNone ? L.T(Focused ? L.K("auto.press_keys") : L.K("auto.no_key")) : value.ToString(), Font, ClientRectangle, Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
@@ -158,7 +158,7 @@ namespace OpenAE5
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             TabStop = false;
-            AccessibleName = "Equalizer curve";
+            AccessibleName = L.T("eq.curve");
             AccessibleRole = AccessibleRole.Graphic;
         }
 

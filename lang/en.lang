@@ -1,0 +1,218 @@
+# OpenAE5 interface text, English. This is the reference: every other lang\<code>.lang translates these keys.
+# Format: key = text. Lines starting with # are comments. \n is a line break. Keep {0}, {1} where they are needed.
+# The build (build.cmd) checks these files; see CONTRIBUTING.md.
+
+language.name = English
+
+common.speakers = Speakers
+common.headphones = Headphones
+common.direct_mode = Direct Mode
+common.scout_mode = Scout Mode
+common.profiles = Profiles
+common.microphone = Microphone
+common.equalizer = Equalizer
+common.effects = Effects
+common.smart_volume = Smart Volume
+common.strength = Strength
+common.on = On
+common.off = Off
+common.ok = OK
+common.yes = Yes
+common.no = No
+common.load = Load
+common.delete = Delete
+common.settings_button = Settings...
+common.settings_title = OpenAE5 settings
+
+# name of a control as a screen reader says it
+spoken.playback = Playback {0}
+spoken.microphone = Microphone {0}
+spoken.equalizer = Equalizer {0}
+spoken.pair = {0} {1}
+
+nav.output = Output
+nav.automation = Automation
+nav.log = Log
+nav.about = About
+nav.pages = Settings pages
+nav.new_errors = {0}, new errors
+
+output.sub = Which jack the card plays through
+output.direct_sub = Bypass all effects and the equalizer
+output.scout_sub = Brings out quiet sounds such as footsteps
+output.line_out = Line-out mode
+output.line_multi = Multichannel
+output.line_stereo = Stereo / dual headphones
+output.line_pseudo = Multichannel, pseudo 7.1
+output.gain = Headphone gain
+output.gain_sub = Level for your headphones
+output.gain_low = Low (16-31 ohm)
+output.gain_normal = Normal (32-149 ohm)
+output.gain_high = High (150-600 ohm)
+output.gain_remember = Remember headphone gain
+output.gain_remember_tip = The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.
+output.dac = DAC filter
+output.dac_sub = Filter used by the converter
+output.dac_fast = Fast roll-off
+output.dac_slow = Slow roll-off
+output.dac_min = Minimum phase
+output.high_gain_question = Switch to high headphone gain? It is meant for 150-600 ohm headphones and can be dangerously loud on others. Turn the volume down first.
+
+eq.sub_headphones = Headphones equalizer (each output has its own)
+eq.sub_speakers = Speakers equalizer (each output has its own)
+eq.sub_active = Equalizer of the active output
+eq.preset = Preset
+eq.custom = Custom
+eq.flat = Flat
+eq.bass_boost = Bass boost
+eq.treble_boost = Treble boost
+eq.voice_clarity = Voice clarity
+eq.v_shape = V-shape
+eq.footsteps = Footsteps
+eq.enable = Enable equalizer
+eq.preamp = Preamp
+eq.preamp_short = Pre
+eq.curve = Equalizer curve
+eq.reset = Reset to flat
+
+effects.surround = Surround
+effects.crystalizer = Crystalizer
+effects.bass = Bass (X-Bass)
+effects.dialog = Dialog Plus
+effects.immersion = Immersion
+effects.level = Level
+effects.frequency = Frequency
+effects.mode = Mode
+effects.mode_normal = Normal
+effects.mode_loud = Loud
+effects.mode_night = Night
+effects.smart_volume_mode = Smart Volume mode
+effects.reset = Reset to defaults
+
+mic.noise = Noise Reduction
+mic.echo = Acoustic Echo Cancellation
+mic.voice_morph = Voice Morph
+mic.formant1 = Formant 1
+mic.formant2 = Formant 2
+mic.formant3 = Formant 3
+mic.pitch = Pitch
+mic.envelope = Envelope
+mic.variability = Pitch variability
+mic.quiver = Quiver depth
+mic.contour = Contour depth
+
+profiles.saved = Saved profiles
+profiles.saved_sub = EQ, effects, microphone, gain and DAC filter
+profiles.name = Profile name
+profiles.save = Save current settings
+profiles.at_start = Apply the selected profile at start
+profiles.at_start_sub = Loaded every time OpenAE5 starts
+profiles.autostart = Start OpenAE5 with Windows
+profiles.autostart_sub = Runs in the tray after you sign in
+profiles.theme = Theme
+profiles.theme_sub = Light, dark or like Windows
+profiles.theme_system = Follow Windows
+profiles.theme_light = Light
+profiles.theme_dark = Dark
+profiles.tray_click = Tray icon click
+profiles.tray_click_sub = Left click on the tray icon
+profiles.click_panel = Open quick panel
+profiles.click_switch = Switch output
+profiles.accent = Accent colour
+profiles.accent_sub = From your Windows settings
+profiles.language = Language
+profiles.language_sub = Language of this app
+profiles.language_system = Follow Windows
+profiles.replace_question = Profile "{0}" already exists. Replace it with the current settings?
+profiles.delete_question = Delete profile "{0}"?
+
+auto.per_output = Profile per output
+auto.per_output_sub = Applied when you switch to that output
+auto.per_program = Profile per program
+auto.per_program_sub = Your settings come back when the program closes
+auto.rules = Program rules
+auto.program_name = Program name
+auto.program = Program
+auto.program_sub = For example game.exe
+auto.profile = Profile
+auto.add = Add rule
+auto.browse = Browse...
+auto.remove = Remove
+auto.hotkeys = Hotkeys
+auto.hotkeys_sub = Click a box, then press the keys. Backspace removes it.
+auto.switch_output = Switch output
+auto.nothing = Do nothing
+auto.choose_profile = Choose a profile
+auto.need_both = Enter a program name and choose a profile first.
+auto.filter_programs = Programs
+auto.press_keys = Press keys...
+auto.no_key = None
+
+about.subtitle = Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus
+about.hardware = Detected hardware
+about.unknown_card = Unknown card
+about.no_ids = PCI ids not found
+about.driver = {0}, driver {1}
+about.author = Made by {0}
+about.licence = Open source (GPL-3.0-or-later). Not affiliated with Creative.
+about.project = Project
+about.project_sub = Source code, releases and issue tracker
+
+log.copy = Copy log
+log.clear = Clear
+log.folder = Open log folder
+
+tray.profiles_none = (none yet - save one in Settings)
+tray.at_start = {0}  (at start)
+tray.autostart = Start with Windows
+tray.exit = Exit
+tray.error_title = OpenAE5 error
+tray.unknown_output = unknown output
+tray.direct_suffix = (Direct)
+tray.hotkey_taken = Hotkey already taken: {0}. Choose another in Settings > Automation.
+
+panel.no_profiles = None yet. Save one in Settings.
+
+# notifications
+msg.failed = {0} failed: {1}
+msg.output_speakers = Output: speakers
+msg.output_headphones = Output: headphones
+msg.direct_on = Direct Mode on
+msg.direct_off = Direct Mode off
+msg.scout_on = Scout Mode on
+msg.scout_off = Scout Mode off
+msg.scout_in_direct = Scout Mode is not available in Direct Mode
+msg.profile_loaded = Profile "{0}" loaded
+msg.profile_applied = Profile "{0}" applied
+msg.rolled_back = (rolled back)
+msg.values_failed = ({0} values failed: {1})
+msg.saved = Saved profile "{0}"
+msg.direct_not_applied = Direct Mode is on, so profile "{0}" was not applied
+msg.program_line = {0}: {1}
+msg.closed = {0} closed
+msg.restored = {0} closed: previous settings restored
+msg.no_eq_for_output = this profile has no equalizer for {0}, so the equalizer was left as it is
+msg.this_output = this output
+
+# what was being done when something failed
+task.output = Output switch
+task.load = Load
+task.save = Save profile
+task.auto = Automatic profile
+task.startup = Startup profile
+
+error.name_first = Enter a profile name first.
+error.direct_save = Turn Direct Mode off before saving a profile.
+error.unreadable_save = Could not save profile, the card would not report: {0}. Nothing was written.
+error.not_found = Profile not found: {0}
+error.too_large = Profile file is too large.
+error.too_many_lines = Profile file has too many lines.
+error.rejected = Profile rejected, nothing was changed (problems: {0}): {1}
+error.empty = Profile is empty.
+error.unreadable_load = Could not load profile: the card would not report current values for {0}, so nothing was changed.
+
+app.needs_32bit = OpenAE5 must run as a 32-bit process (the sound card's COM server is 32-bit only).
+app.help = OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   write OpenAE5-dump.txt to the desktop\n  --watch [endpoint-id]             log what another app writes to the card\n  --debug                           log every action and card write to app.log\n  --version                         show the version\n\nWithout arguments OpenAE5 finds the card itself and runs in the tray.
+app.unknown_option = Unknown option {0}. Run OpenAE5.exe --help for the list.
+app.no_card = Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe "{0}"
+app.crash = OpenAE5 hit an unexpected error and kept running:\n\n{0}\n\nDetails were written to %APPDATA%\\OpenAE5\\crash.log. Please attach it to a bug report.

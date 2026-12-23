@@ -27,9 +27,13 @@ namespace OpenAE5
             if (debug) args = Array.FindAll(args, delegate(string a) { return a != "--debug"; });
             AppLog.Debugging = debug;
 
+            // Built-in translations, plus any in a "lang" folder next to the exe; then the user's choice.
+            L.LoadFolder(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "lang"));
+            L.Use(AppSettings.Language);
+
             if (IntPtr.Size != 4)
             {
-                MessageBox.Show("OpenAE5 must run as a 32-bit process (the sound card's COM server is 32-bit only).", "OpenAE5");
+                MessageBox.Show(L.T("app.needs_32bit"), "OpenAE5");
                 return 1;
             }
 
@@ -40,13 +44,13 @@ namespace OpenAE5
             }
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?"))
             {
-                MessageBox.Show("OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   write OpenAE5-dump.txt to the desktop\n  --watch [endpoint-id]             log what another app writes to the card\n  --debug                           log every action and card write to app.log\n  --version                         show the version\n\nWithout arguments OpenAE5 finds the card itself and runs in the tray.", "OpenAE5");
+                MessageBox.Show(L.T("app.help"), "OpenAE5");
                 return 0;
             }
             if (args.Length > 0 && args[0].StartsWith("--") && args[0] != "--dump" && args[0] != "--watch")
             {
                 // An unknown option used to be taken as an endpoint id and failed with a confusing error.
-                MessageBox.Show("Unknown option " + args[0] + ". Run OpenAE5.exe --help for the list.", "OpenAE5");
+                MessageBox.Show(L.F("app.unknown_option", args[0]), "OpenAE5");
                 return 1;
             }
 
@@ -104,7 +108,7 @@ namespace OpenAE5
                 if (endpoint == null)
                 {
                     Application.EnableVisualStyles();
-                    ThemedDialog.Info(null, "Could not find an active 'Speakers' endpoint of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe \"{0.0.0.00000000}.{GUID}\"");
+                    ThemedDialog.Info(null, L.F("app.no_card", "{0.0.0.00000000}.{GUID}"));
                     return 2;
                 }
                 Card.Init(endpoint);
@@ -144,7 +148,7 @@ namespace OpenAE5
             }
             catch (Exception) { }
             AppLog.Add("Unexpected error: " + ex.Message);
-            ThemedDialog.Info(null, "OpenAE5 hit an unexpected error and kept running:\n\n" + ex.Message + "\n\nDetails were written to %APPDATA%\\OpenAE5\\crash.log. Please attach it to a bug report.");
+            ThemedDialog.Info(null, L.F("app.crash", ex.Message));
         }
     }
 }

@@ -11,7 +11,7 @@ namespace OpenAE5
 {
     class EqPreset
     {
-        public readonly string Name;
+        public readonly string Name;     // language key
         public readonly float[] Bands;   // 31 Hz .. 16 kHz, dB
         EqPreset(string name, params float[] bands) { Name = name; Bands = bands; }
 
@@ -27,12 +27,12 @@ namespace OpenAE5
 
         public static readonly EqPreset[] All =
         {
-            new EqPreset("Flat",          0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            new EqPreset("Bass boost",    6, 5, 4, 2, 0, 0, 0, 0, 0, 0),
-            new EqPreset("Treble boost",  0, 0, 0, 0, 0, 1, 2, 4, 5, 5),
-            new EqPreset("Voice clarity", -3, -2, -1, 0, 2, 4, 4, 2, 0, -1),
-            new EqPreset("V-shape",       5, 4, 2, 0, -2, -2, 0, 2, 4, 5),
-            new EqPreset("Footsteps",     -4, -3, -1, 0, 0, 1, 3, 5, 3, 1),
+            new EqPreset(L.K("eq.flat"),          0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            new EqPreset(L.K("eq.bass_boost"),    6, 5, 4, 2, 0, 0, 0, 0, 0, 0),
+            new EqPreset(L.K("eq.treble_boost"),  0, 0, 0, 0, 0, 1, 2, 4, 5, 5),
+            new EqPreset(L.K("eq.voice_clarity"), -3, -2, -1, 0, 2, 4, 4, 2, 0, -1),
+            new EqPreset(L.K("eq.v_shape"),       5, 4, 2, 0, -2, -2, 0, 2, 4, 5),
+            new EqPreset(L.K("eq.footsteps"),     -4, -3, -1, 0, 0, 1, 3, 5, 3, 1),
         };
     }
 }

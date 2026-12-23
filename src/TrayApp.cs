@@ -96,12 +96,14 @@ namespace OpenAE5
     class TrayApp : ApplicationContext
     {
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly ToolStripMenuItem miSpeakers = new ToolStripMenuItem("Speakers");
-        readonly ToolStripMenuItem miHeadphones = new ToolStripMenuItem("Headphones");
-        readonly ToolStripMenuItem miDirect = new ToolStripMenuItem("Direct Mode");
-        readonly ToolStripMenuItem miScout = new ToolStripMenuItem("Scout Mode");
-        readonly ToolStripMenuItem miProfiles = new ToolStripMenuItem("Profiles");
-        readonly ToolStripMenuItem miAutostart = new ToolStripMenuItem("Start with Windows");
+        readonly ToolStripMenuItem miSpeakers = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miHeadphones = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miDirect = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miScout = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miProfiles = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miAutostart = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miSettings = new ToolStripMenuItem();
+        readonly ToolStripMenuItem miExit = new ToolStripMenuItem();
         readonly Timer startupTimer = new Timer();
         int startupTries;
         readonly HotkeyWindow hotkey;
@@ -140,12 +142,16 @@ namespace OpenAE5
             menu.Items.Add(new ToolStripSeparator());
             miAutostart.Click += delegate { ToggleAutostart(); };
             menu.Items.Add(miAutostart);
-            menu.Items.Add("Settings...", null, delegate { OpenSettings(); });
-            menu.Items.Add("Exit", null, delegate { ExitThread(); });
+            miSettings.Click += delegate { OpenSettings(); };
+            miExit.Click += delegate { ExitThread(); };
+            menu.Items.Add(miSettings);
+            menu.Items.Add(miExit);
+            NameMenu();
+            L.Changed += OnLanguage;
             menu.Opening += delegate { Session.Refresh(); BuildProfileMenu(); miAutostart.Checked = Autostart.Enabled; };
 
             tray.ContextMenuStrip = menu;
-            ToolStripItemClickedEventHandler logMenu = delegate(object s, ToolStripItemClickedEventArgs e) { AppLog.Debug("tray menu: " + e.ClickedItem.Text); };
+            ToolStripItemClickedEventHandler logMenu = delegate(object s, ToolStripItemClickedEventArgs e) { AppLog.Debug("tray menu: " + L.ToEnglish(e.ClickedItem.Text)); };
             menu.ItemClicked += logMenu;
             miProfiles.DropDown.ItemClicked += logMenu;
             StyleMenus();
@@ -169,9 +175,9 @@ namespace OpenAE5
             List<string> taken = GlobalKeys.Apply();
             if (taken.Count > 0)
             {
-                string text = "Hotkey already taken: " + string.Join(", ", taken.ToArray()) + ". Choose another in Settings > Automation.";
-                AppLog.Add(text);
-                tray.ShowBalloonTip(3000, "OpenAE5", text, ToolTipIcon.Warning);
+                Msg text = L.M("tray.hotkey_taken", string.Join(", ", taken.ToArray()));
+                AppLog.Add(text.English);
+                tray.ShowBalloonTip(3000, "OpenAE5", text.Text, ToolTipIcon.Warning);
             }
 
             Session.Refresh();
@@ -199,6 +205,36 @@ namespace OpenAE5
 
         void OnTheme() { StyleMenus(); }
 
+        void NameMenu()
+        {
+            miSpeakers.Text = L.T("common.speakers");
+            miHeadphones.Text = L.T("common.headphones");
+            miDirect.Text = L.T("common.direct_mode");
+            miScout.Text = L.T("common.scout_mode");
+            miProfiles.Text = L.T("common.profiles");
+            miAutostart.Text = L.T("tray.autostart");
+            miSettings.Text = L.T("common.settings_button");
+            miExit.Text = L.T("tray.exit");
+        }
+
+        // The menu is renamed in place; the windows are built again, the settings window where it was.
+        void OnLanguage()
+        {
+            NameMenu();
+            if (panel != null) { panel.Dispose(); panel = null; }
+            if (Session.Last != null) ShowState(Session.Last);
+            if (settings == null || settings.IsDisposed) return;
+            bool visible = settings.Visible;
+            int page = settings.Page;
+            Point where = settings.Location;
+            settings.Dispose();
+            settings = null;
+            if (!visible) return;
+            OpenSettings();
+            settings.Location = where;
+            settings.Page = page;
+        }
+
         // Windows changed its light/dark, accent or contrast setting.
         void OnSystemPrefs(object sender, UserPreferenceChangedEventArgs e)
         {
@@ -225,17 +261,17 @@ namespace OpenAE5
             string name = Profiles.StartupProfile;
             if (name == null) return;
             bool retry = false;
-            Session.Run("Startup profile", delegate
+            Session.Run(L.M("task.startup"), delegate
             {
                 try
                 {
                     Profiles.LoadResult r = Profiles.LoadDetailed(name);
-                    return "Profile \"" + name + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : "") + Profiles.DescribeNote(r);
+                    return L.M("msg.profile_applied", name) + Profiles.Describe(r);
                 }
                 catch (ProfileInvalidException) { throw; }               // damaged profile: retrying won't help
                 catch (System.IO.FileNotFoundException) { throw; }       // deleted or renamed: retrying won't help either
                 catch (Exception) { retry = true; throw; }
-            }, delegate(bool ok, string message)
+            }, delegate(bool ok, Msg message)
             {
                 if (!ok && retry && ++startupTries < 5) startupTimer.Start();
                 else Notify(message);
@@ -243,54 +279,54 @@ namespace OpenAE5
         }
 
         // Runs a card operation started from the tray, the quick panel or a hotkey, and reports the result.
-        void Do(string what, Func<string> op)
+        void Do(Msg what, Func<Msg> op)
         {
-            Session.Run(what, op, delegate(bool ok, string message)
+            Session.Run(what, op, delegate(bool ok, Msg message)
             {
                 if (ok) Notify(message);
                 else
                 {
-                    if (panel != null && panel.Visible) panel.SetStatus(message);
-                    tray.ShowBalloonTip(4000, "OpenAE5 error", message, ToolTipIcon.Error);
+                    if (panel != null && panel.Visible) panel.SetStatus(message.Text);
+                    tray.ShowBalloonTip(4000, L.T("tray.error_title"), message.Text, ToolTipIcon.Error);
                 }
             });
         }
 
         void Toggle()
         {
-            Do("Output switch", delegate { return Switch(Card.GetOutput() == Card.Speakers ? Card.Headphones : Card.Speakers); });
+            Do(L.M("task.output"), delegate { return Switch(Card.GetOutput() == Card.Speakers ? Card.Headphones : Card.Speakers); });
         }
 
-        void Apply(uint target) { Do("Output switch", delegate { return Switch(target); }); }
+        void Apply(uint target) { Do(L.M("task.output"), delegate { return Switch(target); }); }
 
-        static string Switch(uint target) { return Card.SetOutput(target) == Card.Speakers ? "Output: speakers" : "Output: headphones"; }
+        static Msg Switch(uint target) { return L.M(Card.SetOutput(target) == Card.Speakers ? L.K("msg.output_speakers") : L.K("msg.output_headphones")); }
 
         void ToggleDirect()
         {
-            Do("Direct Mode", delegate { return "Direct Mode " + (Card.SetDirectMode(!Card.GetDirectMode()) ? "on" : "off"); });
+            Do(L.M("common.direct_mode"), delegate { return L.M(Card.SetDirectMode(!Card.GetDirectMode()) ? L.K("msg.direct_on") : L.K("msg.direct_off")); });
         }
 
         void ToggleScout()
         {
-            Do("Scout Mode", delegate
+            Do(L.M("common.scout_mode"), delegate
             {
-                if (Card.GetDirectMode()) return "Scout Mode is not available in Direct Mode";
-                return "Scout Mode " + (Card.SetScoutMode(!Card.GetScoutMode()) ? "on" : "off");
+                if (Card.GetDirectMode()) return L.M("msg.scout_in_direct");
+                return L.M(Card.SetScoutMode(!Card.GetScoutMode()) ? L.K("msg.scout_on") : L.K("msg.scout_off"));
             });
         }
 
         void ToggleAutostart()
         {
             try { Autostart.Enabled = !Autostart.Enabled; miAutostart.Checked = Autostart.Enabled; }
-            catch (Exception ex) { tray.ShowBalloonTip(4000, "OpenAE5 error", ex.Message, ToolTipIcon.Error); }
+            catch (Exception ex) { tray.ShowBalloonTip(4000, L.T("tray.error_title"), ex.Message, ToolTipIcon.Error); }
         }
 
         void LoadProfile(string name)
         {
-            Do("Load", delegate
+            Do(L.M("task.load"), delegate
             {
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
-                return "Profile \"" + name + "\" loaded" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : "") + Profiles.DescribeNote(r);
+                return L.M("msg.profile_loaded", name) + Profiles.Describe(r);
             });
         }
 
@@ -302,22 +338,22 @@ namespace OpenAE5
             foreach (string n in names)
             {
                 string name = n;
-                ToolStripMenuItem it = new ToolStripMenuItem(name + (name == startup ? "  (at start)" : ""));
+                ToolStripMenuItem it = new ToolStripMenuItem(name == startup ? L.F("tray.at_start", name) : name);
                 it.Click += delegate { LoadProfile(name); };
                 miProfiles.DropDownItems.Add(it);
             }
             if (names.Count == 0)
             {
-                ToolStripMenuItem none = new ToolStripMenuItem("(none yet - save one in Settings)");
+                ToolStripMenuItem none = new ToolStripMenuItem(L.T("tray.profiles_none"));
                 none.Enabled = false;
                 miProfiles.DropDownItems.Add(none);
             }
         }
 
-        void Notify(string text)
+        void Notify(Msg text)
         {
-            if (panel != null && panel.Visible) panel.SetStatus(text);   // the open panel shows it instead of a balloon
-            else tray.ShowBalloonTip(1500, "OpenAE5", text, ToolTipIcon.Info);
+            if (panel != null && panel.Visible) panel.SetStatus(text.Text);   // the open panel shows it instead of a balloon
+            else tray.ShowBalloonTip(1500, "OpenAE5", text.Text, ToolTipIcon.Info);
         }
 
         // Called from the thread pool when a second copy of the exe is started.
@@ -346,7 +382,8 @@ namespace OpenAE5
             miHeadphones.Checked = s.Output == Card.Headphones;   // not !sp: an unknown output value claims neither
             tray.Icon = sp ? iconSpeakers : iconHeadphones;
             if (panel != null && panel.Visible) panel.SyncState(s.Output, s.Direct, s.Scout);
-            tray.Text = Card.ModelName + ": " + (sp ? "Speakers" : s.Output == Card.Headphones ? "Headphones" : "unknown output") + (s.Direct ? " (Direct)" : "");
+            string now = Card.ModelName + ": " + L.T(sp ? L.K("common.speakers") : s.Output == Card.Headphones ? L.K("common.headphones") : L.K("tray.unknown_output")) + (s.Direct ? " " + L.T("tray.direct_suffix") : "");
+            tray.Text = now.Length > 63 ? now.Substring(0, 63) : now;   // the most a notification icon accepts
         }
 
         static Icon MakeIcon(Color c, bool headphones)
@@ -381,6 +418,7 @@ namespace OpenAE5
             SystemEvents.UserPreferenceChanged -= OnSystemPrefs;
             Theme.Changed -= OnTheme;
             Session.StateChanged -= ShowState;
+            L.Changed -= OnLanguage;
             AppLog.Debug("exiting");
             GlobalKeys.Stop();
             if (panel != null) panel.Dispose();

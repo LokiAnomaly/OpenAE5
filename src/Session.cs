@@ -123,19 +123,20 @@ namespace OpenAE5
             Queue(delegate { refreshQueued = false; Finish(null); });
         }
 
-        // Runs `op` on the card thread. It returns the line to log; `done` (UI thread) gets success and that line.
-        public static void Run(string what, Func<string> op, Action<bool, string> done)
+        // Runs `op` on the card thread. It returns the line to show and log (logged in English); `done` (UI thread)
+        // gets success and that line.
+        public static void Run(Msg what, Func<Msg> op, Action<bool, Msg> done)
         {
             Queue(delegate
             {
                 bool ok = true;
-                string message;
-                AppLog.Debug("task: " + what);
+                Msg message;
+                AppLog.Debug("task: " + what.English);
                 try { message = op(); }
-                catch (Exception ex) { ok = false; message = what + " failed: " + ex.Message; }
+                catch (Exception ex) { ok = false; message = L.M("msg.failed", what, L.Reason(ex)); }
                 Finish(delegate
                 {
-                    AppLog.Add(message);
+                    AppLog.Add(message.English);
                     if (done != null) done(ok, message);
                 });
             });

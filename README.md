@@ -85,6 +85,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 - Works with Windows contrast themes and screen readers.
 - Named profiles for EQ, effects, microphone, gain, and DAC filter — save, load, and apply one at startup.
 - Optional start with Windows (per-user Run key).
+- English and German. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
 
 ## Using OpenAE5
 
@@ -171,7 +172,7 @@ bin\OpenAE5.exe
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and `build.cmd` handles that (`/platform:x86`, warnings as errors).
 See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what a move to modern .NET would (and would not) change.
 
-Run the profile-verification tests (no sound card needed; 137 checks):
+Run the profile-verification tests (no sound card needed):
 
 ```cmd
 tests\run.cmd
@@ -227,6 +228,8 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 
 | Path | Role |
 | --- | --- |
+| `lang/*.lang` | All interface text, one file per language |
+| `src/Lang.cs`, `tools/LangCheck.cs` | Loading translations, and checking them during the build |
 | `src/Com.cs` | COM declarations for `ISoundCore`, feature and parameter ids — layout must match the driver exactly |
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery |
 | `src/Session.cs`, `src/CardState.cs` | The card thread, and the snapshot the windows are drawn from |

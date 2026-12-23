@@ -20,9 +20,16 @@ namespace OpenAE5
 {
     // Thrown when a profile file is damaged or contains something the app never writes.
     // Nothing has been applied to the card when this is thrown.
-    class ProfileInvalidException : Exception
+    class ProfileInvalidException : Exception, ILocalized
     {
-        public ProfileInvalidException(string message) : base(message) { }
+        public Msg Said { get; private set; }
+        public ProfileInvalidException(Msg said) : base(said.English) { Said = said; }
+    }
+
+    class ProfileMissingException : FileNotFoundException, ILocalized
+    {
+        public Msg Said { get; private set; }
+        public ProfileMissingException(Msg said) : base(said.English) { Said = said; }
     }
 
     static class Profiles
@@ -151,7 +158,7 @@ namespace OpenAE5
         // for speakers), and EQ reads and writes always address the output that is active right now. A profile therefore
         // tags its EQ lines with the output they were read from ("o0" headphones, "o1" speakers) and loads only the
         // ones for the active output. Saving on one output keeps the other output's EQ that is already in the file.
-        public static string OutputName(int output) { return output == 0 ? "Headphones" : output == 1 ? "Speakers" : "this output"; }
+        public static Msg OutputName(int output) { return L.M(output == 0 ? L.K("common.headphones") : output == 1 ? L.K("common.speakers") : L.K("msg.this_output")); }
 
         // 0 = headphones, 1 = speakers, -1 = the card reported something else (then EQ lines are written untagged).
         static int ActiveOutput()
@@ -189,9 +196,9 @@ namespace OpenAE5
         internal static void Save(string name, Func<uint, uint, uint> getRaw, bool directMode, string dir, int output)
         {
             name = CleanName(name);
-            if (name.Length == 0) throw new InvalidOperationException("Enter a profile name first.");
+            if (name.Length == 0) throw new LocalizedException(L.M("error.name_first"));
             // In Direct Mode every effect enable reads 0, so a snapshot now would store "everything off".
-            if (directMode) throw new InvalidOperationException("Turn Direct Mode off before saving a profile.");
+            if (directMode) throw new LocalizedException(L.M("error.direct_save"));
             // Read everything first and report EVERY unreadable parameter, not just the first:
             // writing an incomplete snapshot would silently store "everything off" for the rest.
             List<string> lines = new List<string>();
@@ -206,7 +213,7 @@ namespace OpenAE5
                 }
             }
             if (unreadable.Count > 0)
-                throw new InvalidOperationException("Could not save profile, the card would not report: " + string.Join("; ", unreadable.ToArray()) + ". Nothing was written.");
+                throw new LocalizedException(L.M("error.unreadable_save", string.Join("; ", unreadable.ToArray())));
             string path = dir == null ? FileOf(name) : Path.Combine(dir, name + ".txt");
             if (output >= 0)
             {
@@ -239,9 +246,9 @@ namespace OpenAE5
 
         // Drops the equalizer lines saved for the other output. Lines without a tag (profiles from before 1.0.1) and
         // every non-EQ line apply as before. `note` says so when the profile holds an EQ, but none for this output.
-        internal static List<Checked> FilterForOutput(List<Checked> verified, int output, out string note)
+        internal static List<Checked> FilterForOutput(List<Checked> verified, int output, out Msg note)
         {
-            note = "";
+            note = null;
             List<Checked> keep = new List<Checked>();
             bool taggedOther = false, forThis = false;
             foreach (Checked c in verified)
@@ -253,7 +260,7 @@ namespace OpenAE5
                 else keep.Add(c);
             }
             if (taggedOther && !forThis)
-                note = "this profile has no equalizer for " + OutputName(output) + ", so the equalizer was left as it is";
+                note = L.M("msg.no_eq_for_output", OutputName(output));
             return keep;
         }
 
@@ -416,10 +423,10 @@ namespace OpenAE5
         {
             range = CacheRange(range);
             FileInfo fi = new FileInfo(path);
-            if (!fi.Exists) throw new FileNotFoundException("Profile not found: " + Path.GetFileNameWithoutExtension(path));
-            if (fi.Length > MaxProfileBytes) throw new ProfileInvalidException("Profile file is too large.");
+            if (!fi.Exists) throw new ProfileMissingException(L.M("error.not_found", Path.GetFileNameWithoutExtension(path)));
+            if (fi.Length > MaxProfileBytes) throw new ProfileInvalidException(L.M("error.too_large"));
             string[] lines = File.ReadAllLines(path);
-            if (lines.Length > MaxProfileLines) throw new ProfileInvalidException("Profile file has too many lines.");
+            if (lines.Length > MaxProfileLines) throw new ProfileInvalidException(L.M("error.too_many_lines"));
 
             List<Checked> good = new List<Checked>();
             List<string> errors = new List<string>();
@@ -436,11 +443,10 @@ namespace OpenAE5
             if (errors.Count > 0)
             {
                 int show = Math.Min(3, errors.Count);
-                string msg = "Profile rejected, nothing was changed (" + errors.Count + " problem" + (errors.Count == 1 ? "" : "s") + "): "
-                           + string.Join("; ", errors.GetRange(0, show).ToArray()) + (errors.Count > show ? "; ..." : "");
-                throw new ProfileInvalidException(msg);
+                throw new ProfileInvalidException(L.M("error.rejected", errors.Count,
+                    string.Join("; ", errors.GetRange(0, show).ToArray()) + (errors.Count > show ? "; ..." : "")));
             }
-            if (good.Count == 0) throw new ProfileInvalidException("Profile is empty.");
+            if (good.Count == 0) throw new ProfileInvalidException(L.M("error.empty"));
             return good;
         }
 
@@ -452,19 +458,23 @@ namespace OpenAE5
             public List<string> Failures;
             public bool RolledBack;
             public bool Undone;    // a write failed, so the card is back where it was
-            public string Note;    // something the user should know that is not a failure (e.g. no EQ for this output in the profile)
+            public Msg Note;       // something the user should know that is not a failure (e.g. no EQ for this output in the profile)
         }
 
-        public static string DescribeNote(LoadResult r)
+        // What follows "Profile ... loaded": failures, whether they were rolled back, and the note.
+        public static Msg Describe(LoadResult r)
         {
-            return string.IsNullOrEmpty(r.Note) ? "" : " | " + r.Note;
+            Msg m = DescribeFailures(r);
+            if (r.RolledBack) m += (Msg)" " + L.M("msg.rolled_back");
+            if (r.Note != null) m += (Msg)" | " + r.Note;
+            return m;
         }
 
-        public static string DescribeFailures(LoadResult r)
+        public static Msg DescribeFailures(LoadResult r)
         {
             if (r.Failed == 0 || r.Failures == null || r.Failures.Count == 0) return "";
             int show = Math.Min(3, r.Failures.Count);
-            return " (" + r.Failed + " values failed: " + string.Join("; ", r.Failures.GetRange(0, show).ToArray()) + (r.Failures.Count > show ? "; ..." : "") + ")";
+            return (Msg)" " + L.M("msg.values_failed", r.Failed, string.Join("; ", r.Failures.GetRange(0, show).ToArray()) + (r.Failures.Count > show ? "; ..." : ""));
         }
 
         // Returns the number of values the card refused. Throws ProfileInvalidException (before changing anything)
@@ -477,7 +487,7 @@ namespace OpenAE5
         {
             List<Checked> verified = ReadVerified(path, Card.TryGetRangeRaw);
             // The equalizer is per output: only the lines saved for the active output are applied.
-            string note;
+            Msg note;
             uint outNow = Card.GetOutput();
             verified = FilterForOutput(verified, outNow == Card.Headphones ? 0 : outNow == Card.Speakers ? 1 : -2, out note);
             // Smart Volume: mode first, and no Strength outside Normal (see OrderForLoad). Done before the
@@ -500,7 +510,7 @@ namespace OpenAE5
             }
         }
 
-        static LoadResult Apply(List<Checked> verified, string note)
+        static LoadResult Apply(List<Checked> verified, Msg note)
         {
             // Snapshot the current values BEFORE writing anything, so a load that fails part-way
             // through can be rolled back instead of leaving the card half-configured.
@@ -519,7 +529,7 @@ namespace OpenAE5
                 }
             }
             if (unreadable.Count > 0)
-                throw new InvalidOperationException("Could not load profile: the card would not report current values for " + string.Join("; ", unreadable.ToArray()) + ", so nothing was changed.");
+                throw new LocalizedException(L.M("error.unreadable_load", string.Join("; ", unreadable.ToArray())));
             LoadResult result = new LoadResult();
             result.Note = note;
             result.Failures = new List<string>();

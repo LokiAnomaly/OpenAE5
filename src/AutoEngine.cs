@@ -20,13 +20,13 @@ namespace OpenAE5
     {
         readonly Timer timer = new Timer();
         readonly AutoPlanner planner = new AutoPlanner();
-        readonly Action<string> notify;
+        readonly Action<Msg> notify;
         bool restoreDirect;          // card thread only
         bool haveSnapshot;           // card thread only
 
         public static AutoRules Rules = AutoRules.Load();   // UI thread; the settings page edits and saves it
 
-        public AutoEngine(Action<string> notify)
+        public AutoEngine(Action<Msg> notify)
         {
             this.notify = notify;
             timer.Interval = 2000;
@@ -51,17 +51,17 @@ namespace OpenAE5
             if (Rules.IsEmpty && planner.ActiveProgram == null) return;
             AutoAction a = planner.Step(Rules, s.Output, IsRunning, Profiles.StartupProfile != null);
             if (a.Kind == AutoKind.None) return;
-            Session.Run("Automatic profile", delegate { return Apply(a); }, delegate(bool ok, string message) { notify(message); });
+            Session.Run(L.M("task.auto"), delegate { return Apply(a); }, delegate(bool ok, Msg message) { notify(message); });
         }
 
         // Card thread.
-        string Apply(AutoAction a)
+        Msg Apply(AutoAction a)
         {
             if (a.Kind == AutoKind.LeaveApp) return Restore(a.Program);
             if (a.Kind == AutoKind.ApplyOutput)
             {
                 // Loading a profile ends Direct Mode; switching outputs must not do that behind the user's back.
-                if (Card.GetDirectMode()) return "Direct Mode is on, so profile \"" + a.Profile + "\" was not applied";
+                if (Card.GetDirectMode()) return L.M("msg.direct_not_applied", a.Profile);
                 return Load(a.Profile);
             }
             if (a.Kind == AutoKind.EnterApp)
@@ -83,22 +83,22 @@ namespace OpenAE5
             }
             else if (a.Kind == AutoKind.ReapplyApp && haveSnapshot)
                 Profiles.AddOutputEq(Snapshot());   // the new output's equalizer, before the program's profile overwrites it
-            return a.Program + ": " + Load(a.Profile);
+            return L.M("msg.program_line", a.Program, Load(a.Profile));
         }
 
-        static string Load(string profile)
+        static Msg Load(string profile)
         {
             Profiles.LoadResult r = Profiles.LoadDetailed(profile);
-            return "Profile \"" + profile + "\" applied" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back)" : "") + Profiles.DescribeNote(r);
+            return L.M("msg.profile_applied", profile) + Profiles.Describe(r);
         }
 
-        string Restore(string program)
+        Msg Restore(string program)
         {
-            if (!haveSnapshot) return program + " closed";
+            if (!haveSnapshot) return L.M("msg.closed", program);
             Profiles.LoadResult r = Profiles.LoadFile(Snapshot());
             if (restoreDirect) Card.SetDirectMode(true);
             haveSnapshot = restoreDirect = false;
-            return program + " closed: previous settings restored" + Profiles.DescribeFailures(r);
+            return L.M("msg.restored", program) + Profiles.DescribeFailures(r);
         }
 
         // On exit: do not leave a program's profile behind.
@@ -110,10 +110,10 @@ namespace OpenAE5
             Session.Run("Restoring settings", delegate
             {
                 // Logged here because the app is closing and the usual report back to the UI never runs.
-                string message;
+                Msg message;
                 try { message = Restore(program); }
                 catch (Exception ex) { message = "Restoring settings failed: " + ex.Message; }
-                AppLog.Add(message);
+                AppLog.Add(message.English);
                 return message;
             }, null);
         }

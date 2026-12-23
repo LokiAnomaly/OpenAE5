@@ -637,7 +637,7 @@ namespace OpenAE5
             if (Width >= Theme.Px(230))
             {
                 Rectangle w = new Rectangle(track.X - Theme.Px(44), 0, Theme.Px(38), Height);
-                TextRenderer.DrawText(g, Checked ? "On" : "Off", Font, w, on ? Theme.Text : Theme.Muted,
+                TextRenderer.DrawText(g, L.T(Checked ? L.K("common.on") : L.K("common.off")), Font, w, on ? Theme.Text : Theme.Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 textRight = w.X - Theme.Px(6);
             }
@@ -770,7 +770,7 @@ namespace OpenAE5
 
         public void SelectTab(int i)
         {
-            if (i >= 0 && i < pages.Count && i != sel) AppLog.Debug("ui: opened page \"" + names[i] + "\"");
+            if (i >= 0 && i < pages.Count && i != sel) AppLog.Debug("ui: opened page \"" + L.ToEnglish(names[i]) + "\"");
             if (i < 0 || i >= pages.Count || i == sel) return;
             sel = i;
             badges.Remove(i);
@@ -787,7 +787,7 @@ namespace OpenAE5
             readonly NavHost n;
             public Accessible(NavHost n) : base(n) { this.n = n; }
             public override AccessibleRole Role { get { return AccessibleRole.PageTabList; } }
-            public override string Name { get { return "Settings pages"; } set { } }
+            public override string Name { get { return L.T("nav.pages"); } set { } }
             public override int GetChildCount() { return n.names.Count; }
             public override AccessibleObject GetChild(int index) { return new Entry(n, index, this); }
             public override AccessibleObject GetSelected() { return GetChild(n.sel); }
@@ -798,7 +798,7 @@ namespace OpenAE5
         {
             readonly NavHost n; readonly int i; readonly AccessibleObject parent;
             public Entry(NavHost n, int i, AccessibleObject parent) { this.n = n; this.i = i; this.parent = parent; }
-            public override string Name { get { return n.names[i] + (n.badges.Contains(i) ? ", new errors" : ""); } set { } }
+            public override string Name { get { return n.badges.Contains(i) ? L.F("nav.new_errors", n.names[i]) : n.names[i]; } set { } }
             public override AccessibleRole Role { get { return AccessibleRole.PageTab; } }
             public override AccessibleObject Parent { get { return parent; } }
             public override Rectangle Bounds { get { return n.RectangleToScreen(n.ItemRect(i)); } }
@@ -1331,20 +1331,20 @@ namespace OpenAE5
                 Lbl l = new Lbl();
                 l.Text = text;
                 l.SetBounds(18, 16, 360, h);
-                Button first = new FlatButton(); first.Text = question ? "Yes" : "OK"; first.Tag = "accent";
+                Button first = new FlatButton(); first.Text = L.T(question ? L.K("common.yes") : L.K("common.ok")); first.Tag = "accent";
                 first.SetBounds(question ? 206 : 298, h + 32, 80, 32); first.DialogResult = question ? DialogResult.Yes : DialogResult.OK;
                 f.Controls.Add(l); f.Controls.Add(first);
                 Button no = null;
                 if (question)
                 {
-                    no = new FlatButton(); no.Text = "No"; no.SetBounds(298, h + 32, 80, 32); no.DialogResult = DialogResult.No;
+                    no = new FlatButton(); no.Text = L.T("common.no"); no.SetBounds(298, h + 32, 80, 32); no.DialogResult = DialogResult.No;
                     f.Controls.Add(no);
                 }
                 f.AcceptButton = question ? no : first;   // Enter must not confirm a destructive question
                 f.CancelButton = question ? no : first;
                 DpiScaler.Apply(f, Theme.Scale);
                 Theme.Apply(f);
-                AppLog.Debug("dialog: " + text);
+                AppLog.Debug("dialog: " + L.ToEnglish(text));
                 DialogResult answer = owner == null ? f.ShowDialog() : f.ShowDialog(owner);
                 AppLog.Debug("dialog answered: " + answer);
                 return answer;

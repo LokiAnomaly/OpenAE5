@@ -1,5 +1,6 @@
 using System; using System.IO; using System.Runtime.InteropServices; using System.Collections.Generic;
 using OpenAE5; using OpenAE5.Com;
+using Tr = OpenAE5.L;   // L() below builds profile lines
 
 static class T {
   static int pass, fail;
@@ -104,7 +105,7 @@ static class T {
     e = ReadErr(new[] { L(Feature.GraphicEq, 0, ParamType.Bool, 1), L(Feature.DeviceControl, 16, ParamType.Dword, 4), L(Feature.GraphicEq, 3, ParamType.Float, F(2f)) }, out n);
     Ok(e != null && e.StartsWith("ProfileInvalidException") && e.Contains("line 2") && e.Contains("nothing was changed"), "one bad line rejects whole file: " + e);
     e = ReadErr(new[] { "bad", "worse", "worst", "terrible", L(Feature.GraphicEq, 0, ParamType.Bool, 1) }, out n);
-    Ok(e != null && e.Contains("4 problems") && e.Contains("..."), "many problems summarised: " + e);
+    Ok(e != null && e.Contains("problems: 4") && e.Contains("..."), "many problems summarised: " + e);
     e = ReadErr(new string[0], out n);
     Ok(e != null && e.Contains("empty"), "empty file rejected: " + e);
     e = ReadErr(new[] { "# only a comment" }, out n);
@@ -236,25 +237,25 @@ static class T {
       Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 54, "Saving again on speakers replaces, not duplicates, its EQ");
       var all2 = Profiles.ReadVerified(eqFile, wide);
       Ok(all2.Count == 53, "file with both EQs passes verification (" + all2.Count + " lines)");
-      string nt;
+      Msg nt;
       var forSpk = Profiles.FilterForOutput(all2, 1, out nt);
-      Ok(forSpk.Count == 41 && nt == "", "load on speakers: 12 speakers EQ + 29 others, headphones EQ dropped (" + forSpk.Count + ")");
+      Ok(forSpk.Count == 41 && nt == null, "load on speakers: 12 speakers EQ + 29 others, headphones EQ dropped (" + forSpk.Count + ")");
       var forHp = Profiles.FilterForOutput(all2, 0, out nt);
-      Ok(forHp.Count == 41 && nt == "", "load on headphones: same count, from the o0 lines (" + forHp.Count + ")");
+      Ok(forHp.Count == 41 && nt == null, "load on headphones: same count, from the o0 lines (" + forHp.Count + ")");
     } catch (Exception ex) { Ok(false, "per-output save/load threw " + ex); }
     try {
       // a profile saved on headphones only: loading it on speakers leaves the EQ alone and says so
       File.Delete(eqFile);
       Profiles.Save(eqName, eqCard, false, eqDir, 0);
-      string nt2;
+      Msg nt2;
       var onlyHp = Profiles.FilterForOutput(Profiles.ReadVerified(eqFile, wide), 1, out nt2);
-      Ok(onlyHp.Count == 29 && nt2.Contains("Speakers"), "headphones-only profile on speakers: no EQ applied, note given (" + onlyHp.Count + ", '" + nt2 + "')");
+      Ok(onlyHp.Count == 29 && nt2 != null && nt2.English.Contains("Speakers"), "headphones-only profile on speakers: no EQ applied, note given (" + onlyHp.Count + ", '" + (nt2 == null ? "" : nt2.English) + "')");
       // old untagged profile: EQ applies on either output, no note
       File.Delete(eqFile);
       Profiles.Save(eqName, eqCard, false, eqDir);
       var legacy = Profiles.ReadVerified(eqFile, wide);
-      string nt3;
-      Ok(Profiles.FilterForOutput(legacy, 1, out nt3).Count == 41 && nt3 == "" && Profiles.FilterForOutput(legacy, 0, out nt3).Count == 41, "untagged (old) profile applies its EQ on both outputs");
+      Msg nt3;
+      Ok(Profiles.FilterForOutput(legacy, 1, out nt3).Count == 41 && nt3 == null && Profiles.FilterForOutput(legacy, 0, out nt3).Count == 41, "untagged (old) profile applies its EQ on both outputs");
       // OtherOutputEqLines ignores comments, junk and other features
       var other = Profiles.OtherOutputEqLines(new[] { "# c", "junk", L(Feature.Cmss3d, 1, ParamType.Float, 0) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 6) + " o1" }, 1);
       Ok(other.Count == 1 && other[0] == L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", "OtherOutputEqLines keeps only EQ lines of the other output");
@@ -352,12 +353,46 @@ static class T {
       presetsOk &= preset.Bands.Length == 10 && preset.Preamp >= -12f;
       foreach (float b in preset.Bands) presetsOk &= b >= -12f && b <= 12f && b + preset.Preamp <= 0f;
     }
-    Ok(presetsOk && EqPreset.All[0].Name == "Flat" && EqPreset.All[0].Preamp == 0f, "presets: 10 bands, within 12 dB, preamp covers the largest boost");
+    Ok(presetsOk && Tr.En(EqPreset.All[0].Name) == "Flat" && EqPreset.All[0].Preamp == 0f, "presets: 10 bands, within 12 dB, preamp covers the largest boost");
 
     // --- detected hardware ---
     Ok(Hardware.Subsystem(@"VEN_1102&DEV_0011&SUBSYS_01911102&REV_01") == "0191" && Hardware.Subsystem("FUNC_01&VEN_1102&DEV_0011&SUBSYS_11020051") == "0051", "subsystem read from PCI and HD Audio ids");
     Ok(Hardware.Subsystem("VEN_1102&DEV_0011") == "" && Hardware.Subsystem("SUBSYS_zzzz1102") == "" && Hardware.Subsystem(null) == "", "no subsystem in a short or odd id");
     Ok(Hardware.ProductName("0051") == "Sound BlasterX AE-5" && Hardware.ProductName("0191") == "Sound BlasterX AE-5 Plus" && Hardware.ProductName("9999") == null, "AE-5 and AE-5 Plus told apart");
+
+    // --- language files ---
+    var problems = new List<string>();
+    var parsed = LangFile.Parse("\uFEFF# c\r\nlanguage.name = X\r\na.b = one\\ntwo \r\na.c = %APPDATA%\\\\x\r\n", problems);
+    Ok(problems.Count == 0 && parsed.Count == 3 && parsed["a.b"] == "one\ntwo" && parsed["a.c"] == "%APPDATA%\\x", "language file: BOM, comments, CRLF and the two escapes");
+    LangFile.Parse("no equals\nBad Key = x\na.b = 1\na.b = 2\na.c =", problems);
+    Ok(problems.Count == 4, "language file: bad lines reported (" + problems.Count + ")");
+    var reference = new Dictionary<string, string> { { "a.one", "Hello {0}" }, { "a.two", "Path {GUID}" } };
+    Ok(LangFile.Fault("a.one", "Hallo {0}", reference) == null && LangFile.Fault("a.two", "Pfad {GUID}", reference) == null, "translation with the right placeholders is accepted");
+    Ok(LangFile.Fault("a.one", "Hallo", reference) != null && LangFile.Fault("a.one", "Hallo {1}", reference) != null
+       && LangFile.Fault("a.one", "Hallo {0} {", reference) != null && LangFile.Fault("a.nope", "x", reference) != null, "missing, wrong or stray placeholders and unknown keys are refused");
+    Ok(LangFile.IsCode("de") && LangFile.IsCode("pt-BR") && !LangFile.IsCode("german") && !LangFile.IsCode("de copy"), "language codes");
+
+    var de = Tr.Available.Find(delegate(Language l) { return l.Code == "de"; });
+    var en = Tr.Available[0];
+    Ok(en.Code == "en" && de != null && de.Name == "Deutsch", "built-in languages: English first, German by its own name");
+    var untranslated = new List<string>(); foreach (var key in en.Texts.Keys) if (!de.Texts.ContainsKey(key)) untranslated.Add(key);
+    Ok(de.Texts.Count > 0 && untranslated.Count < en.Texts.Count, "German is loaded (" + untranslated.Count + " text(s) fall back to English)");
+    Tr.Use("", "de-AT");
+    Msg line = Tr.M("msg.profile_loaded", "A") + Tr.M("msg.values_failed", 2, "x");
+    Ok(Tr.CurrentCode == "de" && line.Text.StartsWith("Profil") && line.Text.Contains("geladen") && line.English.StartsWith("Profile \"A\" loaded"), "follows Windows; the log stays English");
+    Ok(Tr.ToEnglish(Tr.T("common.headphones")) == "Headphones" && Tr.ToEnglish(line.Text) == line.English, "translated labels map back to English for the log");
+    Msg nested = Tr.M("msg.failed", Tr.M("task.load"), Tr.Reason(new ProfileInvalidException(Tr.M("error.empty"))));
+    Ok(nested.English == "Load failed: Profile is empty." && nested.Text == "Laden fehlgeschlagen: Das Profil ist leer.", "errors: translated on screen, English in the log: " + nested.Text);
+    Tr.Use("en", "de-DE");
+    Ok(Tr.CurrentCode == "en" && Tr.T("common.load") == "Load", "an explicit choice wins over Windows");
+    Tr.Use("", "fr-FR");
+    Ok(Tr.CurrentCode == "en", "a Windows language without a translation shows English");
+    Tr.Add("xx", "language.name = Test\ncommon.load = L\nmsg.saved = no placeholder\nnot.a.key = y");
+    var xx = Tr.Available.Find(delegate(Language l) { return l.Code == "xx"; });
+    Ok(xx != null && xx.Texts.Count == 2, "a translation added at run time keeps only its usable lines");
+    Tr.Use("xx", "en-US");
+    Ok(Tr.T("common.load") == "L" && Tr.T("common.delete") == "Delete", "missing texts fall back to English");
+    Tr.Use("en", "en-US");
 
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);

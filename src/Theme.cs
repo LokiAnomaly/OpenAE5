@@ -77,6 +77,9 @@ namespace OpenAE5
         }
 
         // "dpi=off" in ui.txt turns DPI awareness off again (blurry but the old fixed layout), in case a display setup misbehaves.
+        // A language code, or "" to follow the Windows display language.
+        public static string Language { get { return Get("language") ?? ""; } set { Put("language", value); } }
+
         public static bool DpiAware { get { return Get("dpi") != "off"; } }
 
         public static Hotkey OutputKey

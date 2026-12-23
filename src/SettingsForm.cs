@@ -69,7 +69,7 @@ namespace OpenAE5
             // The layout below is written in 96-dpi pixels and scaled once at the end of this constructor (DpiScaler).
             // Do not measure controls before that point: anything measured here is in real pixels and would be scaled twice.
             AutoScaleMode = AutoScaleMode.None;
-            Text = "OpenAE5 settings";
+            Text = L.T("common.settings_title");
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }   // the icon embedded in the exe
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -155,8 +155,8 @@ namespace OpenAE5
                 cbRetain.Checked = s.Retain;
                 cbScout.Checked = s.Scout;
                 eqOutput = s.Output;
-                string eqSub = s.Output == Card.Headphones ? "Headphones equalizer (each output has its own)"
-                             : s.Output == Card.Speakers ? "Speakers equalizer (each output has its own)" : "Equalizer of the active output";
+                string eqSub = L.T(s.Output == Card.Headphones ? L.K("eq.sub_headphones")
+                             : s.Output == Card.Speakers ? L.K("eq.sub_speakers") : L.K("eq.sub_active"));
                 if (cbEqOn.Sub != eqSub) { cbEqOn.Sub = eqSub; cbEqOn.Invalidate(); }
                 foreach (Action<CardState> a in appliers) a(s);
                 ShowDspTabs(s.Direct);
@@ -250,11 +250,13 @@ namespace OpenAE5
             t.SetColumnSpan(p, t.ColumnCount);
         }
 
-        static Button NewButton(string text, int width, Action click)
+        // `width` is the usual size; a longer translation widens the button.
+        Button NewButton(string text, int width, Action click)
         {
             Button b = new FlatButton();
             b.Text = text;
-            b.Size = new Size(width, 32);
+            int needed = (int)Math.Ceiling(TextRenderer.MeasureText(text, Font).Width / Theme.Scale) + 20;
+            b.Size = new Size(Math.Max(width, needed), 32);
             b.Click += delegate { click(); };
             return b;
         }
@@ -330,14 +332,14 @@ namespace OpenAE5
         void BuildOutputTab()
         {
             Panel page;
-            CardStack stack = NewPage("Output", "\uE767", out page);
+            CardStack stack = NewPage(L.T("nav.output"), "\uE767", out page);
 
             // Give the radios the form's font explicitly so layout measures them with the right
             // font from the first pass instead of inheriting it lazily afterwards.
             rbSpeakers.Font = Font;
             rbHeadphones.Font = Font;
-            rbSpeakers.Text = "Speakers";
-            rbHeadphones.Text = "Headphones";
+            rbSpeakers.Text = L.T("common.speakers");
+            rbHeadphones.Text = L.T("common.headphones");
             // The radios sit directly in the card as their own AutoSize columns (no nested panel:
             // a TableLayoutPanel inside an AutoSize column is under-measured by the outer layout and
             // "Headphones" overflowed its cell). Anchor = Left (no Top/Bottom) centres each radio
@@ -351,14 +353,14 @@ namespace OpenAE5
             rbSpeakers.CheckedChanged += delegate { if (rbSpeakers.Checked) WriteOutput(Card.Speakers); };
             rbHeadphones.CheckedChanged += delegate { if (rbHeadphones.Checked) WriteOutput(Card.Headphones); };
 
-            FillCombo(cbLineOut, "Multichannel", "Stereo / dual headphones", "Multichannel, pseudo 7.1");
+            FillCombo(cbLineOut, L.T("output.line_multi"), L.T("output.line_stereo"), L.T("output.line_pseudo"));
             cbLineOut.SelectedIndexChanged += delegate { WriteCombo(cbLineOut, DevParam.LineOutConfig, "Line-out mode"); };
-            FillCombo(cbLoad, "Low (16-31 ohm)", "Normal (32-149 ohm)", "High (150-600 ohm)");
+            FillCombo(cbLoad, L.T("output.gain_low"), L.T("output.gain_normal"), L.T("output.gain_high"));
             cbLoad.SelectedIndexChanged += delegate { WriteGain(); };
-            FillCombo(cbDac, "Fast roll-off", "Slow roll-off", "Minimum phase");
+            FillCombo(cbDac, L.T("output.dac_fast"), L.T("output.dac_slow"), L.T("output.dac_min"));
             cbDac.SelectedIndexChanged += delegate { WriteCombo(cbDac, DevParam.DacFilterTypeSelect, "DAC filter"); };
 
-            tips.SetToolTip(cbRetain, "The card keeps the gain you chose (default on). Untested on the AE-5 Plus beyond reading it.");
+            tips.SetToolTip(cbRetain, L.T("output.gain_remember_tip"));
             cbRetain.CheckedChanged += delegate { WriteSwitch("Remember headphone gain", cbRetain.Checked, delegate(bool v) { return Card.SetBool(Feature.DeviceControl, DevParam.RetainHpLoad, v); }); };
             cbDirect.CheckedChanged += delegate { WriteDirect(); };
             cbScout.CheckedChanged += delegate { WriteSwitch("Scout Mode", cbScout.Checked, Card.SetScoutMode); };
@@ -370,19 +372,19 @@ namespace OpenAE5
             c1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             stack.AddCard(c1);
             int outRow = c1.NewRow(RowToggleSub);
-            c1.Controls.Add(Title("Output", "Which jack the card plays through"), 0, outRow);
+            c1.Controls.Add(Title(L.T("nav.output"), L.T("output.sub")), 0, outRow);
             c1.Controls.Add(rbSpeakers, 1, outRow);
             c1.Controls.Add(rbHeadphones, 2, outRow);
 
             CardTable c2 = PairCard(stack, 260);
-            c2.Divider(AddSwitchRow(c2, cbDirect, "Direct Mode", "Bypass all effects and the equalizer"));
-            AddSwitchRow(c2, cbScout, "Scout Mode", "Brings out quiet sounds such as footsteps");
+            c2.Divider(AddSwitchRow(c2, cbDirect, L.T("common.direct_mode"), L.T("output.direct_sub")));
+            AddSwitchRow(c2, cbScout, L.T("common.scout_mode"), L.T("output.scout_sub"));
 
             CardTable c3 = PairCard(stack, 260);
-            AddPairRow(c3, "Line-out mode", null, cbLineOut, RowCombo); c3.Divider(c3.RowCount - 1);
-            AddPairRow(c3, "Headphone gain", "Level for your headphones", cbLoad, RowToggleSub); c3.Divider(c3.RowCount - 1);
-            c3.Divider(AddSwitchRow(c3, cbRetain, "Remember headphone gain", null));
-            AddPairRow(c3, "DAC filter", "Filter used by the converter", cbDac, RowToggleSub);
+            AddPairRow(c3, L.T("output.line_out"), null, cbLineOut, RowCombo); c3.Divider(c3.RowCount - 1);
+            AddPairRow(c3, L.T("output.gain"), L.T("output.gain_sub"), cbLoad, RowToggleSub); c3.Divider(c3.RowCount - 1);
+            c3.Divider(AddSwitchRow(c3, cbRetain, L.T("output.gain_remember"), null));
+            AddPairRow(c3, L.T("output.dac"), L.T("output.dac_sub"), cbDac, RowToggleSub);
         }
 
         void WriteOutput(uint v)
@@ -405,7 +407,7 @@ namespace OpenAE5
         {
             if (loading || cb.SelectedIndex < 0) return;
             uint v = (uint)cb.SelectedIndex;
-            string label = cb.SelectedItem.ToString();
+            string label = L.ToEnglish(cb.SelectedItem.ToString());
             Session.Run(what, delegate { Card.SetDword(Feature.DeviceControl, paramId, v); return what + ": " + label; }, null);
         }
 
@@ -415,7 +417,7 @@ namespace OpenAE5
             if (loading || cbLoad.SelectedIndex < 0) return;
             int wanted = cbLoad.SelectedIndex;
             bool yes = wanted != 2 || hpLoadShown == 2 || ThemedDialog.Confirm(this,
-                "Switch to high headphone gain? It is meant for 150-600 ohm headphones and can be dangerously loud on others. Turn the volume down first.");
+                L.T("output.high_gain_question"));
             // A snapshot may have redrawn the box while the question was open, so set it again either way.
             loading = true;
             try { SelectClamped(cbLoad, yes ? (uint)wanted : hpLoadShown); } finally { loading = false; }
@@ -474,17 +476,17 @@ namespace OpenAE5
         }
         static readonly EffectDef[] Effects =
         {
-            new EffectDef("Surround", Feature.Cmss3d, new FxSliderDef[] { new FxSliderDef("Immersion", FxParam.Strength, 0f, 1f, 100) }, false),
-            new EffectDef("Crystalizer", Feature.Crystalizer, new FxSliderDef[] { new FxSliderDef("Level", FxParam.Strength, 0f, 1f, 100) }, false),
-            new EffectDef("Bass (X-Bass)", Feature.XBass, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100), new FxSliderDef("Frequency", FxParam.XBassFreq, 10f, 1000f, 1) }, false),
-            new EffectDef("Smart Volume", Feature.SmartVolume, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100) }, true),
-            new EffectDef("Dialog Plus", Feature.DialogPlus, new FxSliderDef[] { new FxSliderDef("Strength", FxParam.Strength, 0f, 1f, 100) }, false),
+            new EffectDef(L.K("effects.surround"), Feature.Cmss3d, new FxSliderDef[] { new FxSliderDef(L.K("effects.immersion"), FxParam.Strength, 0f, 1f, 100) }, false),
+            new EffectDef(L.K("effects.crystalizer"), Feature.Crystalizer, new FxSliderDef[] { new FxSliderDef(L.K("effects.level"), FxParam.Strength, 0f, 1f, 100) }, false),
+            new EffectDef(L.K("effects.bass"), Feature.XBass, new FxSliderDef[] { new FxSliderDef(L.K("common.strength"), FxParam.Strength, 0f, 1f, 100), new FxSliderDef(L.K("effects.frequency"), FxParam.XBassFreq, 10f, 1000f, 1) }, false),
+            new EffectDef(L.K("common.smart_volume"), Feature.SmartVolume, new FxSliderDef[] { new FxSliderDef(L.K("common.strength"), FxParam.Strength, 0f, 1f, 100) }, true),
+            new EffectDef(L.K("effects.dialog"), Feature.DialogPlus, new FxSliderDef[] { new FxSliderDef(L.K("common.strength"), FxParam.Strength, 0f, 1f, 100) }, false),
         };
 
         Panel BuildEffectsTab()
         {
             Panel page;
-            CardStack stack = NewPage("Effects", "\uE945", out page);
+            CardStack stack = NewPage(L.T("common.effects"), "\uE945", out page);
             foreach (EffectDef def in Effects)
             {
                 CardTable t = SliderCard(stack, 140);
@@ -492,9 +494,9 @@ namespace OpenAE5
                 foreach (FxSliderDef sl in def.Sliders)
                     AddFxSlider(t, def.Name, sl.Name, def.Feature, sl.ParamId, sl.Min, sl.Max, sl.Scale);
                 if (def.HasMode)
-                    AddFxMode(t, "Mode", def.Feature, FxParam.SmartVolMode, new string[] { "Normal", "Loud", "Night" });
+                    AddFxMode(t, L.T("effects.mode"), def.Feature, FxParam.SmartVolMode, new string[] { L.T("effects.mode_normal"), L.T("effects.mode_loud"), L.T("effects.mode_night") });
             }
-            page.Controls.Add(ResetBar("Reset to defaults", delegate { ResetToDefaults(Profiles.EffectItems, "Effects"); }));
+            page.Controls.Add(ResetBar(L.T("effects.reset"), delegate { ResetToDefaults(Profiles.EffectItems, "Effects"); }));
             return page;
         }
 
@@ -509,15 +511,15 @@ namespace OpenAE5
         int AddToggle(CardTable t, string name, uint feature)
         {
             FlatCheck cb = new FlatCheck();
-            int row = AddSwitchRow(t, cb, name, null);
+            int row = AddSwitchRow(t, cb, L.T(name), null);
             bool mic = IsMicFeature(feature);
-            cb.AccessibleName = (mic ? "Microphone " : "Playback ") + name;
+            cb.AccessibleName = L.F(mic ? L.K("spoken.microphone") : L.K("spoken.playback"), L.T(name));
             cb.CheckedChanged += delegate
             {
                 if (loading) return;
                 bool on = cb.Checked;
                 UpdateAcousticLock();
-                string label = LogName(mic, name);
+                string label = LogName(mic, L.En(name));
                 Session.Run(label, delegate
                 {
                     bool back = IsMicFeature(feature) ? Card.SetMicEffect(feature, on) : Card.SetBool(feature, FxParam.Enable, on);
@@ -586,7 +588,7 @@ namespace OpenAE5
         void AddFxSlider(CardTable t, string effect, string name, uint feature, uint paramId, float min, float max, int scale)
         {
             Lbl l, val;
-            Slider bar = AddSliderRow(t, name, "Playback " + effect + " " + name, RowSlider, out l, out val);
+            Slider bar = AddSliderRow(t, L.T(name), L.F("spoken.playback", L.F("spoken.pair", L.T(effect), L.T(name))), RowSlider, out l, out val);
             bar.Minimum = (int)Math.Round(min * scale);
             bar.Maximum = (int)Math.Round(max * scale);
             Action showValue = delegate
@@ -597,7 +599,7 @@ namespace OpenAE5
             };
             bar.ValueChanged += delegate { showValue(); };
             showValue();   // a value equal to the minimum raises no change
-            Commit(bar, feature, paramId, "Playback " + effect + " " + name, delegate { return bar.Value / (float)scale; });
+            Commit(bar, feature, paramId, "Playback " + L.En(effect) + " " + L.En(name), delegate { return bar.Value / (float)scale; });
             Bind(bar, feature, paramId, delegate(float v) { return (int)Math.Round(v * scale); });
             if (feature == Feature.SmartVolume && paramId == FxParam.Strength) svStrength = new Control[] { l, bar, val };
             Reg(feature, l, bar, val);
@@ -611,13 +613,13 @@ namespace OpenAE5
             l.Dock = DockStyle.Fill;
             l.TextAlign = ContentAlignment.MiddleLeft;
             FlatCombo cb = FillCombo(new FlatCombo(), modes);
-            cb.AccessibleName = "Playback Smart Volume mode";
+            cb.AccessibleName = L.F("spoken.playback", L.T("effects.smart_volume_mode"));
             cb.SelectedIndexChanged += delegate
             {
                 UpdateSmartVolumeStrength();
                 if (loading || cb.SelectedIndex < 0) return;
                 uint v = (uint)cb.SelectedIndex;
-                string label = cb.SelectedItem.ToString();
+                string label = L.ToEnglish(cb.SelectedItem.ToString());
                 string what = LogName(false, "Smart Volume mode");
                 Session.Run(what, delegate { Card.SetDword(feature, paramId, v); return what + ": " + label; }, null);
             };
@@ -695,7 +697,7 @@ namespace OpenAE5
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
             Button b = NewButton(text, 160, click);
-            b.SetBounds(16, 8, 160, 32);
+            b.SetBounds(16, 8, b.Width, 32);
             bar.Controls.Add(b);
             return bar;
         }
@@ -723,16 +725,16 @@ namespace OpenAE5
         }
         static readonly MicDef[] MicEffects =
         {
-            new MicDef("Noise Reduction", Feature.NoiseReduction, new MicRangeDef[] { new MicRangeDef("Strength", MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
-            new MicDef("Acoustic Echo Cancellation", Feature.Aec, new MicRangeDef[0]),
-            new MicDef("Smart Volume", Feature.MicSmartVolume, new MicRangeDef[] { new MicRangeDef("Strength", MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
-            new MicDef("Voice Morph", Feature.VoiceFx, new MicRangeDef[] { new MicRangeDef("Formant 1", MicParam.Formant1, 200f, 800f, 1f, 1f, "0", " Hz"), new MicRangeDef("Formant 2", MicParam.Formant2, 800f, 1800f, 1f, 1f, "0", " Hz"), new MicRangeDef("Formant 3", MicParam.Formant3, 1600f, 2750f, 1f, 1f, "0", " Hz"), new MicRangeDef("Pitch", MicParam.PitchMod, 0.25f, 4f, 0.01f, 1f, "0.00", "x"), new MicRangeDef("Envelope", MicParam.EnvelopeMod, 0.4f, 2f, 0.01f, 1f, "0.00", "x"), new MicRangeDef("Pitch variability", MicParam.PitchVariability, -1f, 5f, 0.01f, 1f, "0.00", ""), new MicRangeDef("Quiver depth", MicParam.QuiverDepth, 0f, 0.2f, 0.005f, 1f, "0.000", ""), new MicRangeDef("Contour depth", MicParam.ContourDepth, 0f, 0.4f, 0.005f, 1f, "0.000", "") }),
+            new MicDef(L.K("mic.noise"), Feature.NoiseReduction, new MicRangeDef[] { new MicRangeDef(L.K("common.strength"), MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
+            new MicDef(L.K("mic.echo"), Feature.Aec, new MicRangeDef[0]),
+            new MicDef(L.K("common.smart_volume"), Feature.MicSmartVolume, new MicRangeDef[] { new MicRangeDef(L.K("common.strength"), MicParam.Strength, 0f, 1f, 0.01f, 100f, "0", "%") }),
+            new MicDef(L.K("mic.voice_morph"), Feature.VoiceFx, new MicRangeDef[] { new MicRangeDef(L.K("mic.formant1"), MicParam.Formant1, 200f, 800f, 1f, 1f, "0", " Hz"), new MicRangeDef(L.K("mic.formant2"), MicParam.Formant2, 800f, 1800f, 1f, 1f, "0", " Hz"), new MicRangeDef(L.K("mic.formant3"), MicParam.Formant3, 1600f, 2750f, 1f, 1f, "0", " Hz"), new MicRangeDef(L.K("mic.pitch"), MicParam.PitchMod, 0.25f, 4f, 0.01f, 1f, "0.00", "x"), new MicRangeDef(L.K("mic.envelope"), MicParam.EnvelopeMod, 0.4f, 2f, 0.01f, 1f, "0.00", "x"), new MicRangeDef(L.K("mic.variability"), MicParam.PitchVariability, -1f, 5f, 0.01f, 1f, "0.00", ""), new MicRangeDef(L.K("mic.quiver"), MicParam.QuiverDepth, 0f, 0.2f, 0.005f, 1f, "0.000", ""), new MicRangeDef(L.K("mic.contour"), MicParam.ContourDepth, 0f, 0.4f, 0.005f, 1f, "0.000", "") }),
         };
 
         Panel BuildMicTab()
         {
             Panel page;
-            CardStack stack = NewPage("Microphone", "\uE720", out page);
+            CardStack stack = NewPage(L.T("common.microphone"), "\uE720", out page);
 
             // Same names and order as Command's "Voice Clarity" group; contents as data (see Effects).
             foreach (MicDef def in MicEffects)
@@ -743,7 +745,7 @@ namespace OpenAE5
                 foreach (MicRangeDef r in def.Ranges)
                     AddRangeSlider(t, def.Name, r, def.Feature);
             }
-            page.Controls.Add(ResetBar("Reset to defaults", delegate { ResetToDefaults(Profiles.MicItems, "Microphone"); }));
+            page.Controls.Add(ResetBar(L.T("effects.reset"), delegate { ResetToDefaults(Profiles.MicItems, "Microphone"); }));
             return page;
         }
 
@@ -751,14 +753,14 @@ namespace OpenAE5
         void AddRangeSlider(CardTable t, string effect, MicRangeDef d, uint feature)
         {
             Lbl l, val;
-            Slider bar = AddSliderRow(t, d.Name, "Microphone " + effect + " " + d.Name, RowSlider, out l, out val);
+            Slider bar = AddSliderRow(t, L.T(d.Name), L.F("spoken.microphone", L.F("spoken.pair", L.T(effect), L.T(d.Name))), RowSlider, out l, out val);
             int steps = (int)Math.Round((d.Max - d.Min) / d.Step);
             bar.Minimum = 0;
             bar.Maximum = steps;
             Func<float> value = delegate { return Math.Min(d.Max, d.Min + bar.Value * d.Step); };
             bar.ValueChanged += delegate { val.Text = (value() * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit; };
             val.Text = (d.Min * d.Display).ToString(d.NumFmt, CultureInfo.InvariantCulture) + d.Unit;
-            Commit(bar, feature, d.ParamId, "Microphone " + effect + " " + d.Name, value);
+            Commit(bar, feature, d.ParamId, "Microphone " + L.En(effect) + " " + L.En(d.Name), value);
             Bind(bar, feature, d.ParamId, delegate(float v) { return (int)Math.Round((v - d.Min) / d.Step); });
             Reg(feature, l, bar, val);
         }
@@ -767,18 +769,18 @@ namespace OpenAE5
         Panel BuildEqTab()
         {
             Panel page;
-            CardStack stack = NewPage("Equalizer", "\uE9E9", out page);
+            CardStack stack = NewPage(L.T("common.equalizer"), "\uE9E9", out page);
 
             CardTable top = PairCard(stack, 220);
             List<object> presets = new List<object>();
-            presets.Add("Custom");
-            foreach (EqPreset p in EqPreset.All) presets.Add(p.Name);
+            presets.Add(L.T("eq.custom"));
+            foreach (EqPreset p in EqPreset.All) presets.Add(L.T(p.Name));
             FillCombo(cbPreset, presets.ToArray());
             cbPreset.SelectedIndex = 0;
             cbPreset.SelectedIndexChanged += delegate { if (!loading && !syncing && cbPreset.SelectedIndex > 0) ApplyPreset(EqPreset.All[cbPreset.SelectedIndex - 1]); };
-            AddPairRow(top, "Preset", null, cbPreset, RowCombo); top.Divider(top.RowCount - 1);
+            AddPairRow(top, L.T("eq.preset"), null, cbPreset, RowCombo); top.Divider(top.RowCount - 1);
             // The card keeps one equalizer per output; this page always edits the active one, and says which.
-            AddSwitchRow(top, cbEqOn, "Enable equalizer", "Equalizer of the active output");
+            AddSwitchRow(top, cbEqOn, L.T("eq.enable"), L.T("eq.sub_active"));
             cbEqOn.CheckedChanged += delegate
             {
                 curve.Active = cbEqOn.Checked;
@@ -800,7 +802,7 @@ namespace OpenAE5
             t.NewRow(240);   // the sliders
             t.NewRow(26);    // their frequencies
 
-            AddEqSlider(t, 0, values, "Preamp", "Pre", tbPreamp, EqParam.Preamp, delegate(float db) { curve.SetPreamp(db); });
+            AddEqSlider(t, 0, values, L.T("eq.preamp"), L.T("eq.preamp_short"), tbPreamp, EqParam.Preamp, delegate(float db) { curve.SetPreamp(db); });
             for (int i = 0; i < EqParam.BandCount; i++)
             {
                 int k = i;
@@ -808,7 +810,7 @@ namespace OpenAE5
                 AddEqSlider(t, i + 1, values, BandNames[i], BandShort[i], tbBands[i], EqParam.Band0 + (uint)i, delegate(float db) { curve.SetBand(k, db); });
             }
 
-            page.Controls.Add(ResetBar("Reset to flat", delegate { ApplyPreset(EqPreset.All[0]); }));   // bottom strip, always visible
+            page.Controls.Add(ResetBar(L.T("eq.reset"), delegate { ApplyPreset(EqPreset.All[0]); }));   // bottom strip, always visible
             return page;
         }
 
@@ -819,7 +821,7 @@ namespace OpenAE5
             Lbl l = EqLabel(caption);
             bar.Vertical = true;
             bar.Minimum = -24; bar.Maximum = 24; bar.FillFromZero = true;   // 0.5 dB steps, +-12 dB (Command clamps at 12)
-            bar.AccessibleName = "Equalizer " + name;
+            bar.AccessibleName = L.F("spoken.equalizer", name);
             bar.ValueText = delegate { return val.Text + " dB"; };
             bar.Dock = DockStyle.Fill;
             bar.Margin = new Padding(0);
@@ -829,7 +831,7 @@ namespace OpenAE5
                 show(bar.Value / 2f);
                 if (!loading) ShowPreset();
             };
-            Commit(bar, Feature.GraphicEq, paramId, "Equalizer " + name, delegate { return bar.Value / 2f; });
+            Commit(bar, Feature.GraphicEq, paramId, "Equalizer " + L.ToEnglish(name), delegate { return bar.Value / 2f; });
             Bind(bar, Feature.GraphicEq, paramId, delegate(float db) { return (int)Math.Round(db * 2f); });
             t.Controls.Add(val, column, row);
             t.Controls.Add(bar, column, row + 1);
@@ -882,7 +884,7 @@ namespace OpenAE5
                 for (int i = 0; i < EqParam.BandCount; i++)
                     try { Card.SetFloat(Feature.GraphicEq, EqParam.Band0 + (uint)i, preset.Bands[i]); } catch (Exception) { failed++; }
                 if (!flat) Card.SetBool(Feature.GraphicEq, EqParam.Enable, true);   // a chosen preset should be heard
-                string what = flat ? "EQ reset to flat" : "EQ preset \"" + preset.Name + "\"";
+                string what = flat ? "EQ reset to flat" : "EQ preset \"" + L.En(preset.Name) + "\"";
                 return what + which + (failed == 0 ? "" : ": " + failed + " values could not be written");
             }, null);
         }
@@ -891,29 +893,29 @@ namespace OpenAE5
         void BuildProfilesTab()
         {
             Panel page;
-            CardStack stack = NewPage("Profiles", "\uE77B", out page);
+            CardStack stack = NewPage(L.T("common.profiles"), "\uE77B", out page);
 
             // card 1: the profile list
             CardTable c1 = PairCard(stack, 240);
-            AddHeading(c1, "Saved profiles", "EQ, effects, microphone, gain and DAC filter");
+            AddHeading(c1, L.T("profiles.saved"), L.T("profiles.saved_sub"));
             lbProfiles.SelectedIndexChanged += delegate
             {
                 if (lbProfiles.SelectedItem != null) tbProfile.Text = (string)lbProfiles.SelectedItem;
                 SyncStartupCheck();
             };
-            AddList(c1, lbProfiles, "Saved profiles", 160);
+            AddList(c1, lbProfiles, L.T("profiles.saved"), 160);
             tbProfile.MaxLength = 40;
-            tbProfile.AccessibleName = "Profile name";
-            AddPairRow(c1, "Profile name", null, new InputFrame(tbProfile), RowCombo);
-            Button save = NewButton("Save current settings", 190, SaveProfile);
+            tbProfile.AccessibleName = L.T("profiles.name");
+            AddPairRow(c1, L.T("profiles.name"), null, new InputFrame(tbProfile), RowCombo);
+            Button save = NewButton(L.T("profiles.save"), 190, SaveProfile);
             save.Tag = "accent";
-            AddButtonRow(c1, save, NewButton("Load", 84, LoadProfile), NewButton("Delete", 84, DeleteProfile));
+            AddButtonRow(c1, save, NewButton(L.T("common.load"), 84, LoadProfile), NewButton(L.T("common.delete"), 84, DeleteProfile));
 
             // card 2: startup
             CardTable c2 = PairCard(stack, 220);
-            c2.Divider(AddSwitchRow(c2, cbStartupProfile, "Apply the selected profile at start", "Loaded every time OpenAE5 starts"));
+            c2.Divider(AddSwitchRow(c2, cbStartupProfile, L.T("profiles.at_start"), L.T("profiles.at_start_sub")));
             cbStartupProfile.CheckedChanged += delegate { SetStartupProfile(); };
-            AddSwitchRow(c2, cbAutostart, "Start OpenAE5 with Windows", "Runs in the tray after you sign in");
+            AddSwitchRow(c2, cbAutostart, L.T("profiles.autostart"), L.T("profiles.autostart_sub"));
             cbAutostart.CheckedChanged += delegate
             {
                 if (syncing) return;
@@ -923,49 +925,73 @@ namespace OpenAE5
 
             // card 3: appearance
             CardTable c3 = PairCard(stack, 220);
-            FillCombo(cbTheme, "Follow Windows", "Light", "Dark");
+            FillCombo(cbTheme, L.T("profiles.theme_system"), L.T("profiles.theme_light"), L.T("profiles.theme_dark"));
             cbTheme.SelectedIndex = (int)Theme.Mode;
             cbTheme.SelectedIndexChanged += delegate { if (!syncing) Theme.Mode = (ThemeMode)cbTheme.SelectedIndex; };
-            AddPairRow(c3, "Theme", "Light, dark or like Windows", cbTheme, RowToggleSub); c3.Divider(c3.RowCount - 1);
-            FillCombo(cbClick, "Open quick panel", "Switch output");
+            AddPairRow(c3, L.T("profiles.theme"), L.T("profiles.theme_sub"), cbTheme, RowToggleSub); c3.Divider(c3.RowCount - 1);
+            FillCombo(cbClick, L.T("profiles.click_panel"), L.T("profiles.click_switch"));
             cbClick.SelectedIndex = (int)AppSettings.LeftClick;
             cbClick.SelectedIndexChanged += delegate { if (!syncing) AppSettings.LeftClick = (TrayClick)cbClick.SelectedIndex; };
-            AddPairRow(c3, "Tray icon click", "Left click on the tray icon", cbClick, RowToggleSub); c3.Divider(c3.RowCount - 1);
+            AddPairRow(c3, L.T("profiles.tray_click"), L.T("profiles.tray_click_sub"), cbClick, RowToggleSub); c3.Divider(c3.RowCount - 1);
             Swatch sw = new Swatch();
             sw.Size = new Size(32, 32);
-            AddPairRow(c3, "Accent colour", "From your Windows settings", sw, RowToggleSub);
+            AddPairRow(c3, L.T("profiles.accent"), L.T("profiles.accent_sub"), sw, RowToggleSub);
+            if (L.Available.Count > 1) { c3.Divider(c3.RowCount - 1); AddLanguageRow(c3); }
         }
 
+        // Only there when a translation was built in (or lies in the lang folder).
+        void AddLanguageRow(CardTable t)
+        {
+            List<Language> languages = L.Available;
+            List<object> names = new List<object>();
+            names.Add(L.T("profiles.language_system"));
+            foreach (Language language in languages) names.Add(language.Name);   // each by its own name
+            FlatCombo cb = FillCombo(new FlatCombo(), names.ToArray());
+            cb.SelectedIndex = 1 + languages.FindIndex(delegate(Language l) { return string.Equals(l.Code, AppSettings.Language, StringComparison.OrdinalIgnoreCase); });
+            cb.SelectedIndexChanged += delegate
+            {
+                string code = cb.SelectedIndex > 0 ? languages[cb.SelectedIndex - 1].Code : "";
+                AppSettings.Language = code;
+                Say("Language: " + (code.Length == 0 ? "follow Windows" : code));
+                // This window is replaced when the language changes, so let the combo box finish first.
+                BeginInvoke(new Action(delegate { L.Use(code); }));
+            };
+            AddPairRow(t, L.T("profiles.language"), L.T("profiles.language_sub"), cb, RowToggleSub);
+        }
+
+        // Where the window is and which page it shows, for reopening it in another language.
+        public int Page { get { return tabs.Selected; } set { tabs.SelectTab(value); } }
+
         // ---------------- Automation ----------------
-        const string Nothing = "Do nothing";
+        static string Nothing { get { return L.T("auto.nothing"); } }
 
         void BuildAutomationTab()
         {
             Panel page;
-            CardStack stack = NewPage("Automation", "\uE823", out page);
+            CardStack stack = NewPage(L.T("nav.automation"), "\uE823", out page);
 
             CardTable c1 = PairCard(stack, 220);
-            AddHeading(c1, "Profile per output", "Applied when you switch to that output");
+            AddHeading(c1, L.T("auto.per_output"), L.T("auto.per_output_sub"));
             cbAutoSpeakers.DropDownStyle = cbAutoHeadphones.DropDownStyle = cbAppProfile.DropDownStyle = ComboBoxStyle.DropDownList;
-            AddPairRow(c1, "Speakers", null, cbAutoSpeakers, RowCombo);
-            AddPairRow(c1, "Headphones", null, cbAutoHeadphones, RowCombo);
+            AddPairRow(c1, L.T("common.speakers"), null, cbAutoSpeakers, RowCombo);
+            AddPairRow(c1, L.T("common.headphones"), null, cbAutoHeadphones, RowCombo);
             cbAutoSpeakers.SelectedIndexChanged += delegate { SaveOutputRules(); };
             cbAutoHeadphones.SelectedIndexChanged += delegate { SaveOutputRules(); };
 
             CardTable c2 = PairCard(stack, 220);
-            AddHeading(c2, "Profile per program", "Your settings come back when the program closes");
-            AddList(c2, lbApps, "Program rules", 116);
-            tbApp.AccessibleName = "Program name";
-            AddPairRow(c2, "Program", "For example game.exe", new InputFrame(tbApp), RowToggleSub);
-            AddPairRow(c2, "Profile", null, cbAppProfile, RowCombo);
-            AddButtonRow(c2, NewButton("Add rule", 100, AddRule), NewButton("Browse...", 100, BrowseProgram), NewButton("Remove", 100, RemoveRule));
+            AddHeading(c2, L.T("auto.per_program"), L.T("auto.per_program_sub"));
+            AddList(c2, lbApps, L.T("auto.rules"), 116);
+            tbApp.AccessibleName = L.T("auto.program_name");
+            AddPairRow(c2, L.T("auto.program"), L.T("auto.program_sub"), new InputFrame(tbApp), RowToggleSub);
+            AddPairRow(c2, L.T("auto.profile"), null, cbAppProfile, RowCombo);
+            AddButtonRow(c2, NewButton(L.T("auto.add"), 100, AddRule), NewButton(L.T("auto.browse"), 100, BrowseProgram), NewButton(L.T("auto.remove"), 100, RemoveRule));
 
             CardTable c3 = PairCard(stack, 220);
-            AddHeading(c3, "Hotkeys", "Click a box, then press the keys. Backspace removes it.");
+            AddHeading(c3, L.T("auto.hotkeys"), L.T("auto.hotkeys_sub"));
             hkOutput.Value = AppSettings.OutputKey;
             hkDirect.Value = AppSettings.DirectKey;
-            AddPairRow(c3, "Switch output", null, hkOutput, RowCombo);
-            AddPairRow(c3, "Direct Mode", null, hkDirect, RowCombo);
+            AddPairRow(c3, L.T("auto.switch_output"), null, hkOutput, RowCombo);
+            AddPairRow(c3, L.T("common.direct_mode"), null, hkDirect, RowCombo);
             foreach (HotkeyBox box in new HotkeyBox[] { hkOutput, hkDirect })
             {
                 // While a box has the keyboard the global hotkeys are released, so they can be typed into it.
@@ -991,7 +1017,7 @@ namespace OpenAE5
                 FillProfiles(cbAutoSpeakers, names, Nothing, rules.Speakers);
                 FillProfiles(cbAutoHeadphones, names, Nothing, rules.Headphones);
                 string keep = cbAppProfile.SelectedItem as string;
-                FillProfiles(cbAppProfile, names, "Choose a profile", keep);
+                FillProfiles(cbAppProfile, names, L.T("auto.choose_profile"), keep);
                 lbApps.Items.Clear();
                 foreach (KeyValuePair<string, string> kv in rules.Apps) lbApps.Items.Add(kv.Key + "  \u2192  " + kv.Value);
             }
@@ -1026,7 +1052,7 @@ namespace OpenAE5
         void AddRule()
         {
             string program = AutoRules.ProcessName(tbApp.Text);
-            if (program.Length == 0 || cbAppProfile.SelectedIndex <= 0) { ThemedDialog.Info(this, "Enter a program name and choose a profile first."); return; }
+            if (program.Length == 0 || cbAppProfile.SelectedIndex <= 0) { ThemedDialog.Info(this, L.T("auto.need_both")); return; }
             AutoEngine.Rules.SetApp(program, (string)cbAppProfile.SelectedItem);
             SaveRules("Rule added for " + program);
             tbApp.Text = "";
@@ -1047,7 +1073,7 @@ namespace OpenAE5
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "Programs (*.exe)|*.exe";
+                d.Filter = L.T("auto.filter_programs") + " (*.exe)|*.exe";
                 if (d.ShowDialog(this) == DialogResult.OK) tbApp.Text = Path.GetFileName(d.FileName);
             }
         }
@@ -1057,14 +1083,14 @@ namespace OpenAE5
         Panel BuildAboutTab()
         {
             Panel page;
-            CardStack stack = NewPage("About", "\uE946", out page);
+            CardStack stack = NewPage(L.T("nav.about"), "\uE946", out page);
 
             // card 1: what this is, with the version (moved here from Profiles)
             CardTable c1 = PairCard(stack, 220);
             int r1 = c1.NewRow(RowToggleSub);
             RowTitle title = new RowTitle();
             title.Text = "OpenAE5 " + AppVersion();
-            title.Sub = "Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus";
+            title.Sub = L.T("about.subtitle");
             title.Dock = DockStyle.Fill;
             c1.Controls.Add(title, 0, r1);
             c1.SetColumnSpan(title, 2);
@@ -1072,22 +1098,24 @@ namespace OpenAE5
             // detected hardware
             HardwareInfo hw = Hardware.Detect(Card.ModelName);
             CardTable ch = PairCard(stack, 220);
-            AddHeading(ch, "Detected hardware", null);
+            AddHeading(ch, L.T("about.hardware"), null);
             int rh = ch.NewRow(RowToggleSub);
             RowTitle device = new RowTitle();
-            device.Text = hw.Name;
-            device.Sub = hw.Details;
+            device.Text = hw.Name == "Unknown card" ? L.T("about.unknown_card") : hw.Name;
+            string details = hw.Ids.Length > 0 ? "PCI " + hw.Ids : L.T("about.no_ids");
+            if (hw.Driver.Length > 0) details = L.F("about.driver", details, hw.Driver);
+            device.Sub = details;
             device.Dock = DockStyle.Fill;
             ch.Controls.Add(device, 0, rh);
             ch.SetColumnSpan(device, 2);
-            tips.SetToolTip(device, hw.Details);
+            tips.SetToolTip(device, details);
 
             // card 2: author and licence
             CardTable c2 = PairCard(stack, 220);
             int r2 = c2.NewRow(RowToggleSub);
             RowTitle author = new RowTitle();
-            author.Text = "Made by Loki \u0394\u2207\u0394 (LokiAnomaly)";   // \u0394\u2207\u0394 = \u0394\u2207\u0394, kept as escapes so the file stays ASCII-safe
-            author.Sub = "Open source (GPL-3.0-or-later). Not affiliated with Creative.";
+            author.Text = L.F("about.author", "Loki \u0394\u2207\u0394 (LokiAnomaly)");   // \u0394\u2207\u0394 = \u0394\u2207\u0394, kept as escapes so the file stays ASCII-safe
+            author.Sub = L.T("about.licence");
             author.Dock = DockStyle.Fill;
             c2.Controls.Add(author, 0, r2);
             c2.SetColumnSpan(author, 2);
@@ -1096,8 +1124,8 @@ namespace OpenAE5
             CardTable c3 = PairCard(stack, 220);
             int r3 = c3.NewRow(48);
             RowTitle project = new RowTitle();
-            project.Text = "Project";
-            project.Sub = "Source code, releases and issue tracker";
+            project.Text = L.T("about.project");
+            project.Sub = L.T("about.project_sub");
             project.Dock = DockStyle.Fill;
             c3.Controls.Add(project, 0, r3);
             c3.SetColumnSpan(project, 2);
@@ -1155,30 +1183,30 @@ namespace OpenAE5
         {
             string name = Profiles.CleanName(tbProfile.Text);
             if (name.Length > 0 && Profiles.Names().Exists(delegate(string n) { return string.Equals(n, name, StringComparison.OrdinalIgnoreCase); })
-                && !ThemedDialog.Confirm(this, "Profile \"" + name + "\" already exists. Replace it with the current settings?")) return;
-            Session.Run("Save profile", delegate { Profiles.Save(name); return "Saved profile \"" + name + "\""; }, delegate(bool ok, string message)
+                && !ThemedDialog.Confirm(this, L.F("profiles.replace_question", name))) return;
+            Session.Run(L.M("task.save"), delegate { Profiles.Save(name); return L.M("msg.saved", name); }, delegate(bool ok, Msg message)
             {
                 if (IsDisposed) return;
                 if (ok) { tbProfile.Text = name; RefreshProfiles(); }
-                else ThemedDialog.Info(this, message);
+                else ThemedDialog.Info(this, message.Text);
             });
         }
 
         void LoadProfile()
         {
             string name = lbProfiles.SelectedItem as string ?? Profiles.CleanName(tbProfile.Text);
-            Session.Run("Load", delegate
+            Session.Run(L.M("task.load"), delegate
             {
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
-                return "Loaded profile \"" + name + "\"" + Profiles.DescribeFailures(r) + (r.RolledBack ? " (rolled back to previous settings)" : "") + Profiles.DescribeNote(r);
-            }, delegate(bool ok, string message) { if (!ok && !IsDisposed) ThemedDialog.Info(this, message); });
+                return L.M("msg.profile_loaded", name) + Profiles.Describe(r);
+            }, delegate(bool ok, Msg message) { if (!ok && !IsDisposed) ThemedDialog.Info(this, message.Text); });
         }
 
         void DeleteProfile()
         {
             string name = lbProfiles.SelectedItem as string;
             if (name == null) { Say("Select a profile to delete."); return; }
-            if (!ThemedDialog.Confirm(this, "Delete profile \"" + name + "\"?")) return;
+            if (!ThemedDialog.Confirm(this, L.F("profiles.delete_question", name))) return;
             try { Profiles.Delete(name); tbProfile.Text = ""; RefreshProfiles(); Say("Deleted profile \"" + name + "\""); }
             catch (Exception ex) { Say("Delete failed: " + ex.Message); }
         }
@@ -1225,7 +1253,7 @@ namespace OpenAE5
 
         void BuildLogTab()
         {
-            Panel page = tabs.AddPage("Log", "\uE8A5");
+            Panel page = tabs.AddPage(L.T("nav.log"), "\uE8A5");
             Panel body = new Panel();
             body.Dock = DockStyle.Fill;
             body.Padding = new Padding(16, 2, 16, 8);
@@ -1234,7 +1262,7 @@ namespace OpenAE5
             logBox.ReadOnly = true;
             logBox.ScrollBars = ScrollBars.Vertical;
             logBox.WordWrap = true;
-            logBox.AccessibleName = "Log";
+            logBox.AccessibleName = L.T("nav.log");
             try { logBox.Font = new Font("Consolas", 9.5f); } catch (Exception) { }
             ScrollFrame logFrame = new ScrollFrame(logBox);
             logFrame.Dock = DockStyle.Fill;
@@ -1244,20 +1272,20 @@ namespace OpenAE5
             Panel bar = new Panel();
             bar.Dock = DockStyle.Bottom;
             bar.Height = 48;
-            Button copy = NewButton("Copy log", 120, delegate
+            Button copy = NewButton(L.T("log.copy"), 120, delegate
             {
                 try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.Text); }
                 catch (Exception ex) { Say("Could not copy the log: " + ex.Message); }
             });
-            Button clear = NewButton("Clear", 96, delegate { AppLog.Clear(); logBox.Clear(); });
-            Button folder = NewButton("Open log folder", 150, delegate
+            Button clear = NewButton(L.T("log.clear"), 96, delegate { AppLog.Clear(); logBox.Clear(); });
+            Button folder = NewButton(L.T("log.folder"), 150, delegate
             {
                 try { Process.Start(AppPaths.Root()); }
                 catch (Exception ex) { Say("Could not open the folder: " + ex.Message); }
             });
-            copy.SetBounds(16, 8, 120, 32);
-            clear.SetBounds(144, 8, 96, 32);
-            folder.SetBounds(248, 8, 150, 32);
+            copy.SetBounds(16, 8, copy.Width, 32);
+            clear.SetBounds(copy.Right + 8, 8, clear.Width, 32);
+            folder.SetBounds(clear.Right + 8, 8, folder.Width, 32);
             bar.Controls.Add(copy); bar.Controls.Add(clear); bar.Controls.Add(folder);
             page.Controls.Add(bar);
             FillLog();

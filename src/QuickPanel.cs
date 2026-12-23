@@ -106,21 +106,22 @@ namespace OpenAE5
             title.SetBounds(M, y, S(130), S(26));
             title.TextAlign = ContentAlignment.MiddleLeft;
             Button settings = new FlatButton();
-            settings.Text = "Settings...";
+            settings.Text = L.T("common.settings_button");
             settings.Tag = "plain";
-            settings.SetBounds(W - M - S(96), y, S(96), S(28));
+            int settingsWidth = Math.Max(S(96), TextRenderer.MeasureText(settings.Text, Font).Width + S(16));
+            settings.SetBounds(W - M - settingsWidth, y, settingsWidth, S(28));
             settings.Click += delegate { HidePanel(); openSettings(); };
             Controls.Add(title); Controls.Add(settings);
             y += S(40);
 
-            bSpk = Seg("Speakers", M, y, delegate { setOutput(Card.Speakers); });
-            bHp = Seg("Headphones", M + (W - 2 * M) / 2 + S(2), y, delegate { setOutput(Card.Headphones); });
+            bSpk = Seg(L.T("common.speakers"), M, y, delegate { setOutput(Card.Speakers); });
+            bHp = Seg(L.T("common.headphones"), M + (W - 2 * M) / 2 + S(2), y, delegate { setOutput(Card.Headphones); });
             y += S(44);
 
-            cDirect = new FlatCheck(); cDirect.Text = "Direct Mode"; cDirect.SetBounds(M, y, W - 2 * M, S(30));
+            cDirect = new FlatCheck(); cDirect.Text = L.T("common.direct_mode"); cDirect.SetBounds(M, y, W - 2 * M, S(30));
             cDirect.Click += delegate { toggleDirect(); };
             y += S(32);
-            cScout = new FlatCheck(); cScout.Text = "Scout Mode"; cScout.SetBounds(M, y, W - 2 * M, S(30));
+            cScout = new FlatCheck(); cScout.Text = L.T("common.scout_mode"); cScout.SetBounds(M, y, W - 2 * M, S(30));
             cScout.Click += delegate { toggleScout(); };
             y += S(34);
             Controls.Add(cDirect); Controls.Add(cScout);
@@ -129,14 +130,14 @@ namespace OpenAE5
             Controls.Add(line);
             y += S(10);
 
-            Lbl ph = new Lbl(); ph.Text = "Profiles"; ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, S(20));
+            Lbl ph = new Lbl(); ph.Text = L.T("common.profiles"); ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, S(20));
             Controls.Add(ph);
             y += S(22);
 
             List<string> names = Profiles.Names();
             if (names.Count == 0)
             {
-                Lbl none = new Lbl(); none.Text = "None yet. Save one in Settings."; none.Tag = "muted";
+                Lbl none = new Lbl(); none.Text = L.T("panel.no_profiles"); none.Tag = "muted";
                 none.SetBounds(M, y, W - 2 * M, S(22));
                 Controls.Add(none);
                 y += S(26);
