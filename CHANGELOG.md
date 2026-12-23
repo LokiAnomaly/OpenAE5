@@ -7,12 +7,12 @@ tested on hardware; other models are detected by name and their feature support 
 ## 1.1.0 (unreleased)
 
 An earlier build of this version was tried on an AE-5 Plus; the translation support below was added afterwards and
-has not been run on real Windows yet.
+the translations have not been checked on real Windows yet.
 
 - **AE-7 and non-English Windows:** the speaker output is now found by model name and connector type,
   no longer by the English name "Speakers" (reported from an AE-7 on a Polish system, where it is "Głośniki").
   An AE-7 owner reports the card recognised and the features working.
-  The new detection has not been tried again on an AE-5 Plus.
+  The new detection also works on an AE-5 Plus.
 - Fix: `--dump --redact` left Windows audio device ids inside the card's raw values.
 - Fix: `--dump --redact` removed the card's whole hardware id instead of only the instance serial.
 - Fix: `--dump` looked for the driver package in `Windows\DriverStore` instead of `Windows\System32\DriverStore`.
