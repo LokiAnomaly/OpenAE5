@@ -42,7 +42,7 @@ The app is a single 32-bit executable. The exe is not code-signed, so Windows Sm
 
 ## Screenshots
 
-The settings window (dark theme, Windows accent colour). The same pages are available in light and follow-Windows mode.
+The screenshots show version 1.1.0. Since 1.2.0 the window uses the Windows 11 Fluent theme; the pages and their controls are the same.
 
 |  |  |
 | --- | --- |
@@ -82,7 +82,7 @@ The settings window (dark theme, Windows accent colour). The same pages are avai
 
 ### Appearance and profiles
 
-- Windows 11 Settings look: left navigation, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme; Mica behind the settings window on Windows 11 22H2 or later (`mica=off` in `ui.txt` turns it off).
+- Windows 11 Fluent look (WPF): left navigation that folds to icons in a narrow window, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme.
 - Works with Windows contrast themes and screen readers.
 - Named profiles for EQ, effects, microphone, gain, and DAC filter — save, load, and apply one at startup.
 - Optional start with Windows (per-user Run key).
@@ -133,7 +133,7 @@ Every profile is **verified before anything is written to the card**:
 
 If any line fails, the whole profile is rejected with the reason and **nothing is changed**, so a damaged or hand-edited file can never leave the card half-configured. If a load fails part-way through, OpenAE5 rolls back to the previous settings.
 
-The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`; appearance choices (theme, tray click) go in `%APPDATA%\OpenAE5\ui.txt`. The app is DPI-aware (sharp at 125% and up); adding the line `dpi=off` to that file turns this off if a display setup misbehaves.
+The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`; appearance choices (theme, tray click) go in `%APPDATA%\OpenAE5\ui.txt`.
 
 ## Diagnostics
 
@@ -148,7 +148,7 @@ Two read-only commands help with bug reports and adding support for new cards. B
 OpenAE5.exe --dump --redact
 ```
 
-`OpenAE5.exe --debug` additionally logs every action and every write to the card to `%APPDATA%\OpenAE5\app.log` (and the Log page); if the app is already running, this switches it on. The log can contain profile and program names, so read it before sharing.
+`OpenAE5.exe --debug` additionally logs button presses, tray actions and writes to the card to `%APPDATA%\OpenAE5\app.log` (and the Log page); if the app is already running, this switches it on. The log can contain profile and program names, so read it before sharing.
 
 `OpenAE5.exe --version` and `--help` show the version and the command-line options. If the app hits an unexpected error it keeps running and appends the details to `%APPDATA%\OpenAE5\crash.log`; attach that file to bug reports.
 
@@ -234,13 +234,12 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery |
 | `src/Session.cs`, `src/CardState.cs` | The card thread, and the snapshot the windows are drawn from |
 | `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles: rules and decisions, and carrying them out |
-| `src/Controls.cs`, `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs` | Hotkey box, equalizer curve, presets, persistent log |
-| `src/SettingsForm.cs` | The settings window; each control is bound to one (feature, parameter) |
+| `src/MainWindow.xaml`, `src/MainWindow*.cs` | The settings window, one file per group of pages; each control is bound to one (feature, parameter) |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows |
-| `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance |
-| `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette, fonts, Mica, owner-drawn controls |
-| `src/FluentScroll.cs` | Windows 11 scroll bar, and the frame that puts it on the log and profile list |
+| `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic |
+| `src/EqCurve.cs`, `src/HotkeyBox.cs` | Equalizer curve and hotkey box |
+| `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs`, `src/AppSettings.cs` | Hotkeys, presets, persistent log, interface choices |
 | `src/Hardware.cs` | Which card and driver are installed (About page, log) |
 | `src/Diagnostics.cs` | The `--dump` and `--watch` reports |
 | `src/Hda.cs` | Driver-package and firmware inspection for `--dump` |

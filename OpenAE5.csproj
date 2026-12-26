@@ -8,12 +8,14 @@
     <SelfContained>false</SelfContained>
     <!-- One exe; it needs the .NET 11 Desktop Runtime (x86) on the user's machine. -->
     <PublishSingleFile>true</PublishSingleFile>
+    <UseWPF>true</UseWPF>
+    <!-- The notification icon, hotkeys and the card thread use WinForms; WPF has no notification icon. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- The controls are built in code; there is no WinForms designer to serialize their properties. -->
-    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <!-- WPF0001: the Fluent theme switch (ThemeMode) is still marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <EnableDefaultItems>false</EnableDefaultItems>
     <ApplicationIcon>assets\OpenAE5.ico</ApplicationIcon>
     <ApplicationManifest>assets\OpenAE5.manifest</ApplicationManifest>
@@ -24,13 +26,14 @@
     <Company>OpenAE5 contributors</Company>
     <Description>Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus</Description>
     <Copyright>Copyright (C) 2026 OpenAE5 contributors</Copyright>
-    <Version>1.1.0</Version>
-    <!-- Keep the shown version "1.1.0", without the commit hash the SDK would append. -->
+    <Version>1.2.0</Version>
+    <!-- Keep the shown version "1.2.0", without the commit hash the SDK would append. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="src\*.cs" />
+    <Page Include="src\MainWindow.xaml" />
     <EmbeddedResource Include="lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />
   </ItemGroup>
 </Project>

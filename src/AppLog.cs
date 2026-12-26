@@ -34,16 +34,6 @@ namespace OpenAE5
             if (Debugging) Write("[debug] " + message, false);
         }
 
-        // Something the user did to a control.
-        public static void Action(Control c, string what)
-        {
-            if (!Debugging || c == null) return;
-            string name = string.IsNullOrEmpty(c.AccessibleName) ? c.Text : c.AccessibleName;
-            Form form = c.FindForm();
-            string where = form is QuickPanel ? " (quick panel)" : form is SettingsForm ? " (settings)" : "";
-            Debug("ui" + where + ": " + L.ToEnglish(what) + " \"" + L.ToEnglish(name) + "\"");
-        }
-
         public static string[] Lines { get { lock (lines) return lines.ToArray(); } }
         public static void Clear() { lock (lines) { lines.Clear(); last = ""; } }
 

@@ -4,9 +4,13 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
+## 1.2.0 (26.12.2026)
 
 ### Changed
+- The interface is now WPF with the Windows 11 Fluent theme, replacing the WinForms windows.
+- The sidebar folds to icons when the window is narrow.
+- The `dpi=off` and `mica=off` lines in `ui.txt` no longer do anything.
+- `--debug` logs fewer interface actions: button presses and the tray, not every control.
 - Runs on .NET 11 instead of .NET Framework 4.8. **You now need the .NET 11 Desktop Runtime (x86).** The CPU must support x86-64-v2.
 - Building needs the .NET 11 SDK; the Windows-bundled C# compiler is no longer supported.
 

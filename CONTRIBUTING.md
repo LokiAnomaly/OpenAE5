@@ -80,13 +80,12 @@ Please look at every page afterwards: a text that is much longer than the Englis
 | `src/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
 | `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
 | `src/Session.cs`, `src/CardState.cs` | The card thread. Windows never call `Card` directly: they post work with `Session` and redraw from `CardState`. |
-| `src/SettingsForm.cs` | The settings window. Each control is bound to one (feature, parameter). |
+| `src/MainWindow.xaml`, `src/MainWindow*.cs` | The settings window (WPF). Each control is bound to one (feature, parameter). |
 | `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles per output and per program. |
-| `src/Controls.cs`, `src/FluentScroll.cs` | Hotkey box, equalizer curve, text box frame, scroll bar. |
+| `src/EqCurve.cs`, `src/HotkeyBox.cs` | Equalizer curve and hotkey box. |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
-| `src/TrayApp.cs`, `src/Program.cs` | Tray icon, hotkeys, single instance. |
-| `src/Theme.cs`, `src/Widgets.cs` | Windows 11 Settings look: palette (accent read from the Windows registry), fonts, title-bar Mica, recolouring, tray menu renderer, and the owner-drawn controls (navigation, cards, switch, slider, rounded button and drop-down). |
-| `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayApp`. |
+| `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys. |
+| `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayController`. |
 | `src/Diagnostics.cs` | The `--dump` report. |
 | `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
 | `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |

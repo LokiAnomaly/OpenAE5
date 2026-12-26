@@ -18,10 +18,11 @@ be produced by .NET Framework 4.8, modern .NET, Rust, Go, or Python alike.
 - `Process.Start` needs `UseShellExecute = true` to open a web page or folder.
 - Code page 1252 (driver INF files, read by `--dump`) needs `CodePagesEncodingProvider` registered.
 - Obsolete `*CryptoServiceProvider` and `Thread.VolatileRead` calls were replaced.
-- The WinForms designer warning `WFO1000` is off: the controls are built in code.
+- Since 1.2.0 the windows are WPF with the Fluent theme. WinForms is still referenced for the notification icon,
+  hotkeys and the card thread. The Fluent theme switch (`ThemeMode`) is experimental, so warning `WPF0001` is off.
 
 The cost: the exe is no longer self-sufficient on a stock Windows. It is a single framework-dependent exe
-(about 0.5 MB) that needs the **.NET 11 Desktop Runtime, x86**, which Windows does not include. A
+that needs the **.NET 11 Desktop Runtime, x86**, which Windows does not include. A
 self-contained build (`dotnet publish -c Release --self-contained`) avoids that but is many times larger.
 
 ## Option 3: a "safer" language — not recommended
@@ -29,14 +30,13 @@ self-contained build (`dotnet publish -c Release --self-contained`) avoids that 
 C# is already memory-safe (GC, no manual pointer ownership). The genuinely
 unsafe parts are the COM marshaling structs in `Com.cs` (`Pack=2/4`, explicit
 layouts — the vtable order *is* the contract) and the native handles in
-`TrayApp`/`Theme` (`Icon.FromHandle`, `DestroyIcon`, `Marshal.AllocHGlobal`).
+`TrayController` (`Icon.FromHandle`, `DestroyIcon`).
 A different language does not remove those; it moves them into `unsafe` code:
 
-- **Rust** — strong memory safety for the app logic, but the WinForms UI
-  (750 lines of owner-drawn controls in `Widgets.cs`) becomes raw Win32 via
-  `windows-rs`, and COM interop is still `unsafe` with hand-written vtable
+- **Rust** — strong memory safety for the app logic, but the WPF UI
+  has to be rewritten on raw Win32 or another toolkit, and COM interop is still `unsafe` with hand-written vtable
   layouts. A full UI rewrite for no functional gain.
-- **Go** — no WinForms; COM via `syscall`/`ole32` is painful and unsafe,
+- **Go** — no WPF; COM via `syscall`/`ole32` is painful and unsafe,
   and the UI would be a new framework (Wails/WebView or raw Win32). The
   profile-verification logic ports easily; the app does not.
 - **Python** — `pywin32` + PyInstaller x86 is possible, but slower startup,
@@ -52,4 +52,4 @@ incrementally — `warnaserror` already keeps the build honest.
 ## Before releasing
 
 Check on Windows with a real card: output switch, Direct Mode save and restore, profiles, tray icon and menu,
-hotkeys, start with Windows, Mica and fonts at 100% and 150% scaling, the GitHub and log-folder buttons, `--dump`.
+hotkeys, start with Windows, Mica, fonts and the folded sidebar at 100% and 150% scaling, the GitHub and log-folder buttons, `--dump`.
