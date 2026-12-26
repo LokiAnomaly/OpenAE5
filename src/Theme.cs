@@ -305,7 +305,7 @@ namespace OpenAE5
         }
 
         // Pixels at the current display scale, for the controls that draw themselves.
-        // .NET 4.0 has no DPI-changed event, so the scale is cached for at most a second:
+        // The app is only system DPI aware and gets no DPI-changed event, so the scale is cached for at most a second:
         // long enough that a paint storm does not pay a GetDC per call, short enough that a
         // monitor / DPI change is picked up within a second instead of never.
         static float pxScale = 1f;

@@ -117,7 +117,7 @@ namespace OpenAE5
 
         static string Hash(byte[] b, string algo)
         {
-            using (HashAlgorithm h = algo == "MD5" ? (HashAlgorithm)new MD5CryptoServiceProvider() : new SHA256CryptoServiceProvider())
+            using (HashAlgorithm h = algo == "MD5" ? (HashAlgorithm)MD5.Create() : SHA256.Create())
             {
                 byte[] d = h.ComputeHash(b);
                 StringBuilder hx = new StringBuilder();
@@ -143,6 +143,8 @@ namespace OpenAE5
         {
             // System32\DriverStore is exempt from WOW64 redirection, so this 32-bit process reads the real folder.
             string repo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "DriverStore", "FileRepository");
+            // .NET has no code page 1252 (used by the INF files) until its provider is registered.
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             try
             {
                 foreach (string dir in Directory.GetDirectories(repo))
@@ -210,7 +212,7 @@ namespace OpenAE5
 
         static string HdaHash(byte[] b)
         {
-            using (MD5CryptoServiceProvider h = new MD5CryptoServiceProvider())
+            using (MD5 h = MD5.Create())
             {
                 byte[] d = h.ComputeHash(b);
                 StringBuilder hx = new StringBuilder();

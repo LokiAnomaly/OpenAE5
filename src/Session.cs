@@ -31,7 +31,7 @@ namespace OpenAE5
         public static CardState Last;                        // newest snapshot (UI thread)
         public static event Action<CardState> StateChanged;  // raised on the UI thread
 
-        public static bool Busy { get { return Thread.VolatileRead(ref pending) > 0; } }
+        public static bool Busy { get { return Volatile.Read(ref pending) > 0; } }
 
         // Call once on the UI thread. `marshal` is a control whose handle lives there.
         public static void Start(Control marshal)

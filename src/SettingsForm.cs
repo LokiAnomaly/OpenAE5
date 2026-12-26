@@ -1147,7 +1147,7 @@ namespace OpenAE5
             Button github = new FlatButton(); github.Text = "github.com/LokiAnomaly/OpenAE5"; github.Tag = "accent"; github.Size = new Size(270, 32);
             github.Click += delegate
             {
-                try { Process.Start("https://github.com/LokiAnomaly/OpenAE5"); }
+                try { Process.Start(new ProcessStartInfo("https://github.com/LokiAnomaly/OpenAE5") { UseShellExecute = true }); }
                 catch (Exception ex) { Say("Could not open the GitHub page: " + ex.Message); }
             };
             linkRow.Controls.Add(github);
@@ -1285,7 +1285,7 @@ namespace OpenAE5
             Button clear = NewButton(L.T("log.clear"), 96, delegate { AppLog.Clear(); logBox.Clear(); });
             Button folder = NewButton(L.T("log.folder"), 150, delegate
             {
-                try { Process.Start(AppPaths.Root()); }
+                try { Process.Start(new ProcessStartInfo(AppPaths.Root()) { UseShellExecute = true }); }
                 catch (Exception ex) { Say("Could not open the folder: " + ex.Message); }
             });
             copy.SetBounds(16, 8, copy.Width, 32);

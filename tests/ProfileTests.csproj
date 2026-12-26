@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Self-contained, so the 32-bit tests run without a separately installed x86 runtime. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <PlatformTarget>x86</PlatformTarget>
+    <SelfContained>true</SelfContained>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\Lang.cs;..\src\Com.cs;..\src\Card.cs;..\src\Profiles.cs;..\src\AtomicFile.cs;..\src\AppPaths.cs;..\src\Hda.cs;..\src\Automation.cs;..\src\Hotkey.cs;..\src\EqPresets.cs;..\src\Hardware.cs;..\src\Diagnostics.cs" />
+    <Compile Include="LogStub.cs;ProfileTests.cs" />
+    <EmbeddedResource Include="..\lang\en.lang" LogicalName="lang.en.lang" WithCulture="false" />
+    <EmbeddedResource Include="..\lang\de.lang" LogicalName="lang.de.lang" WithCulture="false" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,12 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+### Changed
+- Runs on .NET 10 instead of .NET Framework 4.8. **You now need the .NET 10 Desktop Runtime (x86).**
+- Building needs the .NET 10 SDK; the Windows-bundled C# compiler is no longer supported.
+
 ## 1.1.0 (23.12.2026)
 
 - Fix: the log and the program list and name box stayed dark after switching to the light theme on another page.
