@@ -16,6 +16,9 @@ common.load = Laden
 common.delete = Löschen
 common.settings_button = Einstellungen
 common.settings_title = OpenAE5-Einstellungen
+dialog.yes = Ja
+dialog.no = Nein
+dialog.ok = OK
 
 spoken.playback = Wiedergabe {0}
 spoken.microphone = Mikrofon {0}
@@ -132,6 +135,7 @@ auto.browse = Suchen...
 auto.remove = Entfernen
 auto.hotkeys = Tastenkürzel
 auto.hotkeys_sub = Feld anklicken und Tasten drücken. Rücktaste löscht.
+auto.reset_keys = Auf Standard zurücksetzen
 auto.switch_output = Ausgang wechseln
 auto.nothing = Nichts tun
 auto.choose_profile = Profil wählen

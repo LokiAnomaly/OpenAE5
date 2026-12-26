@@ -212,6 +212,13 @@ namespace OpenAE5.Wpf
             }
             output.Changed += delegate { AppSettings.OutputKey = output.Value; Say("Hotkey for switching output: " + output.Value); };
             directKey.Changed += delegate { AppSettings.DirectKey = directKey.Value; Say("Hotkey for Direct Mode: " + directKey.Value); };
+            c3.Children.Add(ButtonRow(NewButton(L.T("auto.reset_keys"), delegate
+            {
+                output.Value = AppSettings.OutputKey = AppSettings.DefaultOutputKey;
+                directKey.Value = AppSettings.DirectKey = AppSettings.DefaultDirectKey;
+                Say("Hotkeys reset to " + output.Value + " and " + directKey.Value);
+                ReportKeys(GlobalKeys.Apply());
+            })));
             // Leaving the window with a box focused must give the hotkeys back.
             Deactivated += delegate { if (output.IsKeyboardFocused || directKey.IsKeyboardFocused) System.Windows.Input.Keyboard.ClearFocus(); };
         }

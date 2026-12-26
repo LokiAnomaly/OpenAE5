@@ -7,6 +7,8 @@ tested on hardware; other models are detected by name and their feature support 
 ## Unreleased
 
 ### Changed
+- Message and question boxes now follow the app theme.
+- The hotkey settings have a "Reset to default" button.
 - Lower memory use: the windows are drawn in software, the background GC is off, and idle memory is
   handed back to Windows a few seconds after the last window closes.
 

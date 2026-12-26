@@ -16,6 +16,9 @@ common.load = Загрузить
 common.delete = Удалить
 common.settings_button = Настройки...
 common.settings_title = Настройки OpenAE5
+dialog.yes = Да
+dialog.no = Нет
+dialog.ok = ОК
 
 # название элемента управления, как его произносит программа чтения с экрана
 spoken.playback = Воспроизведение: {0}
@@ -133,6 +136,7 @@ auto.browse = Обзор...
 auto.remove = Удалить
 auto.hotkeys = Горячие клавиши
 auto.hotkeys_sub = Щёлкните поле и нажмите нужное сочетание клавиш. Backspace удаляет назначение.
+auto.reset_keys = Сбросить по умолчанию
 auto.switch_output = Переключить выход
 auto.nothing = Ничего не делать
 auto.choose_profile = Выберите профиль

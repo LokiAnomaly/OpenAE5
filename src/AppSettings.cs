@@ -73,15 +73,18 @@ namespace OpenAE5
         // A language code, or "" to follow the Windows display language.
         public static string Language { get { return Get("language") ?? ""; } set { Put("language", value); } }
 
+        public static readonly Hotkey DefaultOutputKey = new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F10);
+        public static readonly Hotkey DefaultDirectKey = new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F11);
+
         public static Hotkey OutputKey
         {
-            get { return Hotkey.Parse(Get("hk.output"), new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F10)); }
+            get { return Hotkey.Parse(Get("hk.output"), DefaultOutputKey); }
             set { Put("hk.output", value.ToString()); }
         }
 
         public static Hotkey DirectKey
         {
-            get { return Hotkey.Parse(Get("hk.direct"), new Hotkey(Hotkey.Control | Hotkey.Alt, Keys.F11)); }
+            get { return Hotkey.Parse(Get("hk.direct"), DefaultDirectKey); }
             set { Put("hk.direct", value.ToString()); }
         }
 

@@ -18,6 +18,9 @@ common.load = Load
 common.delete = Delete
 common.settings_button = Settings...
 common.settings_title = OpenAE5 settings
+dialog.yes = Yes
+dialog.no = No
+dialog.ok = OK
 
 # name of a control as a screen reader says it
 spoken.playback = Playback {0}
@@ -135,6 +138,7 @@ auto.browse = Browse...
 auto.remove = Remove
 auto.hotkeys = Hotkeys
 auto.hotkeys_sub = Click a box, then press the keys. Backspace removes it.
+auto.reset_keys = Reset to default
 auto.switch_output = Switch output
 auto.nothing = Do nothing
 auto.choose_profile = Choose a profile

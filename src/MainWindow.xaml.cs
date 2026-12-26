@@ -227,9 +227,9 @@ namespace OpenAE5.Wpf
 
         bool Confirm(string question)
         {
-            return MessageBox.Show(this, question, "OpenAE5", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            return Dialog.Confirm(this, question);
         }
 
-        void Info(string text) { MessageBox.Show(this, text, "OpenAE5"); }
+        void Info(string text) { Dialog.Info(this, text); }
     }
 }
