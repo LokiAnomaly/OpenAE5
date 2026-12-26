@@ -120,6 +120,9 @@ profiles.language_sub = Sprache dieser App
 profiles.language_system = Wie Windows
 profiles.replace_question = Das Profil „{0}“ gibt es schon. Mit den aktuellen Werten überschreiben?
 profiles.delete_question = Profil „{0}“ löschen?
+profiles.select_first = Wähle zuerst ein Profil aus.
+profiles.status_line = Statuszeile
+profiles.status_line_sub = Letzten Protokolleintrag unten im Fenster anzeigen
 
 auto.per_output = Profil je Ausgang
 auto.per_output_sub = Wird beim Wechsel auf den Ausgang angewendet

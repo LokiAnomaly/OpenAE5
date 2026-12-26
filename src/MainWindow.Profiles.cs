@@ -72,6 +72,14 @@ namespace OpenAE5.Wpf
             Border swatch = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
             swatch.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
             PairRow(c3, L.T("profiles.accent"), L.T("profiles.accent_sub"), swatch);
+            CheckBox statusLine = SwitchRow(c3, L.T("profiles.status_line"), L.T("profiles.status_line_sub"));
+            statusLine.IsChecked = AppSettings.StatusLine;
+            OnToggle(statusLine, delegate
+            {
+                bool show = statusLine.IsChecked == true;
+                AppSettings.StatusLine = show;
+                ShowStatusLine(show);
+            });
             if (L.Available.Count > 1) AddLanguageRow(c3);
         }
 
@@ -135,6 +143,7 @@ namespace OpenAE5.Wpf
         void LoadProfile()
         {
             string name = profileList.SelectedItem as string ?? Profiles.CleanName(profileName.Text);
+            if (name.Length == 0) { Info(L.T("profiles.select_first")); return; }
             Session.Run(L.M("task.load"), delegate
             {
                 Profiles.LoadResult r = Profiles.LoadDetailed(name);
@@ -145,7 +154,7 @@ namespace OpenAE5.Wpf
         void DeleteProfile()
         {
             string name = profileList.SelectedItem as string;
-            if (name == null) { Say("Select a profile to delete."); return; }
+            if (name == null) { Info(L.T("profiles.select_first")); return; }
             if (!Confirm(L.F("profiles.delete_question", name))) return;
             try { Profiles.Delete(name); profileName.Text = ""; RefreshProfiles(); Say("Deleted profile \"" + name + "\""); }
             catch (Exception ex) { Say("Delete failed: " + ex.Message); }
@@ -159,7 +168,7 @@ namespace OpenAE5.Wpf
             {
                 if (startupProfile.IsChecked == true)
                 {
-                    if (name == null) { Say("Select a profile first."); SyncStartupCheck(); return; }
+                    if (name == null) { Info(L.T("profiles.select_first")); SyncStartupCheck(); return; }
                     Profiles.StartupProfile = name;
                     Say("\"" + name + "\" will be applied at start");
                 }

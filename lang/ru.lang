@@ -121,6 +121,9 @@ profiles.language_sub = Язык интерфейса приложения
 profiles.language_system = Как в Windows
 profiles.replace_question = Профиль «{0}» уже существует. Заменить его текущими настройками?
 profiles.delete_question = Удалить профиль «{0}»?
+profiles.select_first = Сначала выберите профиль.
+profiles.status_line = Строка состояния
+profiles.status_line_sub = Показывать последнюю запись журнала внизу окна
 
 auto.per_output = Отдельный профиль для каждого выхода
 auto.per_output_sub = Применяется при переключении на соответствующий выход

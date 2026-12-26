@@ -88,6 +88,8 @@ namespace OpenAE5
             set { Put("hk.direct", value.ToString()); }
         }
 
+        public static bool StatusLine { get { return Get("statusline") == "on"; } set { Put("statusline", value ? "on" : "off"); } }
+
         public static TrayClick LeftClick
         {
             get { return Get("trayclick") == "toggle" ? TrayClick.Toggle : TrayClick.Panel; }

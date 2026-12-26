@@ -60,7 +60,7 @@
     </Window.Resources>
 
     <DockPanel>
-        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="16,6" TextTrimming="CharacterEllipsis" Style="{StaticResource Sub}" />
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="16,6" Visibility="Collapsed" TextTrimming="CharacterEllipsis" Style="{StaticResource Sub}" />
         <ListBox x:Name="Nav" DockPanel.Dock="Left" Width="200" Margin="8" BorderThickness="0" Background="Transparent"
                  ItemContainerStyle="{StaticResource Entry}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" />

@@ -123,6 +123,9 @@ profiles.language_sub = Language of this app
 profiles.language_system = Follow Windows
 profiles.replace_question = Profile "{0}" already exists. Replace it with the current settings?
 profiles.delete_question = Delete profile "{0}"?
+profiles.select_first = Select a profile first.
+profiles.status_line = Status line
+profiles.status_line_sub = Show the latest log entry at the bottom of this window
 
 auto.per_output = Profile per output
 auto.per_output_sub = Applied when you switch to that output

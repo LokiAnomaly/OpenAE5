@@ -4,17 +4,15 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
+## 1.2.0 (26.12.2026)
 
 ### Changed
 - Message and question boxes now follow the app theme.
 - The hotkey settings have a "Reset to default" button.
+- The status line at the bottom of the settings window is hidden; a switch on the Profiles page shows it.
+- Loading with no profile selected now asks you to select one, instead of "Profile not found".
 - Lower memory use: the windows are drawn in software, the background GC is off, and idle memory is
   handed back to Windows a few seconds after the last window closes.
-
-## 1.2.0 (26.12.2026)
-
-### Changed
 - The interface is now WPF with the Windows 11 Fluent theme, replacing the WinForms windows.
 - The sidebar folds to icons when the window is narrow.
 - The tray quick panel uses Mica and rounded corners (Windows 11 22H2 or later), with toggle switches.

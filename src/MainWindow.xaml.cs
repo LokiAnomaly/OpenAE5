@@ -33,6 +33,7 @@ namespace OpenAE5.Wpf
         {
             InitializeComponent();
             Title = L.T("common.settings_title");
+            ShowStatusLine(AppSettings.StatusLine);
 
             BuildOutputPage();
             BuildEqualizerPage();
@@ -107,6 +108,9 @@ namespace OpenAE5.Wpf
             }
             finally { loading = false; }
         }
+
+        // The newest log line at the bottom of the window; off unless chosen. The Log page always has all lines.
+        void ShowStatusLine(bool show) { Status.Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
 
         static void Say(string s) { AppLog.Add(s); }
 
