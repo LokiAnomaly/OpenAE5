@@ -32,7 +32,7 @@ namespace OpenAE5.Wpf
 
             StackPanel c1 = NewCard(page);
             Heading(c1, L.T("profiles.saved"), L.T("profiles.saved_sub"));
-            profileList = new ListBox { Height = 160, Margin = new Thickness(0, 8, 0, 8) };
+            profileList = new ListBox { Height = 160, Margin = new Thickness(0, 8, 0, 8), ItemContainerStyle = (Style)FindResource("Entry") };
             AutomationProperties.SetName(profileList, L.T("profiles.saved"));
             c1.Children.Add(profileList);
             profileName = new TextBox { MaxLength = 40, Width = 240, VerticalAlignment = VerticalAlignment.Center };
@@ -188,7 +188,7 @@ namespace OpenAE5.Wpf
 
             StackPanel c2 = NewCard(page);
             Heading(c2, L.T("auto.per_program"), L.T("auto.per_program_sub"));
-            ruleList = new ListBox { Height = 116, Margin = new Thickness(0, 8, 0, 8) };
+            ruleList = new ListBox { Height = 116, Margin = new Thickness(0, 8, 0, 8), ItemContainerStyle = (Style)FindResource("Entry") };
             AutomationProperties.SetName(ruleList, L.T("auto.rules"));
             c2.Children.Add(ruleList);
             programName = new TextBox { Width = 240, VerticalAlignment = VerticalAlignment.Center };

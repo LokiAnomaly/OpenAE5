@@ -55,8 +55,8 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- Sidebar entry as in Windows 11 Settings: a soft fill and a short accent bar, not a solid accent block. -->
-        <Style x:Key="NavItem" TargetType="ListBoxItem">
+        <!-- Sidebar and list entry as in Windows 11 Settings: a soft fill and a short accent bar, not a solid accent block. -->
+        <Style x:Key="Entry" TargetType="ListBoxItem">
             <Setter Property="Height" Value="36" />
             <Setter Property="Margin" Value="0,2" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -95,7 +95,7 @@
     <DockPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="16,6" TextTrimming="CharacterEllipsis" Style="{StaticResource Sub}" />
         <ListBox x:Name="Nav" DockPanel.Dock="Left" Width="200" Margin="8" BorderThickness="0" Background="Transparent"
-                 ItemContainerStyle="{StaticResource NavItem}"
+                 ItemContainerStyle="{StaticResource Entry}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
         <Grid x:Name="Pages" />
     </DockPanel>
