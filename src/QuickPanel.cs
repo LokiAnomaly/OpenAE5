@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -26,8 +27,9 @@ namespace OpenAE5.Wpf
         readonly Action<string> loadProfile;
         ToggleButton speakers, headphones;
         CheckBox direct, scout;
-        TextBlock status;
+        TextBlock scoutLabel, status;
         CardState last;
+        readonly bool mica = Backdrop.Supported;
         bool syncing, closing;
 
         public int LastHidden;   // Environment.TickCount of the last hide
@@ -42,7 +44,9 @@ namespace OpenAE5.Wpf
             Topmost = true;
             Width = 320;
             SizeToContent = SizeToContent.Height;
-            SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+            Resources.MergedDictionaries.Add(new Styles());
+            if (mica) Backdrop.Prepare(this);
+            else SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
             Deactivated += delegate { HidePanel(); };
             PreviewKeyDown += delegate(object s, KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; HidePanel(); } };
             Closing += delegate { closing = true; };
@@ -63,6 +67,7 @@ namespace OpenAE5.Wpf
             if (state != null && state.Ok) SyncState(state);
 
             IntPtr handle = new WindowInteropHelper(this).EnsureHandle();
+            if (mica) Backdrop.Apply(this);
             Matrix toDip = HwndSource.FromHwnd(handle).CompositionTarget.TransformFromDevice;
             System.Drawing.Rectangle wa = Forms.Screen.FromPoint(cursor).WorkingArea;
             Point topLeft = toDip.Transform(new Point(wa.Left, wa.Top));
@@ -88,7 +93,7 @@ namespace OpenAE5.Wpf
             head.Children.Add(new TextBlock { Text = "OpenAE5", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             root.Children.Add(head);
 
-            UniformGrid outputs = new UniformGrid { Columns = 2, Margin = new Thickness(0, 10, 0, 8) };
+            UniformGrid outputs = new UniformGrid { Columns = 2, Margin = new Thickness(-2, 10, -2, 8) };
             speakers = Segment(L.T("common.speakers"), Card.Speakers);
             headphones = Segment(L.T("common.headphones"), Card.Headphones);
             outputs.Children.Add(speakers);
@@ -96,17 +101,19 @@ namespace OpenAE5.Wpf
             root.Children.Add(outputs);
 
             // Click, not Checked: the state shown afterwards comes from the card.
-            direct = new CheckBox { Content = L.T("common.direct_mode") };
+            StackPanel modes = NewCard(root);
+            TextBlock directLabel;
+            direct = SwitchRow(modes, L.T("common.direct_mode"), out directLabel);
             direct.Click += delegate { toggleDirect(); };
-            scout = new CheckBox { Content = L.T("common.scout_mode") };
+            modes.Children.Add(new Separator());
+            scout = SwitchRow(modes, L.T("common.scout_mode"), out scoutLabel);
             scout.Click += delegate { toggleScout(); };
-            root.Children.Add(direct);
-            root.Children.Add(scout);
-            root.Children.Add(new Separator { Margin = new Thickness(0, 8, 0, 8) });
 
-            root.Children.Add(new TextBlock { Text = L.T("common.profiles"), Opacity = 0.7 });
+            StackPanel saved = NewCard(root);
+            saved.Margin = new Thickness(0, 8, 0, 8);
+            saved.Children.Add(new TextBlock { Text = L.T("common.profiles"), Opacity = 0.7 });
             List<string> names = Profiles.Names();
-            if (names.Count == 0) root.Children.Add(new TextBlock { Text = L.T("panel.no_profiles"), Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0) });
+            if (names.Count == 0) saved.Children.Add(new TextBlock { Text = L.T("panel.no_profiles"), Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0) });
             else
             {
                 StackPanel list = new StackPanel();
@@ -117,14 +124,35 @@ namespace OpenAE5.Wpf
                     b.Click += delegate { loadProfile(name); };
                     list.Children.Add(b);
                 }
-                root.Children.Add(new ScrollViewer { Content = list, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+                saved.Children.Add(new ScrollViewer { Content = list, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             }
-            status = new TextBlock { Margin = new Thickness(0, 8, 0, 0), Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+            status = new TextBlock { Margin = new Thickness(0, 0, 0, 0), Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
             root.Children.Add(status);
 
-            Border border = new Border { Child = root, BorderThickness = new Thickness(1) };
+            // With Mica, Windows draws the rounded edge itself.
+            Border border = new Border { Child = root, BorderThickness = new Thickness(mica ? 0 : 1) };
             border.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
             Content = border;
+        }
+
+        StackPanel NewCard(Panel parent)
+        {
+            StackPanel rows = new StackPanel();
+            parent.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(12, 4, 12, 4), Child = rows });
+            return rows;
+        }
+
+        CheckBox SwitchRow(Panel card, string text, out TextBlock label)
+        {
+            DockPanel row = new DockPanel { MinHeight = 40 };
+            CheckBox box = new CheckBox { Style = (Style)FindResource("Switch") };
+            AutomationProperties.SetName(box, text);
+            DockPanel.SetDock(box, Dock.Right);
+            label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(box);
+            row.Children.Add(label);
+            card.Children.Add(row);
+            return box;
         }
 
         ToggleButton Segment(string text, uint output)
@@ -158,6 +186,7 @@ namespace OpenAE5.Wpf
                 direct.IsChecked = s.Direct;
                 scout.IsChecked = s.Scout;
                 scout.IsEnabled = !s.Direct;
+                scoutLabel.Opacity = s.Direct ? 0.4 : 1;
             }
             finally { syncing = false; }
         }

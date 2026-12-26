@@ -28,27 +28,27 @@ Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
 - [How it works](#how-it-works)
 - [Contributing](#contributing)
 - [Known limitations](#known-limitations)
-- [About](#about)
 - [License](#license)
 
 ## Quick start
 
 1. Install Creative's driver for your card. Sound Blaster Command is **not** required.
    Also install the [.NET 11 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/11.0).
-2. Download `OpenAE5.exe` from the [latest release](../../releases) and run it.
+2. Download `OpenAE5-win-x86.zip` from the [latest release](../../releases), unpack it and run `OpenAE5.exe`.
 3. OpenAE5 lives in the system tray. Right-click the tray icon for the menu, or open the settings window.
 
-The app is a single 32-bit executable. The exe is not code-signed, so Windows SmartScreen may warn on first run — building it yourself with [`build.cmd`](#building-from-source) avoids that.
+The app is a single 32-bit executable. It is not code-signed, so Windows SmartScreen may warn on first run — building it yourself with [`build.cmd`](#building-from-source) avoids that.
 
 ## Screenshots
 
-The screenshots show version 1.1.0. Since 1.2.0 the window uses the Windows 11 Fluent theme; the pages and their controls are the same.
+The settings window in the dark theme with the Windows accent colour. A light theme is available too.
 
 |  |  |
 | --- | --- |
-| ![Output page](screenshots/output.png) <br>**Output** — Speakers / Headphones, Direct and Scout Mode, line-out mode, headphone gain and DAC filter | ![Equalizer page](screenshots/eq.png) <br>**Equalizer** — preamp and the 10 bands, clamped to ±12 dB |
+| ![Output page](screenshots/output.png) <br>**Output** — output jack, Direct and Scout Mode, line-out mode, headphone gain and DAC filter | ![Equalizer page](screenshots/eq.png) <br>**Equalizer** — presets, preamp and the 10 bands, with the curve |
 | ![Effects page](screenshots/effects.png) <br>**Effects** — Surround, Crystalizer, X-Bass, Smart Volume and Dialog Plus | ![Microphone page](screenshots/microphone.png) <br>**Microphone** — Noise Reduction, echo cancellation, Smart Volume and Voice Morph |
-| ![Profiles page](screenshots/profiles.png) <br>**Profiles** — save / load named settings, startup profile, start with Windows, theme and tray behaviour | ![Log page](screenshots/log.png) <br>**Log** — timestamped status and error messages, for bug reports |
+| ![Profiles page](screenshots/profiles.png) <br>**Profiles** — saved profiles, startup profile, theme and tray behaviour | ![Automation page](screenshots/automation.png) <br>**Automation** — a profile per output or program, and hotkeys |
+| ![Log page](screenshots/log.png) <br>**Log** — timestamped status and error messages, for bug reports | ![About page](screenshots/about.png) <br>**About** — version and detected hardware |
 
 ## Features
 
@@ -56,37 +56,34 @@ The screenshots show version 1.1.0. Since 1.2.0 the window uses the Windows 11 F
 
 - Switch between **Speakers** and **Headphones** from the tray, the quick panel, or a hotkey.
 - Line-out mode (multichannel, stereo / dual headphones, multichannel pseudo 7.1).
-- Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”.
-- **Direct Mode** — bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are greyed out while it is on.
-- **Scout Mode** — brings out quiet sounds such as footsteps. Forced off in Direct Mode.
-- Asks before switching to high headphone gain.
-- Settings survive a reboot without Sound Blaster Command running.
+- Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”. Asks before switching to high gain.
+- **Direct Mode** bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are greyed out while it is on.
+- **Scout Mode** brings out quiet sounds such as footsteps. Forced off in Direct Mode.
 
 ### Equalizer and effects
 
-- 10-band graphic EQ (31 Hz – 16 kHz) with preamp, clamped to ±12 dB like Sound Blaster Command. Like Command, the EQ is kept per output: the page edits the active output (Speakers or Headphones) and follows it when you switch.
-- SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night), and Dialog Plus.
-- One-click **Reset to flat** (EQ) and **Reset to defaults** (Effects / Microphone, using the card's own default values).
-
-- Equalizer presets (Flat, Bass boost, Treble boost, Voice clarity, V-shape, Footsteps) with a curve view.
-
-### Automation
-
-- A profile per output, applied when you switch to it.
-- A profile per program, applied while it runs; your previous settings come back when it closes. Programs are checked every two seconds.
-- Changeable global hotkeys.
+- 10-band graphic EQ (31 Hz – 16 kHz) with preamp, clamped to ±12 dB like Sound Blaster Command. The EQ is kept per output: the page edits the active one and follows it when you switch.
+- Presets (Flat, Bass boost, Treble boost, Voice clarity, V-shape, Footsteps) with a curve view.
+- SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night) and Dialog Plus.
+- **Reset to flat** (EQ) and **Reset to defaults** (Effects / Microphone, using the card's own default values).
 
 ### Microphone
 
-- Noise Reduction, Acoustic Echo Cancellation (on/off), Smart Volume, and Voice Morph (formant, pitch, envelope, quiver, and contour controls).
+- Noise Reduction, Acoustic Echo Cancellation (on/off), Smart Volume, and Voice Morph (formant, pitch, envelope, quiver and contour).
 
-### Appearance and profiles
+### Profiles and automation
 
-- Windows 11 Fluent look (WPF): left navigation that folds to icons in a narrow window, cards, toggle switches, and your Windows accent colour. Light, dark, or follow-Windows theme.
+- Named profiles for EQ, effects, microphone, gain and DAC filter: save, load, and apply one at startup.
+- A profile per output, applied when you switch to it.
+- A profile per program, applied while it runs; your previous settings come back when it closes. Programs are checked every two seconds.
+- Changeable global hotkeys, and optional start with Windows (per-user Run key).
+
+### Appearance
+
+- Windows 11 Fluent look with your accent colour; light, dark or follow-Windows theme.
+- The sidebar folds to icons in a narrow window.
 - Works with Windows contrast themes and screen readers.
-- Named profiles for EQ, effects, microphone, gain, and DAC filter — save, load, and apply one at startup.
-- Optional start with Windows (per-user Run key).
-- English and German. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
+- English, German and Russian. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
 
 ## Using OpenAE5
 
@@ -99,19 +96,6 @@ The screenshots show version 1.1.0. Since 1.2.0 the window uses the Windows 11 F
 | Right-click tray icon | Menu: output, Direct Mode, Scout Mode, profiles, start with Windows, settings, exit |
 | `Ctrl+Alt+F10` (changeable) | Switch Speakers ↔ Headphones |
 | `Ctrl+Alt+F11` (changeable) | Toggle Direct Mode |
-
-### Settings pages
-
-| Page | What it controls |
-| --- | --- |
-| **Output** | Output jack, Direct Mode, Scout Mode, line-out mode, headphone gain, DAC filter |
-| **Equalizer** | Preamp and the 10 EQ bands |
-| **Effects** | Surround, Crystalizer, X-Bass, Smart Volume, Dialog Plus |
-| **Microphone** | Noise Reduction, echo cancellation, Smart Volume, Voice Morph |
-| **Profiles** | Saved profiles, startup profile, start with Windows, theme, tray behaviour |
-| **Automation** | Profile per output and per program, hotkeys |
-| **Log** | Timestamped status and error messages from the app; copy or clear the log (also saved to `app.log`) |
-| **About** | App version, author, licence and the GitHub link |
 
 Settings are written to the card immediately as you change them. **Turn the volume down when switching outputs** — switching can pop.
 
@@ -158,6 +142,12 @@ If the card isn't found automatically, pass the endpoint id of your card's speak
 OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"
 ```
 
+The id also works without `--dump`, to start the app. In PowerShell, it is the part of the `InstanceId` after `SWD\MMDEVAPI\`:
+
+```powershell
+Get-PnpDevice -Class AudioEndpoint -FriendlyName "*Sound Blaster*"
+```
+
 ## Building from source
 
 You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). The first build
@@ -176,18 +166,6 @@ Run the profile-verification tests (no sound card needed):
 
 ```cmd
 tests\run.cmd
-```
-
-If the app can't find your card, pass its endpoint id explicitly:
-
-```cmd
-bin\OpenAE5.exe "{0.0.0.00000000}.{GUID}"
-```
-
-In PowerShell, find the id from the part of the `InstanceId` after `SWD\MMDEVAPI\`:
-
-```powershell
-Get-PnpDevice -Class AudioEndpoint -FriendlyName "*Sound Blaster*"
 ```
 
 ## How it works
@@ -223,29 +201,7 @@ The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-
 
 </details>
 
-<details>
-<summary><strong>Repository layout</strong></summary>
-
-| Path | Role |
-| --- | --- |
-| `lang/*.lang` | All interface text, one file per language |
-| `src/Lang.cs`, `tools/LangCheck.cs` | Loading translations, and checking them during the build |
-| `src/Com.cs` | COM declarations for `ISoundCore`, feature and parameter ids — layout must match the driver exactly |
-| `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery |
-| `src/Session.cs`, `src/CardState.cs` | The card thread, and the snapshot the windows are drawn from |
-| `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles: rules and decisions, and carrying them out |
-| `src/MainWindow.xaml`, `src/MainWindow*.cs` | The settings window, one file per group of pages; each control is bound to one (feature, parameter) |
-| `src/Profiles.cs` | Profiles, startup profile, start with Windows |
-| `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys |
-| `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic |
-| `src/EqCurve.cs`, `src/HotkeyBox.cs` | Equalizer curve and hotkey box |
-| `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs`, `src/AppSettings.cs` | Hotkeys, presets, persistent log, interface choices |
-| `src/Hardware.cs` | Which card and driver are installed (About page, log) |
-| `src/Diagnostics.cs` | The `--dump` and `--watch` reports |
-| `src/Hda.cs` | Driver-package and firmware inspection for `--dump` |
-| `docs/DRIVER-NOTES.md` | Reverse-engineering notes on the Creative driver package |
-
-</details>
+The layout of the source is described in [CONTRIBUTING.md](CONTRIBUTING.md#how-the-code-is-organised); driver notes are in [docs/DRIVER-NOTES.md](docs/DRIVER-NOTES.md).
 
 ## Testing status
 
@@ -275,10 +231,6 @@ Bug reports: use the bug template, include your card model and Windows version, 
 - **Headphones via line-out** (`HPOutputSelect`) has no working effect on the AE-5 Plus, so it is not offered.
 - Microphone recording volume, boost, “Listen to this device”, and audio quality are Windows settings, not card parameters, so they are out of scope.
 - RGB lighting is not planned — use [OpenRGB](https://openrgb.org).
-
-## About
-
-OpenAE5 was made by **Loki Δ∇Δ (LokiAnomaly)**. The source code, releases and issue tracker live at [github.com/LokiAnomaly/OpenAE5](https://github.com/LokiAnomaly/OpenAE5). The version, author and GitHub link are also shown in the app itself, on the **About** page of the settings window.
 
 ## License
 

@@ -33,7 +33,7 @@
 
   <ItemGroup>
     <Compile Include="src\*.cs" />
-    <Page Include="src\MainWindow.xaml" />
+    <Page Include="src\MainWindow.xaml;src\Styles.xaml" />
     <EmbeddedResource Include="lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />
   </ItemGroup>
 </Project>

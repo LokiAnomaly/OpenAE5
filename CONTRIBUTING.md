@@ -84,9 +84,12 @@ Please look at every page afterwards: a text that is much longer than the Englis
 | `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles per output and per program. |
 | `src/EqCurve.cs`, `src/HotkeyBox.cs` | Equalizer curve and hotkey box. |
 | `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
+| `src/Styles.xaml`, `src/Backdrop.cs` | Card and switch styles, and Mica for the quick panel. |
+| `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs`, `src/AppSettings.cs` | Hotkeys, presets, persistent log, interface choices. |
+| `src/Hardware.cs` | Which card and driver are installed (About page, log). |
 | `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys. |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayController`. |
-| `src/Diagnostics.cs` | The `--dump` report. |
+| `src/Diagnostics.cs` | The `--dump` and `--watch` reports. |
 | `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
 | `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |
 
