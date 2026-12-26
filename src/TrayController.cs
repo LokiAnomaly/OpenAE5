@@ -79,6 +79,7 @@ namespace OpenAE5.Wpf
             startupTimer.Tick += delegate { ApplyStartupProfile(); };
             if (Profiles.StartupProfile != null) ApplyStartupProfile();
             automation = new AutoEngine(Notify);
+            MemoryTrim.Schedule();
         }
 
         public void Dispose()
@@ -118,7 +119,7 @@ namespace OpenAE5.Wpf
             if (window == null)
             {
                 window = new MainWindow();
-                window.Closed += delegate { window = null; AppLog.Debug("settings window closed"); GlobalKeys.Apply(); };
+                window.Closed += delegate { window = null; AppLog.Debug("settings window closed"); GlobalKeys.Apply(); MemoryTrim.Schedule(); };
                 window.Show();
             }
             if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
@@ -198,7 +199,11 @@ namespace OpenAE5.Wpf
             if (panel != null && panel.IsVisible) { panel.HidePanel(); return; }
             // the click that closes the panel first deactivates it; do not reopen it straight away
             if (panel != null && Environment.TickCount - panel.LastHidden < 300) return;
-            if (panel == null) panel = new QuickPanel(Apply, ToggleDirect, ToggleScout, LoadProfile, OpenSettings);
+            if (panel == null)
+            {
+                panel = new QuickPanel(Apply, ToggleDirect, ToggleScout, LoadProfile, OpenSettings);
+                panel.IsVisibleChanged += delegate(object s, DependencyPropertyChangedEventArgs e) { if (!(bool)e.NewValue) MemoryTrim.Schedule(); };
+            }
             AppLog.Debug("quick panel opened");
             panel.Popup(Forms.Cursor.Position, Session.Last);
             Session.Refresh();

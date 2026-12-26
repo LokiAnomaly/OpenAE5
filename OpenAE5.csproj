@@ -9,6 +9,8 @@
     <!-- One exe; it needs the .NET 11 Desktop Runtime (x86) on the user's machine. -->
     <PublishSingleFile>true</PublishSingleFile>
     <UseWPF>true</UseWPF>
+    <!-- A tray app allocates little, so it does without the background GC thread and its bookkeeping. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- The notification icon, hotkeys and the card thread use WinForms; WPF has no notification icon. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>

@@ -100,6 +100,8 @@ namespace OpenAE5.Wpf
                     // Session hands results back through a WinForms control; WPF's message loop delivers them.
                     Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
 
+                    // The UI is small and mostly still: drawing it on the CPU avoids loading Direct3D and the GPU driver.
+                    System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                     Application app = new Application();
                     app.ShutdownMode = ShutdownMode.OnExplicitShutdown;   // closing the window leaves the tray icon
                     app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
