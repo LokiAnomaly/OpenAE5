@@ -25,6 +25,10 @@ namespace OpenAE5.Wpf
     {
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left, Top, Right, Bottom; }
 
         readonly Forms.Control marshal = new Forms.Control();   // lets other threads call into the UI thread
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
@@ -176,19 +180,37 @@ namespace OpenAE5.Wpf
             menu.Items.Add(Item(L.T("common.settings_button"), false, OpenSettings));
             menu.Items.Add(Item(L.T("tray.exit"), false, delegate { Application.Current.Shutdown(); }));
 
-            // Without this the menu would stay open after a click elsewhere.
+            Point cursor = Forms.Cursor.Position;
             menu.Opened += delegate
             {
                 HwndSource source = PresentationSource.FromVisual(menu) as HwndSource;
-                if (source != null) SetForegroundWindow(source.Handle);
+                if (source == null) return;
+                SetForegroundWindow(source.Handle);   // without this the menu would stay open after a click elsewhere
+                KeepClearOfTaskbar(source.Handle, cursor);
             };
             menu.IsOpen = true;
+        }
+
+        // WPF keeps a menu on the screen but not off the taskbar, which then covers part of it. Moves the menu into
+        // the working area and to the front of the topmost windows. All in physical pixels, so scaling does not matter.
+        static void KeepClearOfTaskbar(IntPtr menu, Point cursor)
+        {
+            NativeRect r;
+            if (!GetWindowRect(menu, out r)) return;
+            Rectangle area = Forms.Screen.FromPoint(cursor).WorkingArea;
+            int x = Math.Max(area.Left, Math.Min(r.Left, area.Right - (r.Right - r.Left)));
+            int y = Math.Max(area.Top, Math.Min(r.Top, area.Bottom - (r.Bottom - r.Top)));
+            const uint NoSize = 0x0001, NoActivate = 0x0010;
+            SetWindowPos(menu, new IntPtr(-1), x, y, 0, 0, NoSize | NoActivate);   // -1: HWND_TOPMOST
         }
 
         static MenuItem Item(string text, bool check, Action click)
         {
             // A TextBlock, so that "_" in a profile name is not taken as an access key.
             MenuItem item = new MenuItem { Header = new TextBlock { Text = text }, IsChecked = check };
+            // The theme draws no tick for IsChecked here, so it is drawn as the icon. Unchecked entries get an empty
+            // one of the same width, which keeps the names lined up.
+            item.Icon = new TextBlock { Text = check ? "\uE73E" : "", FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Width = 16 };
             if (click != null) item.Click += delegate { AppLog.Debug("tray menu: " + L.ToEnglish(text)); click(); };
             return item;
         }
