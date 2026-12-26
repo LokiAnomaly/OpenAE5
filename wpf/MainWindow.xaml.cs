@@ -45,6 +45,7 @@ namespace OpenAE5.Wpf
 
             Nav.SelectionChanged += delegate { ShowPage(); };
             Nav.SelectedIndex = 0;
+            SizeChanged += delegate { FoldSidebar(ActualWidth < FoldBelow); };
 
             Session.StateChanged += ShowState;
             AppLog.Added += OnLogLine;
@@ -69,6 +70,25 @@ namespace OpenAE5.Wpf
         {
             for (int i = 0; i < pages.Count; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
             if (Nav.SelectedIndex == logIndex) logBadge.Visibility = Visibility.Collapsed;
+        }
+
+        const double FoldBelow = 800;   // window width under which the sidebar shows icons only
+
+        // Like Windows 11: a narrow window keeps the icons, and the names move into tooltips.
+        void FoldSidebar(bool fold)
+        {
+            Nav.Width = fold ? 52 : 200;
+            foreach (ListBoxItem item in Nav.Items)
+            {
+                StackPanel content = (StackPanel)item.Content;
+                content.Children[1].Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+                item.ToolTip = fold ? ((TextBlock)content.Children[1]).Text : null;
+            }
+            // There is no room beside the icon when folded, so the error dot sits on its corner.
+            logBadge.Text = fold ? "\u25CF" : "  \u25CF";
+            logBadge.FontSize = fold ? 8 : FontSize;
+            logBadge.Margin = new Thickness(fold ? -12 : 0, 0, 0, 0);
+            logBadge.VerticalAlignment = fold ? VerticalAlignment.Top : VerticalAlignment.Center;
         }
 
         void ShowState(CardState s)
