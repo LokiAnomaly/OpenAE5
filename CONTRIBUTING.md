@@ -93,7 +93,7 @@ Please look at every page afterwards: a text that is much longer than the Englis
 
 To support a new model once its dump is mapped: add its ids to `Com.cs`, show or hide controls by
 which parameters its dump contains, and add its model name to `Card.Models` so that
-`Card.FindEndpoint` recognises its speaker output. The app targets .NET 10 (`OpenAE5.csproj`, 32-bit); warnings are errors.
+`Card.FindEndpoint` recognises its speaker output. The app targets .NET 11 (`OpenAE5.csproj`, 32-bit); warnings are errors.
 
 ## Help wanted: speaker calibrator
 

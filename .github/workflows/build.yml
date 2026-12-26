@@ -19,9 +19,9 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
-      - name: Build (32-bit, .NET 10)
+      - name: Build (32-bit, .NET 11)
         shell: cmd
         run: build.cmd
 

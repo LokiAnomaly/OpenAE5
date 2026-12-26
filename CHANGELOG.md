@@ -7,8 +7,8 @@ tested on hardware; other models are detected by name and their feature support 
 ## Unreleased
 
 ### Changed
-- Runs on .NET 10 instead of .NET Framework 4.8. **You now need the .NET 10 Desktop Runtime (x86).**
-- Building needs the .NET 10 SDK; the Windows-bundled C# compiler is no longer supported.
+- Runs on .NET 11 instead of .NET Framework 4.8. **You now need the .NET 11 Desktop Runtime (x86).** The CPU must support x86-64-v2.
+- Building needs the .NET 11 SDK; the Windows-bundled C# compiler is no longer supported.
 
 ## 1.1.0 (23.12.2026)
 

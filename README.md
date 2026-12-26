@@ -34,7 +34,7 @@ Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
 ## Quick start
 
 1. Install Creative's driver for your card. Sound Blaster Command is **not** required.
-   Also install the [.NET 10 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/10.0).
+   Also install the [.NET 11 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/11.0).
 2. Download `OpenAE5.exe` from the [latest release](../../releases) and run it.
 3. OpenAE5 lives in the system tray. Right-click the tray icon for the menu, or open the settings window.
 
@@ -160,7 +160,7 @@ OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"
 
 ## Building from source
 
-You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The first build
+You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). The first build
 downloads the 32-bit app host from NuGet.
 
 ```cmd
@@ -169,8 +169,8 @@ bin\OpenAE5.exe
 ```
 
 The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and the project file handles that (`win-x86`, warnings as errors).
-To run the built exe you need the [.NET 10 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/10.0) (the x64 one is not enough).
-See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what the move to .NET 10 changed.
+To run the built exe you need the [.NET 11 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/11.0) (the x64 one is not enough). The CPU must support x86-64-v2 (SSE4.2, POPCNT).
+See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what the move to modern .NET changed.
 
 Run the profile-verification tests (no sound card needed):
 
@@ -267,7 +267,7 @@ The most valuable contribution is a report from a card we haven't seen:
 2. Run `OpenAE5.exe --dump --redact` and attach the resulting `OpenAE5-dump.txt` to a **New card support** issue. Check it first — it lists device names and driver settings.
 3. See [CONTRIBUTING.md](CONTRIBUTING.md) for mapping what each setting does, the code layout, and the speaker-calibrator help wanted.
 
-Bug reports: use the bug template, include your card model and Windows version, and attach a `--dump` file if a setting looks wrong or missing. Please keep the code buildable with `build.cmd` (.NET 10 SDK).
+Bug reports: use the bug template, include your card model and Windows version, and attach a `--dump` file if a setting looks wrong or missing. Please keep the code buildable with `build.cmd` (.NET 11 SDK).
 
 ## Known limitations
 

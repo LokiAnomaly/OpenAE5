@@ -1,6 +1,6 @@
-# .NET 10 — and why the app stays C# / x86
+# .NET 11 — and why the app stays C# / x86
 
-The app targets `net10.0-windows` (it used .NET Framework 4.8 up to version 1.1.0).
+The app targets `net11.0-windows` (it used .NET Framework 4.8 up to version 1.1.0).
 
 ## The one hard constraint
 
@@ -10,7 +10,7 @@ whatever we build must run as a **32-bit (x86) process**. That is a process
 constraint, not a language or framework-version constraint: a 32-bit process can
 be produced by .NET Framework 4.8, modern .NET, Rust, Go, or Python alike.
 
-## What the move to .NET 10 changed
+## What the move from .NET Framework changed
 
 - SDK-style projects replace the direct `csc` calls: `OpenAE5.csproj`, `tests/ProfileTests.csproj`,
   `tools/LangCheck.csproj`. `AssemblyInfo.cs` became project properties.
@@ -21,7 +21,7 @@ be produced by .NET Framework 4.8, modern .NET, Rust, Go, or Python alike.
 - The WinForms designer warning `WFO1000` is off: the controls are built in code.
 
 The cost: the exe is no longer self-sufficient on a stock Windows. It is a single framework-dependent exe
-(about 0.5 MB) that needs the **.NET 10 Desktop Runtime, x86**, which Windows does not include. A
+(about 0.5 MB) that needs the **.NET 11 Desktop Runtime, x86**, which Windows does not include. A
 self-contained build (`dotnet publish -c Release --self-contained`) avoids that but is many times larger.
 
 ## Option 3: a "safer" language — not recommended
