@@ -5,7 +5,7 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Profiles and Automation pages. Mirrors the same parts of src\SettingsForm.cs.
+// Profiles and Automation pages.
 
 using System;
 using System.Collections.Generic;
@@ -193,6 +193,7 @@ namespace OpenAE5.Wpf
             c2.Children.Add(ruleList);
             programName = new TextBox { Width = 240, VerticalAlignment = VerticalAlignment.Center };
             PairRow(c2, L.T("auto.program"), L.T("auto.program_sub"), programName);
+            AutomationProperties.SetName(programName, L.T("auto.program_name"));
             appProfile = Choice();
             PairRow(c2, L.T("auto.profile"), null, appProfile);
             c2.Children.Add(ButtonRow(NewButton(L.T("auto.add"), AddRule), NewButton(L.T("auto.browse"), BrowseProgram), NewButton(L.T("auto.remove"), RemoveRule)));

@@ -17,7 +17,7 @@ using System.Windows.Forms;
 
 namespace OpenAE5
 {
-    static partial class AppLog
+    static class AppLog
     {
         const int Keep = 500;
         static long MaxBytes { get { return Debugging ? 5 * 1024 * 1024 : 256 * 1024; } }

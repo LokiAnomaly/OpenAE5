@@ -5,7 +5,7 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Output page. Mirrors BuildOutputTab in src\SettingsForm.cs.
+// Output page.
 
 using System;
 using System.Windows;

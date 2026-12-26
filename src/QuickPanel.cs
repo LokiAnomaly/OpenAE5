@@ -5,238 +5,163 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Small flyout opened from the tray icon: output, Direct Mode, Scout Mode and profiles in one click each.
-// It closes when it loses focus. All actions are delegates into TrayApp, so it holds no card logic.
+// Flyout opened from the tray icon: output, Direct Mode, Scout Mode and profiles.
 
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Forms = System.Windows.Forms;
 
-namespace OpenAE5
+namespace OpenAE5.Wpf
 {
-    class QuickPanel : Form
+    class QuickPanel : Window
     {
-        // Layout is written in 96-dpi pixels; every number below goes through S() so it follows the display scale.
-        static int S(int v) { return Theme.Px(v); }
-        static int W { get { return S(312); } }
-        static int M { get { return S(14); } }
         readonly Action<uint> setOutput;
         readonly Action toggleDirect, toggleScout, openSettings;
         readonly Action<string> loadProfile;
-        Button bSpk, bHp;
-        FlatCheck cDirect, cScout;
-        Lbl status;
-        string pendingStatus = "";
+        ToggleButton speakers, headphones;
+        CheckBox direct, scout;
+        TextBlock status;
+        CardState last;
+        bool syncing, closing;
 
-        public int LastHidden;   // Environment.TickCount of the last hide; the tray uses it to tell "click closes" from "click opens"
+        public int LastHidden;   // Environment.TickCount of the last hide
 
         public QuickPanel(Action<uint> setOutput, Action toggleDirect, Action toggleScout, Action<string> loadProfile, Action openSettings)
         {
             this.setOutput = setOutput; this.toggleDirect = toggleDirect; this.toggleScout = toggleScout;
             this.loadProfile = loadProfile; this.openSettings = openSettings;
-            FormBorderStyle = FormBorderStyle.None;
-            DoubleBuffered = true;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
-            TopMost = true;
-            StartPosition = FormStartPosition.Manual;
-            AutoScaleMode = AutoScaleMode.None;   // scaled by hand with S(): Build() recreates the controls on every popup
-            Font = Theme.UiFont(Theme.BodyPt);
-            Deactivate += delegate { HidePanel(); };
-            Theme.Changed += OnTheme;
+            Topmost = true;
+            Width = 320;
+            SizeToContent = SizeToContent.Height;
+            SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+            Deactivated += delegate { HidePanel(); };
+            PreviewKeyDown += delegate(object s, KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; HidePanel(); } };
+            Closing += delegate { closing = true; };
         }
-
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Mica.Acrylic(this); }
-
-        protected override void OnPaintBackground(PaintEventArgs e)
-        {
-            if (!Mica.Active) { base.OnPaintBackground(e); return; }
-            Mica.Black(e.Graphics, ClientSize);
-        }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                CreateParams cp = base.CreateParams;
-                cp.ClassStyle |= 0x20000;   // CS_DROPSHADOW
-                cp.ExStyle |= 0x80;         // WS_EX_TOOLWINDOW: keep it out of Alt+Tab
-                return cp;
-            }
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) Theme.Changed -= OnTheme;
-            base.Dispose(disposing);
-        }
-
-        void OnTheme() { if (Visible) { Theme.Apply(this); Restyle(); Mica.Acrylic(this); Mica.Prepare(this); } }
 
         public void HidePanel()
         {
-            if (!Visible) return;
+            if (closing || !IsVisible) return;
             Hide();
             LastHidden = Environment.TickCount;
         }
 
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        {
-            if (keyData == Keys.Escape) { HidePanel(); return true; }
-            return base.ProcessCmdKey(ref msg, keyData);
-        }
-
         // Opens the panel next to the cursor (the tray icon was just clicked).
-        public void Popup(Point cursor, uint output, bool direct, bool scout)
+        public void Popup(System.Drawing.Point cursor, CardState state)
         {
-            pendingStatus = "";
             Build();
-            SyncState(output, direct, scout);
-            Rectangle wa = Screen.FromPoint(cursor).WorkingArea;
-            int x = Math.Max(wa.Left + S(8), Math.Min(cursor.X - Width / 2, wa.Right - Width - S(8)));
-            int y = cursor.Y < wa.Top + wa.Height / 2 ? wa.Top + S(8) : wa.Bottom - Height - S(8);   // taskbar at top or bottom
-            Location = new Point(x, y);
-            if (!Mica.Active) Motion.FadeIn(this);   // window opacity would switch the backdrop off
+            last = null;
+            if (state != null && state.Ok) SyncState(state);
+
+            IntPtr handle = new WindowInteropHelper(this).EnsureHandle();
+            Matrix toDip = HwndSource.FromHwnd(handle).CompositionTarget.TransformFromDevice;
+            System.Drawing.Rectangle wa = Forms.Screen.FromPoint(cursor).WorkingArea;
+            Point topLeft = toDip.Transform(new Point(wa.Left, wa.Top));
+            Point bottomRight = toDip.Transform(new Point(wa.Right, wa.Bottom));
+            Point at = toDip.Transform(new Point(cursor.X, cursor.Y));
+
             Show();
+            UpdateLayout();
+            Left = Math.Max(topLeft.X + 8, Math.Min(at.X - ActualWidth / 2, bottomRight.X - ActualWidth - 8));
+            Top = at.Y < (topLeft.Y + bottomRight.Y) / 2 ? topLeft.Y + 8 : bottomRight.Y - ActualHeight - 8;   // taskbar at top or bottom
             Activate();
         }
 
         void Build()
         {
-            SuspendLayout();
-            while (Controls.Count > 0) { Control c = Controls[0]; Controls.RemoveAt(0); c.Dispose(); }
-            int y = S(14);
+            StackPanel root = new StackPanel { Margin = new Thickness(14) };
 
-            Lbl title = new Lbl();
-            title.Text = "OpenAE5";
-            title.Font = Theme.TitleFont(12f);
-            title.SetBounds(M, y, S(130), S(26));
-            title.TextAlign = ContentAlignment.MiddleLeft;
-            Button settings = new FlatButton();
-            settings.Text = L.T("common.settings_button");
-            settings.Tag = "plain";
-            int settingsWidth = Math.Max(S(96), TextRenderer.MeasureText(settings.Text, Font).Width + S(16));
-            settings.SetBounds(W - M - settingsWidth, y, settingsWidth, S(28));
+            DockPanel head = new DockPanel();
+            Button settings = new Button { Content = L.T("common.settings_button") };
             settings.Click += delegate { HidePanel(); openSettings(); };
-            Controls.Add(title); Controls.Add(settings);
-            y += S(40);
+            DockPanel.SetDock(settings, Dock.Right);
+            head.Children.Add(settings);
+            head.Children.Add(new TextBlock { Text = "OpenAE5", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            root.Children.Add(head);
 
-            bSpk = Seg(L.T("common.speakers"), M, y, delegate { setOutput(Card.Speakers); });
-            bHp = Seg(L.T("common.headphones"), M + (W - 2 * M) / 2 + S(2), y, delegate { setOutput(Card.Headphones); });
-            y += S(44);
+            UniformGrid outputs = new UniformGrid { Columns = 2, Margin = new Thickness(0, 10, 0, 8) };
+            speakers = Segment(L.T("common.speakers"), Card.Speakers);
+            headphones = Segment(L.T("common.headphones"), Card.Headphones);
+            outputs.Children.Add(speakers);
+            outputs.Children.Add(headphones);
+            root.Children.Add(outputs);
 
-            cDirect = new FlatCheck(); cDirect.Text = L.T("common.direct_mode"); cDirect.SetBounds(M, y, W - 2 * M, S(30));
-            cDirect.Click += delegate { toggleDirect(); };
-            y += S(32);
-            cScout = new FlatCheck(); cScout.Text = L.T("common.scout_mode"); cScout.SetBounds(M, y, W - 2 * M, S(30));
-            cScout.Click += delegate { toggleScout(); };
-            y += S(34);
-            Controls.Add(cDirect); Controls.Add(cScout);
+            // Click, not Checked: the state shown afterwards comes from the card.
+            direct = new CheckBox { Content = L.T("common.direct_mode") };
+            direct.Click += delegate { toggleDirect(); };
+            scout = new CheckBox { Content = L.T("common.scout_mode") };
+            scout.Click += delegate { toggleScout(); };
+            root.Children.Add(direct);
+            root.Children.Add(scout);
+            root.Children.Add(new Separator { Margin = new Thickness(0, 8, 0, 8) });
 
-            Control line = new Rule(); line.Tag = "line"; line.SetBounds(M, y, W - 2 * M, 1);
-            Controls.Add(line);
-            y += S(10);
-
-            Lbl ph = new Lbl(); ph.Text = L.T("common.profiles"); ph.Tag = "muted"; ph.SetBounds(M, y, W - 2 * M, S(20));
-            Controls.Add(ph);
-            y += S(22);
-
+            root.Children.Add(new TextBlock { Text = L.T("common.profiles"), Opacity = 0.7 });
             List<string> names = Profiles.Names();
-            if (names.Count == 0)
-            {
-                Lbl none = new Lbl(); none.Text = L.T("panel.no_profiles"); none.Tag = "muted";
-                none.SetBounds(M, y, W - 2 * M, S(22));
-                Controls.Add(none);
-                y += S(26);
-            }
+            if (names.Count == 0) root.Children.Add(new TextBlock { Text = L.T("panel.no_profiles"), Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0) });
             else
             {
-                int rowH = S(28); const int maxRows = 6;
-                CardStack list = new CardStack(new Padding(0));
-                list.Dock = DockStyle.None;
-                list.SetBounds(M, y, W - M - S(2), Math.Min(names.Count, maxRows) * rowH);   // the scroll lane uses the right margin
-                for (int i = 0; i < names.Count; i++)
+                StackPanel list = new StackPanel();
+                foreach (string n in names)
                 {
-                    string name = names[i];
-                    Button b = new FlatButton();
-                    b.Text = name;
-                    b.Tag = "plain";
-                    b.TextAlign = ContentAlignment.MiddleLeft;
-                    b.Padding = new Padding(S(6), 0, 0, 0);
-                    b.Margin = new Padding(0, 0, 0, S(2));
-                    b.Height = rowH - S(2);
+                    string name = n;
+                    Button b = new Button { Content = new TextBlock { Text = name }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
                     b.Click += delegate { loadProfile(name); };
-                    list.AddCard(b);
+                    list.Children.Add(b);
                 }
-                Controls.Add(list);
-                y += list.Height + S(6);
+                root.Children.Add(new ScrollViewer { Content = list, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             }
+            status = new TextBlock { Margin = new Thickness(0, 8, 0, 0), Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+            root.Children.Add(status);
 
-            status = new Lbl(); status.Tag = "muted"; status.Text = pendingStatus; status.SetBounds(M, y, W - 2 * M, S(20));
-            Controls.Add(status);
-            y += S(28);
-
-            ClientSize = new Size(W, y);
-            Theme.Apply(this);
-            Restyle();
-            Mica.Prepare(this);
-            ResumeLayout();
-            Theme.TitleBar(this);   // harmless on a borderless window; keeps the call path in one place
-            Theme.RoundCorners(Handle);
-            Mica.Acrylic(this);
+            Border border = new Border { Child = root, BorderThickness = new Thickness(1) };
+            border.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+            Content = border;
         }
 
-        Button Seg(string text, int x, int y, Action click)
+        ToggleButton Segment(string text, uint output)
         {
-            Button b = new FlatButton();
-            b.Text = text;
-            b.Tag = "seg";
-            b.SetBounds(x, y, (W - 2 * M) / 2 - S(2), S(32));
-            b.Click += delegate { click(); };
-            Controls.Add(b);
+            ToggleButton b = new ToggleButton { Content = text, Margin = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Stretch };
+            b.Click += delegate
+            {
+                if (syncing) return;
+                Restore();   // the highlight moves when the card confirms
+                setOutput(output);
+            };
             return b;
         }
 
-        // Colours that depend on state or on a tag (Theme.Apply does the generic part).
-        void Restyle()
+        // Puts the controls back to the card's last known state.
+        void Restore()
         {
-            foreach (Control c in Controls)
+            if (last != null) { SyncState(last); return; }
+            speakers.IsChecked = headphones.IsChecked = false;
+        }
+
+        public void SyncState(CardState s)
+        {
+            last = s;
+            if (speakers == null) return;
+            syncing = true;
+            try
             {
-                string tag = c.Tag as string;
-                if (tag == "line") c.BackColor = Theme.Border;
-                if (tag == "muted") c.ForeColor = Theme.Secondary;
+                speakers.IsChecked = s.Output == Card.Speakers;
+                headphones.IsChecked = s.Output == Card.Headphones;
+                direct.IsChecked = s.Direct;
+                scout.IsChecked = s.Scout;
+                scout.IsEnabled = !s.Direct;
             }
-            SegColor(bSpk, spkOn);
-            SegColor(bHp, hpOn);
+            finally { syncing = false; }
         }
 
-        bool spkOn, hpOn;   // tracked separately: an unknown output value highlights neither
-
-        static void SegColor(Button b, bool on)
-        {
-            if (b == null) return;
-            b.BackColor = on ? Theme.Accent : Theme.Field;
-            b.ForeColor = on ? Theme.OnAccent : Theme.Text;
-            b.FlatAppearance.BorderColor = on ? Theme.Accent : Theme.Border;
-        }
-
-        // Shows the card's current state in the controls. Setting Checked does not raise Click, so this never writes.
-        public void SyncState(uint output, bool direct, bool scout)
-        {
-            spkOn = output == Card.Speakers;
-            hpOn = output == Card.Headphones;
-            if (cDirect == null) return;
-            cDirect.Checked = direct;
-            cScout.Checked = scout;   // show the card's real state; Enabled below greys it out in Direct Mode
-            cScout.Enabled = !direct;
-            Restyle();
-        }
-
-        public void SetStatus(string text)
-        {
-            pendingStatus = text;
-            if (status != null) status.Text = text;
-        }
+        public void SetStatus(string text) { if (status != null) status.Text = text; }
     }
 }

@@ -6,7 +6,7 @@
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 
-// The interface choices, stored in %APPDATA%\OpenAE5\ui.txt. Shared by the WinForms app and the WPF preview.
+// The interface choices, stored in %APPDATA%\OpenAE5\ui.txt.
 
 using System;
 using System.Collections.Generic;
@@ -70,11 +70,8 @@ namespace OpenAE5
             set { Put("theme", value == ThemeMode.Light ? "light" : value == ThemeMode.Dark ? "dark" : "system"); }
         }
 
-        // "dpi=off" in ui.txt turns DPI awareness off again (blurry but the old fixed layout), in case a display setup misbehaves.
         // A language code, or "" to follow the Windows display language.
         public static string Language { get { return Get("language") ?? ""; } set { Put("language", value); } }
-
-        public static bool DpiAware { get { return Get("dpi") != "off"; } }
 
         public static Hotkey OutputKey
         {

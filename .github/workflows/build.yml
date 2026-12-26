@@ -30,10 +30,6 @@ jobs:
         shell: cmd
         run: call tests\run.cmd
 
-      - name: Build the WPF app (32-bit, .NET 11)
-        shell: cmd
-        run: dotnet publish wpf\OpenAE5.Wpf.csproj -c Release -o bin\wpf
-
       - name: Package
         shell: pwsh
         run: |
@@ -45,16 +41,6 @@ jobs:
         with:
           name: OpenAE5-win-x86
           path: dist/*
-
-      # The WPF app is offered for testing only; releases still publish the classic app.
-      - name: Package the WPF app
-        shell: pwsh
-        run: Copy-Item bin\wpf\OpenAE5.exe, README.md, LICENSE, CONTRIBUTING.md -Destination (New-Item -ItemType Directory -Force dist-wpf)
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OpenAE5-wpf-win-x86
-          path: dist-wpf/*
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')

@@ -51,6 +51,14 @@ namespace OpenAE5.Wpf
             FillLog();
         }
 
+        // The dot is invisible to a screen reader, so the entry's name says it too.
+        void ShowLogBadge(bool show)
+        {
+            logBadge.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            string name = L.T("nav.log");
+            AutomationProperties.SetName((ListBoxItem)Nav.Items[logIndex], show ? L.F("nav.new_errors", name) : name);
+        }
+
         void FillLog()
         {
             string[] lines = AppLog.Lines;
@@ -66,7 +74,7 @@ namespace OpenAE5.Wpf
             Status.Text = line;
             if (logText.Text.Length > 60000) FillLog();
             else { logText.AppendText(line + Environment.NewLine); logText.ScrollToEnd(); }
-            if (Nav.SelectedIndex != logIndex && AppLog.LooksLikeError(line)) logBadge.Visibility = Visibility.Visible;
+            if (Nav.SelectedIndex != logIndex && AppLog.LooksLikeError(line)) ShowLogBadge(true);
         }
 
         void BuildAboutPage()

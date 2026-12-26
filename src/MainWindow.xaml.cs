@@ -6,7 +6,7 @@
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 // The settings window: navigation, shared layout helpers and the card snapshot. Each page is in its own file.
-// As in the classic window, nothing here talks to the card directly: changes go through Session.
+// Nothing here talks to the card directly: changes go through Session.
 
 using System;
 using System.Collections.Generic;
@@ -44,6 +44,7 @@ namespace OpenAE5.Wpf
             BuildAboutPage();
 
             Nav.SelectionChanged += delegate { ShowPage(); };
+            AutomationProperties.SetName(Nav, L.T("nav.pages"));
             Nav.SelectedIndex = 0;
             SizeChanged += delegate { FoldSidebar(ActualWidth < FoldBelow); };
 
@@ -69,7 +70,7 @@ namespace OpenAE5.Wpf
         void ShowPage()
         {
             for (int i = 0; i < pages.Count; i++) pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
-            if (Nav.SelectedIndex == logIndex) logBadge.Visibility = Visibility.Collapsed;
+            if (Nav.SelectedIndex == logIndex) ShowLogBadge(false);
         }
 
         const double FoldBelow = 800;   // window width under which the sidebar shows icons only
@@ -77,17 +78,18 @@ namespace OpenAE5.Wpf
         // Like Windows 11: a narrow window keeps the icons, and the names move into tooltips.
         void FoldSidebar(bool fold)
         {
-            Nav.Width = fold ? 52 : 200;
+            Nav.Width = fold ? 40 : 200;   // folded: the icon with the same space on both sides
             foreach (ListBoxItem item in Nav.Items)
             {
                 StackPanel content = (StackPanel)item.Content;
+                ((TextBlock)content.Children[0]).Width = fold ? double.NaN : 28;   // the fixed width only lines the names up
                 content.Children[1].Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
                 item.ToolTip = fold ? ((TextBlock)content.Children[1]).Text : null;
             }
             // There is no room beside the icon when folded, so the error dot sits on its corner.
             logBadge.Text = fold ? "\u25CF" : "  \u25CF";
             logBadge.FontSize = fold ? 8 : FontSize;
-            logBadge.Margin = new Thickness(fold ? -12 : 0, 0, 0, 0);
+            logBadge.Margin = new Thickness(fold ? -4 : 0, 0, 0, 0);
             logBadge.VerticalAlignment = fold ? VerticalAlignment.Top : VerticalAlignment.Center;
         }
 

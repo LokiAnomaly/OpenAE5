@@ -5,7 +5,7 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// Effects and Microphone pages. Mirrors the same parts of src\SettingsForm.cs.
+// Effects and Microphone pages.
 
 using System;
 using System.Collections.Generic;

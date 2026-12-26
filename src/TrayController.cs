@@ -5,7 +5,7 @@
 // GNU General Public License as published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
-// The notification icon, its menu, the quick panel, hotkeys and automation. Mirrors TrayApp in src\TrayApp.cs.
+// The notification icon, its menu, the quick panel, hotkeys and automation.
 
 using System;
 using System.Collections.Generic;
@@ -41,7 +41,7 @@ namespace OpenAE5.Wpf
             IntPtr unused = marshal.Handle;
             AppLog.Marshal = marshal;
             Session.Start(marshal);
-            AppLog.Add("OpenAE5 " + Forms.Application.ProductVersion + " (WPF)");
+            AppLog.Add("OpenAE5 " + Forms.Application.ProductVersion);
             HardwareInfo hw = Hardware.Detect(Card.ModelName);
             AppLog.Add("Detected hardware: " + hw.Name + " (" + hw.Details + ")");
 

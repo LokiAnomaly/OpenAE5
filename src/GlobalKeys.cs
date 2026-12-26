@@ -6,7 +6,7 @@
 // License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 
-// Global hotkeys. Shared by the classic app and the WPF app.
+// Global hotkeys.
 
 using System;
 using System.Collections.Generic;
