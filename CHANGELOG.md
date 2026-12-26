@@ -6,6 +6,9 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## Unreleased
 
+### Added
+- A WPF version of the app with the Windows 11 Fluent theme (`wpf/`), built by GitHub Actions for testing.
+
 ### Changed
 - Runs on .NET 11 instead of .NET Framework 4.8. **You now need the .NET 11 Desktop Runtime (x86).** The CPU must support x86-64-v2.
 - Building needs the .NET 11 SDK; the Windows-bundled C# compiler is no longer supported.

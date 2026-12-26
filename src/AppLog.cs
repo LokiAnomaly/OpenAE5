@@ -17,7 +17,7 @@ using System.Windows.Forms;
 
 namespace OpenAE5
 {
-    static class AppLog
+    static partial class AppLog
     {
         const int Keep = 500;
         static long MaxBytes { get { return Debugging ? 5 * 1024 * 1024 : 256 * 1024; } }
@@ -32,16 +32,6 @@ namespace OpenAE5
         public static void Debug(string message)
         {
             if (Debugging) Write("[debug] " + message, false);
-        }
-
-        // Something the user did to a control.
-        public static void Action(Control c, string what)
-        {
-            if (!Debugging || c == null) return;
-            string name = string.IsNullOrEmpty(c.AccessibleName) ? c.Text : c.AccessibleName;
-            Form form = c.FindForm();
-            string where = form is QuickPanel ? " (quick panel)" : form is SettingsForm ? " (settings)" : "";
-            Debug("ui" + where + ": " + L.ToEnglish(what) + " \"" + L.ToEnglish(name) + "\"");
         }
 
         public static string[] Lines { get { lock (lines) return lines.ToArray(); } }

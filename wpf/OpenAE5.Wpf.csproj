@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The WPF app. It shares the card, settings, automation and translation code with the classic app in src\. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <PlatformTarget>x86</PlatformTarget>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <UseWPF>true</UseWPF>
+    <!-- The notification icon, hotkeys and the card thread use WinForms. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- WPF0001: the Fluent theme switch (ThemeMode) is still marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO1000</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <AssemblyName>OpenAE5</AssemblyName>
+    <RootNamespace>OpenAE5.Wpf</RootNamespace>
+    <ApplicationIcon>..\assets\OpenAE5.ico</ApplicationIcon>
+    <ApplicationManifest>..\assets\OpenAE5.manifest</ApplicationManifest>
+    <DebugType>embedded</DebugType>
+
+    <AssemblyTitle>OpenAE5</AssemblyTitle>
+    <Product>OpenAE5</Product>
+    <Company>OpenAE5 contributors</Company>
+    <Description>Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus</Description>
+    <Copyright>Copyright (C) 2026 OpenAE5 contributors</Copyright>
+    <Version>1.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\Lang.cs;..\src\Com.cs;..\src\Card.cs;..\src\CardState.cs;..\src\Session.cs;..\src\Profiles.cs" />
+    <Compile Include="..\src\AtomicFile.cs;..\src\AppPaths.cs;..\src\AppLog.cs;..\src\AppSettings.cs;..\src\Hotkey.cs;..\src\GlobalKeys.cs" />
+    <Compile Include="..\src\Automation.cs;..\src\AutoEngine.cs;..\src\EqPresets.cs;..\src\Hardware.cs;..\src\Hda.cs;..\src\Diagnostics.cs" />
+    <Compile Include="*.cs" />
+    <Page Include="MainWindow.xaml" />
+    <EmbeddedResource Include="..\lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />
+  </ItemGroup>
+</Project>
