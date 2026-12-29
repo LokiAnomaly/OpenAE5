@@ -4,10 +4,9 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
-
 ## 1.3.0 (29.12.2026)
 
+- French translation.
 - The Effects page has an SBX Profile switch that turns effect processing off or on without using Direct Mode, with English, German and Russian text.
 - The page buttons (such as "Reset to defaults") now follow the page content instead of sitting at the bottom of the window.
 - Avalonia: switches are aligned to the right edge, as in the WPF app.

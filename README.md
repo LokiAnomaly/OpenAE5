@@ -83,7 +83,7 @@ The settings window in the dark theme with the Windows accent colour. A light th
 - Windows 11 Fluent look with your accent colour; light, dark or follow-Windows theme.
 - The sidebar folds to icons in a narrow window.
 - Works with Windows contrast themes and screen readers.
-- English, German and Russian. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
+- English, French, German and Russian. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
 
 ## Using OpenAE5
 
