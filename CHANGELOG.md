@@ -6,6 +6,11 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## Unreleased
 
+## 1.3.0 (29.12.2026)
+
+- The Effects page has an SBX Profile switch that turns effect processing off or on without using Direct Mode, with English, German and Russian text.
+- The page buttons (such as "Reset to defaults") now follow the page content instead of sitting at the bottom of the window.
+- Avalonia: switches are aligned to the right edge, as in the WPF app.
 - Outputs enabled or disabled in Windows are picked up while the app runs: after enabling Speakers, the analog settings become available without a restart.
 - An Avalonia version of the interface is in `avalonia\`. Releases still ship the WPF app.
 - Fix: Direct Mode is read from the speaker layout's Direct flag, not from the effects master switch, so having processing switched off no longer shows as Direct Mode.

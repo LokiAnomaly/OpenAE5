@@ -24,7 +24,7 @@
     <Company>OpenAE5 contributors</Company>
     <Description>Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus</Description>
     <Copyright>Copyright (C) 2026 OpenAE5 contributors</Copyright>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
