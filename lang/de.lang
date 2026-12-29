@@ -218,3 +218,6 @@ msg.digital_only = Nur der S/PDIF-Ausgang ist aktiv. Einige Einstellungen für d
 app.speakers_disabled = Die Karte wurde gefunden, aber ihr Lautsprecherausgang ist deaktiviert.\n\nAktivieren Sie ihn in den Windows-Soundeinstellungen und starten Sie OpenAE5 erneut.
 task.outputs = Kartenausgänge
 msg.outputs_changed = Die Ausgänge der Karte haben sich geändert. Die Einstellungen wurden neu gelesen.
+effects.sbx = SBX-Profil
+effects.sbx_sub = Schaltet die gesamte Effektverarbeitung aus oder ein. Deine Effekteinstellungen bleiben erhalten, und der Direct Mode wird nicht verwendet.
+msg.sbx_in_direct = Schalte den Direct Mode aus, um das SBX-Profil zu ändern.

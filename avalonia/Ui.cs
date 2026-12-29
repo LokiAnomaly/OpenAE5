@@ -31,6 +31,7 @@ namespace OpenAE5.Desktop
         public static ToggleSwitch Switch() => new ToggleSwitch
         {
             OnContent = null, OffContent = null, MinWidth = 0,
+            Width = 40,   // the track's width: the theme otherwise keeps empty label space to its right
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
 
