@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <!-- The card's COM server is 32-bit only. -->
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <PlatformTarget>x86</PlatformTarget>
+    <!-- The notification icon, hotkeys and the card thread use WinForms; Avalonia's tray icon has no balloons. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Without this, Skia, HarfBuzz and ANGLE are left as DLLs beside the exe. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- A tray app allocates little, so it does without the background GC thread and its bookkeeping. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <DebugType>embedded</DebugType>
+    <ApplicationIcon>..\assets\OpenAE5.ico</ApplicationIcon>
+    <ApplicationManifest>..\assets\OpenAE5.manifest</ApplicationManifest>
+
+    <AssemblyTitle>OpenAE5</AssemblyTitle>
+    <Product>OpenAE5</Product>
+    <Company>OpenAE5 contributors</Company>
+    <Description>Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus</Description>
+    <Copyright>Copyright (C) 2026 OpenAE5 contributors</Copyright>
+    <Version>1.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Everything that is not WPF is shared with the WPF app and the tests. -->
+    <Compile Include="..\src\Com.cs;..\src\Card.cs;..\src\CardState.cs;..\src\Session.cs;..\src\Profiles.cs;..\src\Hda.cs;..\src\Diagnostics.cs;..\src\Hardware.cs" />
+    <Compile Include="..\src\Automation.cs;..\src\AutoEngine.cs;..\src\Hotkey.cs;..\src\GlobalKeys.cs;..\src\EqPresets.cs" />
+    <Compile Include="..\src\Lang.cs;..\src\AppSettings.cs;..\src\AppPaths.cs;..\src\AppLog.cs;..\src\AtomicFile.cs" />
+    <EmbeddedResource Include="..\assets\OpenAE5.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="..\lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />
+  </ItemGroup>
+  <!-- The native Skia and HarfBuzz packages ship .pdb files, which single-file publishing leaves loose. -->
+  <Target Name="DropLooseSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+</Project>
