@@ -786,7 +786,7 @@ namespace OpenAE5
         public enum CardStatus { Speakers, DigitalOnly, SpeakersDisabled, NotFound }
 
         // Set when only the card's S/PDIF output is active: the analog settings are not offered then.
-        public static bool DigitalOnly;
+        public static bool DigitalOnly { get; set; }
 
         static void RequireAnalog()
         {
