@@ -74,7 +74,7 @@ namespace OpenAE5.Wpf
                 retain.IsChecked = s.Retain;
                 Select(dac, s.Dac);
                 if (Card.DigitalOnly)
-                    speakers.IsEnabled = headphones.IsEnabled = direct.IsEnabled = lineOut.IsEnabled
+                    speakers.IsEnabled = headphones.IsEnabled = direct.IsEnabled
                         = gain.IsEnabled = retain.IsEnabled = dac.IsEnabled = false;
             });
         }
