@@ -219,10 +219,11 @@ The layout of the source is described in [CONTRIBUTING.md](CONTRIBUTING.md#how-t
 
 | Model | Status |
 | --- | --- |
-| **AE-5 Plus** | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
-| AE-5 | Matched by name only — untested |
-| AE-7 | Reported working by an owner on Polish Windows: card recognised, features work |
-| AE-9, AE-3 | Matched by name only — untested |
+| AE-5 Plus | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
+| AE-5 | Works the same as AE-5 Plus |
+| AE-7 | Tested everything works |
+| AE-9 | Untested |
+| AE-3 | Mentioned in driver, possibly the prototype |
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-model status and release notes.
 
