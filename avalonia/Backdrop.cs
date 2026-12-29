@@ -28,11 +28,30 @@ namespace OpenAE5.Desktop
                 window.Background = Brushes.Transparent;
                 // Windows may still refuse Mica (transparency effects off, remote desktop): paint solid then.
                 window.Opened += delegate { if (window.ActualTransparencyLevel != WindowTransparencyLevel.Mica) Solid(window); };
+                SolidWhileInactive(window);
             }
             else Solid(window);
         }
 
         static void Solid(Window window) => window.Brush(Window.BackgroundProperty, "WindowFallback");
+
+        // Windows' own Mica turns solid in a window without the focus; Avalonia's keeps showing the wallpaper.
+        static void SolidWhileInactive(Window window)
+        {
+            IDisposable solid = null;
+            window.Deactivated += delegate
+            {
+                solid ??= window.Bind(Window.BackgroundProperty, window.GetResourceObservable("WindowFallback"));
+            };
+            window.Activated += delegate
+            {
+                if (solid == null) return;
+                if (window.ActualTransparencyLevel != WindowTransparencyLevel.Mica) return;   // stays solid
+                solid.Dispose();
+                solid = null;
+                window.Background = Brushes.Transparent;
+            };
+        }
 
         public static void RoundCorners(Window window)
         {

@@ -178,7 +178,13 @@ namespace OpenAE5.Desktop
                 {
                     Name = "Pill", Width = 3, Height = 16, RadiusX = 1.5, RadiusY = 1.5, HorizontalAlignment = HorizontalAlignment.Left
                 }.Brush(Shape.FillProperty, "AccentMark");
-                ContentPresenter presenter = new ContentPresenter { Name = "PART_ContentPresenter", Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                // The theme paints selection and hover on the presenter of this name, as a second, square box inside
+                // ours. Local values win over its styles.
+                ContentPresenter presenter = new ContentPresenter
+                {
+                    Name = "PART_ContentPresenter", Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Background = Brushes.Transparent, BorderThickness = new Thickness(0)
+                };
                 presenter.Bind(ContentPresenter.ContentProperty, owner.GetObservable(ContentControl.ContentProperty));
                 presenter.RegisterInNameScope(scope);
                 Grid grid = new Grid();
