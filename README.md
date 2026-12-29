@@ -168,6 +168,18 @@ Run the profile-verification tests (no sound card needed):
 tests\run.cmd
 ```
 
+### Avalonia version
+
+`avalonia\` holds the same interface built with [Avalonia](https://avaloniaui.net) instead of WPF. It shares all
+card, profile, language and automation code with the WPF app. CI builds it, but releases still ship the WPF app.
+
+```cmd
+avalonia\build.cmd
+bin\avalonia\OpenAE5.Avalonia.exe
+```
+
+Only one of the two apps runs at a time.
+
 ## How it works
 
 The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-BCBE-FC91A06EF3F3`) implementing `ISoundCore`. After `BindHardware` with an audio endpoint id, every setting is a *parameter* addressed by (feature id, param id, context) via `GetParamValue` / `SetParamValue`. `src/Com.cs` declares the interface; `src/Card.cs` wraps it.

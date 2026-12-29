@@ -36,11 +36,12 @@ namespace OpenAE5.Wpf
         readonly HotkeyWindow hotkey;
         readonly Icon iconSpeakers, iconHeadphones;
         readonly AutoEngine automation;
+        readonly EndpointWatcher watcher;   // null when the endpoint was given on the command line
         MainWindow window;
         QuickPanel panel;
         int startupTries;
 
-        public TrayController()
+        public TrayController(EndpointState outputs)
         {
             IntPtr unused = marshal.Handle;
             AppLog.Marshal = marshal;
@@ -83,6 +84,7 @@ namespace OpenAE5.Wpf
             startupTimer.Tick += delegate { ApplyStartupProfile(); };
             if (Profiles.StartupProfile != null) ApplyStartupProfile();
             automation = new AutoEngine(Notify);
+            if (outputs != null) watcher = new EndpointWatcher(outputs, Notify);
             MemoryTrim.Schedule();
         }
 
@@ -92,6 +94,7 @@ namespace OpenAE5.Wpf
             Session.StateChanged -= ShowState;
             L.Changed -= OnLanguage;
             GlobalKeys.Stop();
+            if (watcher != null) watcher.Dispose();
             if (panel != null) panel.Close();
             if (window != null) window.Close();
             automation.RestoreNow();   // after the windows: it logs from the card thread

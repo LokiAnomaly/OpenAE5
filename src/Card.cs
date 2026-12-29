@@ -40,6 +40,14 @@ namespace OpenAE5
             }
         }
 
+        // Opens the card afresh on another output (or the same one, after it was gone). Card thread.
+        public static void Rebind(string endpointId, bool digitalOnly)
+        {
+            lock (gate) { DropCoreLocked(); endpoint = endpointId; }
+            DigitalOnly = digitalOnly;
+            ForgetDenied();   // what was refused on the old output says nothing about this one
+        }
+
         // A separate, caller-owned connection (used by "--dump" and "--watch"); the caller owns it,
         // must release it, and must not share it with the shared `core` used by the raw accessors.
         internal static ISoundCore Connect()

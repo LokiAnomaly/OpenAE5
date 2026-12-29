@@ -6,6 +6,8 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## Unreleased
 
+- Outputs enabled or disabled in Windows are picked up while the app runs: after enabling Speakers, the analog settings become available without a restart.
+- An Avalonia version of the interface is in `avalonia\`. Releases still ship the WPF app.
 - Fix: Direct Mode is read from the speaker layout's Direct flag, not from the effects master switch, so having processing switched off no longer shows as Direct Mode.
 - Fix: leaving Direct Mode puts the effects master back as it was instead of always switching it on.
 - Direct Mode is refused, with a message, if the card lists no Direct layout for the output.

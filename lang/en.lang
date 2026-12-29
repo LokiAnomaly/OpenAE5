@@ -221,3 +221,5 @@ app.crash = OpenAE5 hit an unexpected error and kept running:\n\n{0}\n\nDetails 
 msg.direct_unsupported = This card has no Direct layout for this output, so Direct Mode was not changed.
 msg.digital_only = Only the S/PDIF output is active. Some analog output settings are unavailable.
 app.speakers_disabled = The card was found, but its Speakers output is disabled.\n\nEnable it in the Windows sound settings and start OpenAE5 again.
+task.outputs = Card outputs
+msg.outputs_changed = The card's outputs changed. Its settings have been read again.

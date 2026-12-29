@@ -76,6 +76,7 @@ namespace OpenAE5.Wpf
                 }
 
                 TrayController tray = null;
+                EndpointState outputs = null;
                 bool pendingSettings = false;
                 RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(showSettings,
                     delegate { if (tray != null) tray.RequestSettings(); else pendingSettings = true; }, null, Timeout.Infinite, false);
@@ -95,6 +96,8 @@ namespace OpenAE5.Wpf
                     }
                     Card.DigitalOnly = status == Card.CardStatus.DigitalOnly;
                     Card.Init(endpoint);
+                    // An endpoint given on the command line is kept; otherwise the card's outputs are followed.
+                    outputs = args.Length > 0 ? null : new EndpointState(endpoint, status);
                     AppLog.Debug("starting: Windows " + Environment.OSVersion.Version + ", arguments \"" + string.Join(" ", args) + "\", endpoint " + endpoint);
 
                     // Errors in either UI stack are logged and the app keeps running.
@@ -114,7 +117,7 @@ namespace OpenAE5.Wpf
                     };
                     ApplyTheme(AppSettings.Mode);
 
-                    tray = new TrayController();
+                    tray = new TrayController(outputs);
                     try
                     {
                         if (pendingSettings) tray.RequestSettings();

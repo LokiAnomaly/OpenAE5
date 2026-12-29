@@ -380,6 +380,15 @@ static class T {
     Ok(Card.Classify(new[] { 1 }, new[] { 0x10000001 }, out pick) == Card.CardStatus.SpeakersDisabled && pick == -1, "speakers disabled");
     Ok(Card.Classify(new int[0], new int[0], out pick) == Card.CardStatus.NotFound, "no card");
 
+    // --- outputs that change while the app runs ---
+    var st = new EndpointState("spdif", Card.CardStatus.DigitalOnly);
+    Ok(!st.Update("spdif", Card.CardStatus.DigitalOnly), "nothing changed: stay");
+    Ok(!st.Update("spk", Card.CardStatus.Speakers) && st.Update("spk", Card.CardStatus.Speakers), "speakers enabled: move on the second look");
+    Ok(!st.Update("spk", Card.CardStatus.Speakers), "and only once");
+    Ok(!st.Update("spdif", Card.CardStatus.DigitalOnly) && !st.Update("spk", Card.CardStatus.Speakers), "a change that does not last is ignored");
+    Ok(!st.Update(null, Card.CardStatus.SpeakersDisabled) && !st.Update(null, Card.CardStatus.SpeakersDisabled) && st.Lost, "no output: keep the connection");
+    Ok(!st.Update("spk", Card.CardStatus.Speakers) && st.Update("spk", Card.CardStatus.Speakers) && !st.Lost, "the same output is opened again after a loss");
+
     // --- redacted dumps ---
     string red = Diagnostics.Redact("PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\4&abc&0&0001\nUSB\\VID_041E&PID_0001");
     Ok(red == "PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\<redacted>\nUSB\\VID_041E&PID_0001", "redaction keeps the card's ids and hides only instance serials: " + red);
