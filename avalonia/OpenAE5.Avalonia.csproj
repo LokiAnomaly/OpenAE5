@@ -35,7 +35,7 @@
   <ItemGroup>
     <!-- Everything that is not WPF is shared with the WPF app and the tests. -->
     <Compile Include="..\src\Com.cs;..\src\Card.cs;..\src\CardState.cs;..\src\Session.cs;..\src\Profiles.cs;..\src\Hda.cs;..\src\Diagnostics.cs;..\src\Hardware.cs" />
-    <Compile Include="..\src\Automation.cs;..\src\AutoEngine.cs;..\src\Hotkey.cs;..\src\GlobalKeys.cs;..\src\EqPresets.cs" />
+    <Compile Include="..\src\Automation.cs;..\src\AutoEngine.cs;..\src\EndpointState.cs;..\src\EndpointWatcher.cs;..\src\Hotkey.cs;..\src\GlobalKeys.cs;..\src\EqPresets.cs" />
     <Compile Include="..\src\Lang.cs;..\src\AppSettings.cs;..\src\AppPaths.cs;..\src\AppLog.cs;..\src\AtomicFile.cs" />
     <EmbeddedResource Include="..\assets\OpenAE5.ico" LogicalName="app.ico" />
     <EmbeddedResource Include="..\lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />

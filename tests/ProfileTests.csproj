@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\Lang.cs;..\src\Com.cs;..\src\Card.cs;..\src\Profiles.cs;..\src\AtomicFile.cs;..\src\AppPaths.cs;..\src\Hda.cs;..\src\Automation.cs;..\src\Hotkey.cs;..\src\EqPresets.cs;..\src\Hardware.cs;..\src\Diagnostics.cs" />
+    <Compile Include="..\src\Lang.cs;..\src\Com.cs;..\src\Card.cs;..\src\Profiles.cs;..\src\AtomicFile.cs;..\src\AppPaths.cs;..\src\Hda.cs;..\src\Automation.cs;..\src\Hotkey.cs;..\src\EqPresets.cs;..\src\Hardware.cs;..\src\Diagnostics.cs;..\src\EndpointState.cs" />
     <Compile Include="LogStub.cs;ProfileTests.cs" />
     <EmbeddedResource Include="..\lang\en.lang" LogicalName="lang.en.lang" WithCulture="false" />
     <EmbeddedResource Include="..\lang\de.lang" LogicalName="lang.de.lang" WithCulture="false" />

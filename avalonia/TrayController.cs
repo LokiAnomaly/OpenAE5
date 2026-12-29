@@ -31,12 +31,13 @@ namespace OpenAE5.Desktop
         readonly HotkeyWindow hotkey;
         readonly Icon iconSpeakers, iconHeadphones;
         readonly AutoEngine automation;
+        readonly EndpointWatcher watcher;   // null when the endpoint was given on the command line
         readonly IClassicDesktopStyleApplicationLifetime desktop;
         MainWindow window;
         QuickPanel panel;
         int startupTries;
 
-        public TrayController(IClassicDesktopStyleApplicationLifetime desktop)
+        public TrayController(IClassicDesktopStyleApplicationLifetime desktop, EndpointState outputs)
         {
             this.desktop = desktop;
             IntPtr unused = marshal.Handle;
@@ -80,6 +81,7 @@ namespace OpenAE5.Desktop
             startupTimer.Tick += delegate { ApplyStartupProfile(); };
             if (Profiles.StartupProfile != null) ApplyStartupProfile();
             automation = new AutoEngine(Notify);
+            if (outputs != null) watcher = new EndpointWatcher(outputs, Notify);
             MemoryTrim.Schedule();
         }
 
@@ -89,6 +91,7 @@ namespace OpenAE5.Desktop
             Session.StateChanged -= ShowState;
             L.Changed -= OnLanguage;
             GlobalKeys.Stop();
+            if (watcher != null) watcher.Dispose();
             if (panel != null) panel.Close();
             if (window != null) window.Close();
             TrayMenu.Close();

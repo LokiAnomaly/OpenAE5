@@ -216,3 +216,5 @@ app.crash = In OpenAE5 ist ein unerwarteter Fehler aufgetreten, die App läuft w
 msg.direct_unsupported = Diese Karte hat für diese Ausgabe kein Direct-Layout, daher wurde der Direct Mode nicht geändert.
 msg.digital_only = Nur der S/PDIF-Ausgang ist aktiv. Einige Einstellungen für die analoge Ausgabe sind nicht verfügbar.
 app.speakers_disabled = Die Karte wurde gefunden, aber ihr Lautsprecherausgang ist deaktiviert.\n\nAktivieren Sie ihn in den Windows-Soundeinstellungen und starten Sie OpenAE5 erneut.
+task.outputs = Kartenausgänge
+msg.outputs_changed = Die Ausgänge der Karte haben sich geändert. Die Einstellungen wurden neu gelesen.

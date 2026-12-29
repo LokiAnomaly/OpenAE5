@@ -26,6 +26,10 @@ jobs:
         shell: cmd
         run: build.cmd
 
+      - name: Build the Avalonia app
+        shell: cmd
+        run: call avalonia\build.cmd
+
       - name: Test (profile verification, no sound card needed)
         shell: cmd
         run: call tests\run.cmd
@@ -41,6 +45,12 @@ jobs:
         with:
           name: OpenAE5-win-x86
           path: dist/*
+
+      # Kept apart from dist\, so releases stay as they are.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenAE5-avalonia-win-x86
+          path: bin/avalonia/OpenAE5.Avalonia.exe
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')

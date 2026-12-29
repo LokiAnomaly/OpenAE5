@@ -14,6 +14,7 @@ namespace OpenAE5.Desktop
     static class Program
     {
         static TrayController tray;
+        static EndpointState outputs;
         static volatile bool pendingSettings;
         static bool verifyMica;
 
@@ -99,6 +100,8 @@ namespace OpenAE5.Desktop
                 }
                 Card.DigitalOnly = status == Card.CardStatus.DigitalOnly;
                 Card.Init(endpoint);
+                // An endpoint given on the command line is kept; otherwise the card's outputs are followed.
+                outputs = args.Length > 0 ? null : new EndpointState(endpoint, status);
                 AppLog.Debug("starting: Windows " + Environment.OSVersion.Version + ", arguments \"" + string.Join(" ", args) + "\", endpoint " + endpoint);
 
                 // Errors in either UI stack are logged and the app keeps running.
@@ -125,7 +128,7 @@ namespace OpenAE5.Desktop
         {
             if (verifyMica) { VerifyMica(desktop); return; }
             Dispatcher.UIThread.UnhandledException += (s, e) => { e.Handled = true; ReportCrash(e.Exception); };
-            tray = new TrayController(desktop);
+            tray = new TrayController(desktop, outputs);
             desktop.Exit += delegate { tray.Dispose(); tray = null; };
             if (pendingSettings) tray.RequestSettings();
         }

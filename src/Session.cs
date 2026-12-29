@@ -116,6 +116,14 @@ namespace OpenAE5
             if (h != null) h(s);
         }
 
+        // Keeps reading for a few seconds, for changes the driver finishes after the call has returned. UI thread.
+        public static void FollowUp()
+        {
+            if (follow == null) return;
+            followTicks = 0;
+            follow.Start();
+        }
+
         public static void Refresh()
         {
             if (refreshQueued) return;

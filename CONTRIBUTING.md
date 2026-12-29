@@ -89,6 +89,8 @@ Please look at every page afterwards: a text that is much longer than the Englis
 | `src/Hardware.cs` | Which card and driver are installed (About page, log). |
 | `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys. |
 | `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayController`. |
+| `src/EndpointState.cs`, `src/EndpointWatcher.cs` | Follows outputs being enabled or disabled while the app runs. |
+| `avalonia/` | The same windows built with Avalonia. It compiles a listed set of `src/` files (`OpenAE5.Avalonia.csproj`): add new shared files there, and make interface changes in both apps. |
 | `src/Diagnostics.cs` | The `--dump` and `--watch` reports. |
 | `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
 | `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |

@@ -33,8 +33,10 @@ namespace OpenAE5.Wpf
             radios.Children.Add(headphones);
             PairRow(NewCard(page), L.T("output.sub"), null, radios);
 
-            if (Card.DigitalOnly)
-                NewCard(page).Children.Add(new TextBlock { Text = L.T("msg.digital_only"), TextWrapping = TextWrapping.Wrap });
+            StackPanel note = NewCard(page);
+            note.Children.Add(new TextBlock { Text = L.T("msg.digital_only"), TextWrapping = TextWrapping.Wrap });
+            FrameworkElement digitalNote = (FrameworkElement)note.Parent;   // the whole card
+            digitalNote.Visibility = Card.DigitalOnly ? Visibility.Visible : Visibility.Collapsed;
 
             StackPanel modes = NewCard(page);
             direct = SwitchRow(modes, L.T("common.direct_mode"), L.T("output.direct_sub"));
@@ -64,18 +66,18 @@ namespace OpenAE5.Wpf
                 activeOutput = s.Output;
                 speakers.IsChecked = s.Output == Card.Speakers;
                 headphones.IsChecked = s.Output == Card.Headphones;   // unknown values leave both unchecked
+                bool analog = !Card.DigitalOnly;   // can change while the app runs
+                digitalNote.Visibility = Card.DigitalOnly ? Visibility.Visible : Visibility.Collapsed;
+                speakers.IsEnabled = headphones.IsEnabled = direct.IsEnabled = gain.IsEnabled = dac.IsEnabled = analog;
                 direct.IsChecked = s.Direct;
                 scout.IsChecked = s.Scout;
                 scout.IsEnabled = !s.Direct;
                 Select(lineOut, s.LineOut);
                 Select(gain, s.HpLoad);
                 gainShown = gain.SelectedIndex;
-                retain.IsEnabled = s.HasRetain;
+                retain.IsEnabled = analog && s.HasRetain;
                 retain.IsChecked = s.Retain;
                 Select(dac, s.Dac);
-                if (Card.DigitalOnly)
-                    speakers.IsEnabled = headphones.IsEnabled = direct.IsEnabled
-                        = gain.IsEnabled = retain.IsEnabled = dac.IsEnabled = false;
             });
         }
 
