@@ -4,9 +4,11 @@
 
 # OpenAE5
 
-**A small, open-source control app for the Creative Sound BlasterX AE-5 / AE-5 Plus on Windows — an alternative to Sound Blaster Command.**
+**An open-source Windows control application for Creative Sound BlasterX AE-series sound cards.**
 
-OpenAE5 talks to the card through the same COM interface Creative's app uses, so you need Creative's **driver**, but not Creative's app.
+OpenAE5 provides an alternative to Sound Blaster Command. It accesses the card through the COM interface exposed by Creative's driver, so the **Creative driver is required, but Sound Blaster Command is not**.
+
+The project is developed and hardware-tested on the AE-5, AE-5 Plus and AE-7. See [Hardware compatibility](#hardware-compatibility) for the current test status and the distinction between tested hardware and driver-listed models.
 
 Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
 
@@ -14,10 +16,39 @@ Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
 ![Platform: Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![Architecture: 32-bit (x86)](https://img.shields.io/badge/arch-x86-555555)
 
-> **Status:** tested by hand on an **AE-5 Plus**, and reported working by an **AE-7** owner. Other models (AE-5, AE-9, AE-3) are detected by name, but their support is untested — see [Testing status](#testing-status) and [Contributing](#contributing).
+## Hardware compatibility
+
+Compatibility status is based on testing with physical hardware. A model name appearing in a driver package is useful evidence, but it does not by itself establish that OpenAE5 supports that device.
+
+| Model | OpenAE5 status | Testing / evidence |
+|---|---|---|
+| **Sound BlasterX AE-5 Plus** | **Tested** | Manually tested: output switching, EQ, SBX effects, Direct Mode with headphones and speakers, profiles, microphone processing and Scout Mode. |
+| **Sound BlasterX AE-5** | **Tested** | Tested; observed to work the same as the AE-5 Plus. |
+| **Sound Blaster AE-7** | **Tested** | All implemented functionality tested and working. |
+| **Sound Blaster AE-9** | **Untested** | Commercial model; OpenAE5 compatibility has not been verified. |
+| **Sound BlasterX AE-3** | **Driver-listed; untested** | Listed in multiple Creative driver records. No physical card has been tested with OpenAE5; its retail status and exact hardware configuration remain unconfirmed. |
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and compatibility-status changes.
+
+### AE-3: what is known
+
+The Sound BlasterX AE-3 first appeared in reporting about Creative's 2017 driver package, shortly after the AE-5 announcement. At the time, the AE-3 was described as a model referenced by the drivers but not yet announced by Creative. The report suggested it might use the Sound Core3D DSP, but did not provide confirmed specifications for its DAC or the rest of its hardware.
+
+The AE-3 reference was not limited to that first driver discovery. Microsoft's Update Catalog lists the AE-3 in Creative driver packages from both 2017 and 2018, and a later Creative driver archive identifies a package as supporting the Sound BlasterX AE-3/AE-5. These records show that the name persisted in driver distribution metadata; they do not provide a confirmed board-level specification or establish the exact form in which the hardware was made available.
+
+In July 2017, TousLesDrivers asked Creative whether the AE-3 would become a commercial product. Creative declined to comment. The available records therefore establish that the AE-3 was recognised in Creative driver packages, but they do not establish whether it was sold as a standalone retail card, supplied through an OEM, or discontinued before wider release. They also do not establish that OpenAE5 is compatible with it.
+
+References:
+
+- [TousLesDrivers — AE-3 reference discovered in Creative drivers (29 June 2017)](https://www.touslesdrivers.com/index.php?v_code=6753&v_page=3)
+- [TousLesDrivers — Creative asked about a possible AE-3 commercial release (28 July 2017)](https://www.touslesdrivers.com/index.php?v_code=6795&v_page=3)
+- [TousLesDrivers — Creative Sound BlasterX AE-3/AE-5 driver archive, version 3.2.11.0](https://www.touslesdrivers.com/index.php?v_code=56016&v_page=23)
+- [Microsoft Update Catalog — Creative driver package listing Sound BlasterX AE-3 (11 August 2017)](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=c878a0bb-6521-4c7b-9099-12bfb545f249)
+- [Microsoft Update Catalog — Creative driver package listing Sound BlasterX AE-3 (28 March 2018)](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=7398495f-438d-4a51-8221-8270680f71ce)
 
 ## Contents
 
+- [Hardware compatibility](#hardware-compatibility)
 - [Quick start](#quick-start)
 - [Screenshots](#screenshots)
 - [Features](#features)
@@ -33,136 +64,200 @@ Made by [Loki Δ∇Δ (LokiAnomaly)](https://github.com/LokiAnomaly/OpenAE5).
 ## Quick start
 
 1. Install Creative's driver for your card. Sound Blaster Command is **not** required.
-   Also install the [.NET 11 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/11.0).
-2. Download `OpenAE5-win-x86.zip` from the [latest release](../../releases), unpack it and run `OpenAE5.exe`.
-3. OpenAE5 lives in the system tray. Right-click the tray icon for the menu, or open the settings window.
+2. Install the [.NET 11 Desktop Runtime, x86](https://dotnet.microsoft.com/download/dotnet/11.0).
+3. Download `OpenAE5-win-x86.zip` from the [latest release](../../releases), then extract it.
+4. Run `OpenAE5.exe`.
 
-The app is a single 32-bit executable. It is not code-signed, so Windows SmartScreen may warn on first run — building it yourself with [`build.cmd`](#building-from-source) avoids that.
+OpenAE5 runs in the system tray. Right-click the tray icon to open its menu, or open the settings window.
+
+The release is a single 32-bit executable and requires the x86 .NET Desktop Runtime. It is not code-signed, so Windows SmartScreen may display a warning on first run. Building it yourself with [`build.cmd`](#building-from-source) is an alternative.
 
 ## Screenshots
 
-The settings window in the dark theme with the Windows accent colour. A light theme is available too.
+The settings window shown below uses the dark theme with the Windows accent colour. A light theme is also available.
 
-|  |  |
+| | |
 | --- | --- |
-| ![Output page](screenshots/output.png) <br>**Output** — output jack, Direct and Scout Mode, line-out mode, headphone gain and DAC filter | ![Equalizer page](screenshots/eq.png) <br>**Equalizer** — presets, preamp and the 10 bands, with the curve |
-| ![Effects page](screenshots/effects.png) <br>**Effects** — Surround, Crystalizer, X-Bass, Smart Volume and Dialog Plus | ![Microphone page](screenshots/microphone.png) <br>**Microphone** — Noise Reduction, echo cancellation, Smart Volume and Voice Morph |
-| ![Profiles page](screenshots/profiles.png) <br>**Profiles** — saved profiles, startup profile, theme and tray behaviour | ![Automation page](screenshots/automation.png) <br>**Automation** — a profile per output or program, and hotkeys |
-| ![Log page](screenshots/log.png) <br>**Log** — timestamped status and error messages, for bug reports | ![About page](screenshots/about.png) <br>**About** — version and detected hardware |
+| ![Output page](screenshots/output.png) **Output** — output selection, Direct Mode, Scout Mode, line-out mode, headphone gain and DAC filter. | ![Equalizer page](screenshots/eq.png) **Equalizer** — presets, preamp, ten frequency bands and the curve view. |
+| ![Effects page](screenshots/effects.png) **Effects** — Surround, Crystalizer, X-Bass, Smart Volume and Dialog Plus. | ![Microphone page](screenshots/microphone.png) **Microphone** — Noise Reduction, echo cancellation, Smart Volume and Voice Morph. |
+| ![Profiles page](screenshots/profiles.png) **Profiles** — saved profiles, startup profile, theme and tray behaviour. | ![Automation page](screenshots/automation.png) **Automation** — a profile per output or running program, and hotkeys. |
+| ![Log page](screenshots/log.png) **Log** — timestamped status and error messages for diagnostics. | ![About page](screenshots/about.png) **About** — application version and detected hardware. |
 
 ## Features
 
 ### Output
 
-- Switch between **Speakers** and **Headphones** from the tray, the quick panel, or a hotkey.
-- Line-out mode (multichannel, stereo / dual headphones, multichannel pseudo 7.1).
-- Headphone gain (low / normal / high, by impedance), DAC filter, and “remember headphone gain”. Asks before switching to high gain.
-- **Direct Mode** bypasses all effects and the equalizer, and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are greyed out while it is on.
-- **Scout Mode** brings out quiet sounds such as footsteps. Forced off in Direct Mode.
+- Switch between **Speakers** and **Headphones** from the tray, quick panel or a hotkey.
+- Configure line-out mode:
+  - Multichannel
+  - Stereo / dual headphones
+  - Multichannel pseudo 7.1
+- Configure headphone gain (low / normal / high, by impedance), DAC filter and whether headphone gain should be remembered.
+- Ask for confirmation before switching to high gain.
+- **Direct Mode** bypasses the equalizer and DSP effects and applies the direct speaker layout for the current output. The Equalizer, Effects and Microphone pages are disabled while it is active.
+- **Scout Mode** enhances quieter sounds, such as footsteps. It is forced off while Direct Mode is active.
 
 ### Equalizer and effects
 
-- 10-band graphic EQ (31 Hz – 16 kHz) with preamp, clamped to ±12 dB like Sound Blaster Command. The EQ is kept per output: the page edits the active one and follows it when you switch.
-- Presets (Flat, Bass boost, Treble boost, Voice clarity, V-shape, Footsteps) with a curve view.
+- Ten-band graphic EQ (31 Hz–16 kHz) with preamp. Values are limited to ±12 dB, matching Sound Blaster Command.
+- Separate EQ settings for Speakers and Headphones. The page edits the active output's EQ and follows it when the output changes.
+- Presets: Flat, Bass boost, Treble boost, Voice clarity, V-shape and Footsteps.
+- Curve visualization.
 - SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night) and Dialog Plus.
-- **Reset to flat** (EQ) and **Reset to defaults** (Effects / Microphone, using the card's own default values).
+- **Reset to flat** for EQ and **Reset to defaults** for Effects and Microphone, using the card's own default values.
 
 ### Microphone
 
-- Noise Reduction, Acoustic Echo Cancellation (on/off), Smart Volume, and Voice Morph (formant, pitch, envelope, quiver and contour).
+- Noise Reduction
+- Acoustic Echo Cancellation
+- Smart Volume
+- Voice Morph, with formant, pitch, envelope, quiver and contour parameters
 
 ### Profiles and automation
 
-- Named profiles for EQ, effects, microphone, gain and DAC filter: save, load, and apply one at startup.
-- A profile per output, applied when you switch to it.
-- A profile per program, applied while it runs; your previous settings come back when it closes. Programs are checked every two seconds.
-- Changeable global hotkeys, and optional start with Windows (per-user Run key).
+- Named profiles for EQ, effects, microphone, headphone gain and DAC filter.
+- Save, load and apply a profile at startup.
+- A separate profile for each output, applied when switching between Speakers and Headphones.
+- Per-program profiles, applied while the configured program is running. Previous settings are restored when it closes.
+- Running programs are checked every two seconds.
+- Configurable global hotkeys.
+- Optional start with Windows, using the per-user Run key.
 
-### Appearance
+### Appearance and localization
 
-- Windows 11 Fluent look with your accent colour; light, dark or follow-Windows theme.
-- The sidebar folds to icons in a narrow window.
-- Works with Windows contrast themes and screen readers.
-- English, French, German and Russian. The app follows the Windows display language; a **Language** setting on the Profiles page overrides it. The log stays in English. [Add a language](CONTRIBUTING.md#translating-openae5-no-programming-needed) by adding one text file.
+- Windows 11 Fluent-inspired interface with Windows accent colour integration.
+- Light, dark or follow-Windows theme.
+- Sidebar collapses to icons in a narrow window.
+- Windows contrast theme and screen reader support.
+- English, French, German and Russian translations.
+- The application follows the Windows display language by default. A **Language** setting on the Profiles page overrides it. The log remains in English.
+
+Translations are maintained as separate text files. See [Contributing — translation](CONTRIBUTING.md#translating-openae5-no-programming-needed) to add a language without changing code.
 
 ## Using OpenAE5
 
 ### Tray controls
 
 | Action | Result |
-| --- | --- |
-| Left-click tray icon | Open the quick panel (output, Direct/Scout, profiles) — or switch output, if you change this in **Profiles → Tray icon click** |
-| Middle-click tray icon | Switch Speakers ↔ Headphones |
-| Right-click tray icon | Menu: output, Direct Mode, Scout Mode, profiles, start with Windows, settings, exit |
-| `Ctrl+Alt+F10` (changeable) | Switch Speakers ↔ Headphones |
-| `Ctrl+Alt+F11` (changeable) | Toggle Direct Mode |
+|---|---|
+| Left-click tray icon | Opens the quick panel (output, Direct Mode, Scout Mode and profiles), or switches output if configured in **Profiles → Tray icon click**. |
+| Middle-click tray icon | Switches Speakers ↔ Headphones. |
+| Right-click tray icon | Opens the menu: output, Direct Mode, Scout Mode, profiles, start with Windows, settings and exit. |
+| `Ctrl+Alt+F10` (changeable) | Switches Speakers ↔ Headphones. |
+| `Ctrl+Alt+F11` (changeable) | Toggles Direct Mode. |
 
-Settings are written to the card immediately as you change them. **Turn the volume down when switching outputs** — switching can pop.
+Settings are written to the card immediately as they are changed. **Turn the volume down before switching outputs** because the transition can produce an audible pop.
 
 ## Profiles
 
-Profiles are plain-text files in `%APPDATA%\OpenAE5\profiles`, so they can be inspected, shared, or hand-edited.
+Profiles are plain-text files stored in `%APPDATA%\OpenAE5\profiles`. They can be inspected, shared or edited manually.
 
-**Stored in a profile:** EQ, SBX effects, microphone effects, headphone gain, and DAC filter. The card keeps a separate EQ for Speakers and Headphones, so a profile stores the EQ of each output you save it on (saving on the other output adds to it) and loads only the one for the active output.
+### Stored settings
 
-**Not stored:** output (Speakers/Headphones), line-out mode, and Direct Mode. Loading a profile turns Direct Mode off first, so its values take effect.
+A profile can store:
 
-### Safety
+- EQ
+- SBX effects
+- Microphone effects
+- Headphone gain
+- DAC filter
 
-Every profile is **verified before anything is written to the card**:
+The card maintains separate EQ settings for Speakers and Headphones. A profile stores the EQ for the output active when it is saved. Saving the same profile while the other output is active adds or updates that output's EQ as well. Loading a profile applies only the EQ for the currently active output.
 
-- each line must name a parameter profiles store, with the expected type;
-- values must be in range — for example, headphone gain and DAC filter are limited to 0–2 (higher values crash Sound Blaster Command), EQ values are clamped to ±12 dB, and NaN / out-of-range values are refused;
-- files over 64 KB or with more than 200 lines are refused.
+### Settings not stored in profiles
 
-If any line fails, the whole profile is rejected with the reason and **nothing is changed**, so a damaged or hand-edited file can never leave the card half-configured. If a load fails part-way through, OpenAE5 rolls back to the previous settings.
+- Output selection (Speakers / Headphones)
+- Line-out mode
+- Direct Mode
 
-The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`; appearance choices (theme, tray click) go in `%APPDATA%\OpenAE5\ui.txt`.
+Loading a profile first turns Direct Mode off so that the profile values can take effect.
+
+### Profile validation
+
+Every profile is verified before settings are written to the card:
+
+- Each line must name a parameter supported by profiles and use the expected type.
+- Values must be within their permitted ranges. For example, headphone gain and DAC filter are limited to 0–2; EQ values are limited to ±12 dB.
+- NaN and out-of-range values are rejected.
+- Files larger than 64 KB or containing more than 200 lines are rejected.
+
+The 0–2 limits for headphone gain and DAC filter are important: higher values can crash Sound Blaster Command.
+
+If any line fails validation, the entire profile is rejected with a reason and nothing is changed on the card. If a load fails part-way through, OpenAE5 rolls back to the previous settings.
+
+The startup profile is recorded in `%APPDATA%\OpenAE5\settings.txt`. Appearance choices, including theme and tray-click behaviour, are stored in `%APPDATA%\OpenAE5\ui.txt`.
 
 ## Diagnostics
 
-Two read-only commands help with bug reports and adding support for new cards. Both write to your desktop and never change a setting.
+Two read-only commands help with bug reports and adding support for other cards. Both write diagnostic files to the desktop and do not change a setting.
 
 | Command | What it does |
-| --- | --- |
-| `OpenAE5.exe --dump [--redact] [endpoint]` | Writes `OpenAE5-dump.txt`: hardware ids, audio endpoints, every parameter the card exposes (type, range, default, current value), a feature-capability probe, and driver registry settings. `--redact` masks hardware ids (GUIDs and device-instance serials). |
-| `OpenAE5.exe --watch [endpoint]` | Logs every change to effect and microphone parameters to `OpenAE5-watch.txt` while you use another app (e.g. Sound Blaster Command). |
+|---|---|
+| `OpenAE5.exe --dump [--redact] [endpoint]` | Writes `OpenAE5-dump.txt`: hardware IDs, audio endpoints, exposed parameters (type, range, default and current value), a feature-capability probe and driver registry settings. `--redact` masks hardware IDs, including GUIDs and device-instance serials. |
+| `OpenAE5.exe --watch [endpoint]` | Writes `OpenAE5-watch.txt`, logging changes to effect and microphone parameters while another application (such as Sound Blaster Command) is in use. |
+
+Example:
 
 ```cmd
 OpenAE5.exe --dump --redact
 ```
 
-`OpenAE5.exe --debug` additionally logs button presses, tray actions and writes to the card to `%APPDATA%\OpenAE5\app.log` (and the Log page); if the app is already running, this switches it on. The log can contain profile and program names, so read it before sharing.
+`OpenAE5.exe --debug` additionally logs button presses, tray actions and writes to the card. The log is stored at `%APPDATA%\OpenAE5\app.log` and is also shown on the Log page. If the application is already running, this command enables debugging in that instance.
 
-`OpenAE5.exe --version` and `--help` show the version and the command-line options. If the app hits an unexpected error it keeps running and appends the details to `%APPDATA%\OpenAE5\crash.log`; attach that file to bug reports.
+The log can contain profile and program names; review it before sharing. If the application encounters an unexpected error, it keeps running where possible and appends details to `%APPDATA%\OpenAE5\crash.log`. Attach that file to bug reports when relevant.
 
-If the card isn't found automatically, pass the endpoint id of your card's speaker output (“Speakers” on an English Windows):
+`OpenAE5.exe --version` and `OpenAE5.exe --help` display the version and command-line options.
+
+### Selecting an audio endpoint manually
+
+If automatic detection fails, pass the endpoint ID of the card's Speakers output (named `Speakers` on an English Windows installation):
 
 ```cmd
 OpenAE5.exe --dump "{0.0.0.00000000}.{GUID}"
 ```
 
-The id also works without `--dump`, to start the app. In PowerShell, it is the part of the `InstanceId` after `SWD\MMDEVAPI\`:
+The endpoint ID can also be passed without `--dump` to start the application.
+
+In PowerShell, find the endpoint with:
 
 ```powershell
 Get-PnpDevice -Class AudioEndpoint -FriendlyName "*Sound Blaster*"
 ```
 
+The endpoint ID is the portion of `InstanceId` after `SWD\MMDEVAPI\`.
+
 ## Building from source
 
-You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). The first build
-downloads the 32-bit app host from NuGet.
+Requirements:
+
+- Windows
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+
+Build with:
 
 ```cmd
 build.cmd
+```
+
+Run the built application with:
+
+```cmd
 bin\OpenAE5.exe
 ```
 
-The build must be **32-bit**: the card's COM server (`CtxHdC32.dll`) is 32-bit only, and the project file handles that (`win-x86`, warnings as errors).
-To run the built exe you need the [.NET 11 Desktop Runtime, **x86**](https://dotnet.microsoft.com/download/dotnet/11.0) (the x64 one is not enough). The CPU must support x86-64-v2 (SSE4.2, POPCNT).
-See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for why the app stays x86 and C#, and what the move to modern .NET changed.
+The first build downloads the 32-bit application host from NuGet.
 
-Run the profile-verification tests (no sound card needed):
+### Why x86?
+
+The application must be built as `win-x86` because Creative's COM server (`CtxHdC32.dll`) is 32-bit only. The project file sets this target and treats compiler warnings as errors.
+
+To run the application, install the [.NET 11 Desktop Runtime, x86](https://dotnet.microsoft.com/download/dotnet/11.0). The x64 runtime alone is not sufficient. The CPU must support x86-64-v2 (SSE4.2 and POPCNT).
+
+See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for the rationale for retaining x86 and C#, and for details of the move to modern .NET.
+
+### Tests
+
+Run the profile-validation tests without a sound card:
 
 ```cmd
 tests\run.cmd
@@ -170,120 +265,95 @@ tests\run.cmd
 
 ### Avalonia version
 
-`avalonia\` holds the same interface built with [Avalonia](https://avaloniaui.net) instead of WPF. It shares all
-card, profile, language and automation code with the WPF app. CI builds it, but releases still ship the WPF app.
+`avalonia\` contains an alternative interface built with [Avalonia](https://avaloniaui.net) instead of WPF. It shares the card, profile, localization and automation code with the WPF application.
+
+CI builds the Avalonia version, but releases currently ship the WPF application.
+
+Build and run it with:
 
 ```cmd
 avalonia\build.cmd
 bin\avalonia\OpenAE5.Avalonia.exe
 ```
 
-Only one of the two apps runs at a time.
+Only one of the two applications can run at a time.
 
 ## How it works
 
-The Creative driver registers a COM class `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-BCBE-FC91A06EF3F3`) implementing `ISoundCore`. After `BindHardware` with an audio endpoint id, every setting is a *parameter* addressed by (feature id, param id, context) via `GetParamValue` / `SetParamValue`. `src/Com.cs` declares the interface; `src/Card.cs` wraps it.
+The Creative driver registers a COM class named `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-BCBE-FC91A06EF3F3`) implementing `ISoundCore`.
+
+After `BindHardware` binds the interface to an audio endpoint ID, settings are accessed as parameters addressed by feature ID, parameter ID and context through `GetParamValue` and `SetParamValue`.
+
+- `src/Com.cs` declares the COM interface.
+- `src/Card.cs` wraps the interface for the application.
 
 <details>
-<summary><strong>Parameter reference</strong> — features and parameters used so far</summary>
+<summary><strong>Parameter reference</strong> — features and parameters mapped so far</summary>
 
-| Feature | Param | Meaning |
-| --- | --- | --- |
+| Feature | Parameter | Meaning |
+|---|---|---|
 | `0x01000001` Device Control | 15 `SelectOutput` | 1 = Speakers, 0 = Headphones |
-| | 0 `LineOutConfig` | 0 Multichannel, 1 Stereo / dual headphones, 2 Multichannel pseudo 7.1 |
-| | 16 `HpLoadSelect` (headphone gain) | 0 Low (16–31 Ω), 1 Normal (32–149 Ω), 2 High (150–600 Ω); 3–4 unused |
-| | 21 `DacFilterTypeSelect` | 0 Fast roll-off, 1 Slow roll-off, 2 Minimum phase |
+| | 0 `LineOutConfig` | 0 = Multichannel, 1 = Stereo / dual headphones, 2 = Multichannel pseudo 7.1 |
+| | 16 `HpLoadSelect` (headphone gain) | 0 = Low (16–31 Ω), 1 = Normal (32–149 Ω), 2 = High (150–600 Ω); 3–4 unused |
+| | 21 `DacFilterTypeSelect` | 0 = Fast roll-off, 1 = Slow roll-off, 2 = Minimum phase |
 | `0x60000001` Efx Master | 2 `ThxMaster` | Master switch for all DSP effects. **Inverted: Direct Mode ON = 0, OFF = 1** |
-| | 4 `VipLastState` | Bitmask the driver keeps for Command's microphone check boxes: 1 Voice Morph, 2 Noise Reduction, 4 Echo Cancellation, 8 Smart Volume. **Read-only in practice** (writing it fails with `E_FAIL`); it follows the Enable values once the microphone master is on |
-| | 5 / 6 | Microphone effects master (switch it on before an Enable, as Command does) / Scout Mode master |
-| `0x20000004` Noise Reduction, `0x20000010` Mic Smart Volume | 0 / 1 | Enable (bool) / strength (float 0..1) |
-| `0x20000008` AEC | 0 / 1 / 2 | Enable / acoustic delay (float ms, 0..11.66) / auto delay (bool) |
+| | 4 `VipLastState` | Bitmask maintained by the driver for Command's microphone checkboxes: 1 Voice Morph, 2 Noise Reduction, 4 Echo Cancellation, 8 Smart Volume. **Read-only in practice**; writes fail with `E_FAIL`. It follows the Enable values once the microphone master is on. |
+| | 5 / 6 | Microphone effects master (enable this before setting an individual microphone effect, as Command does) / Scout Mode master |
+| `0x20000004` Noise Reduction, `0x20000010` Mic Smart Volume | 0 / 1 | Enable (bool) / strength (float 0–1) |
+| `0x20000008` AEC | 0 / 1 / 2 | Enable / acoustic delay (float ms, 0–11.66) / automatic delay (bool) |
 | `0x20000001` Voice FX | 0 | Enable (bool) |
-| | 1–3 | Formant 1–3 (float Hz: 200..800, 800..1800, 1600..2750) |
-| | 4–8 | Pitch 0.25..4, envelope 0.4..2, pitch variability −1..5, quiver 0..0.2, contour 0..0.4 (floats) |
+| | 1–3 | Formant 1–3 (float Hz: 200–800, 800–1800, 1600–2750) |
+| | 4–8 | Pitch 0.25–4, envelope 0.4–2, pitch variability −1–5, quiver 0–0.2, contour 0–0.4 (floats) |
 | `0x10000001` Surround, `0x10000008` Crystalizer, `0x10000020` X-Bass, `0x10000004` Smart Volume, `0x10000002` Dialog Plus | 0 | Enable (bool) |
-| | 1 | Strength / level / immersion (float 0..1) |
-| X-Bass | 2 | Frequency (float Hz, 10..1000) |
+| | 1 | Strength / level / immersion (float 0–1) |
+| X-Bass | 2 | Frequency (float Hz, 10–1000) |
 | Smart Volume | 2 | Mode (dword): 0 Normal, 1 Loud, 2 Night |
 | `0x10000010` Graphic EQ | 0 | Enable (bool) |
-| | 1 | Preamp (float dB, −12..12) |
-| | 2..11 | Bands 31 Hz..16 kHz (float dB; card accepts −24..24, UI limits to ±12 like Command) |
+| | 1 | Preamp (float dB, −12–12) |
+| | 2–11 | Bands 31 Hz–16 kHz (float dB; the card accepts −24–24, while the UI limits values to ±12 like Command) |
 
-`GetParamInfo` / `EnumParams` list everything a card supports (type, range, default) — that is how the table above was built. Contributions mapping more parameters are very welcome.
+`GetParamInfo` and `EnumParams` expose the parameters supported by a card, including type, range and default value. This is how the parameter map above was built. Contributions mapping additional parameters are welcome.
 
 </details>
 
-The layout of the source is described in [CONTRIBUTING.md](CONTRIBUTING.md#how-the-code-is-organised); driver notes are in [docs/DRIVER-NOTES.md](docs/DRIVER-NOTES.md).
-
-## Testing status
-
-# Sound Blaster AE-Series Compatibility Status
-
-| Model | Compatibility status | Testing notes |
-|---|---|---|
-| **AE-5 Plus** | Tested | Output switching, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, and Scout Mode tested manually. |
-| **AE-5** | Tested | Works the same as AE-5 Plus. |
-| **AE-7** | Tested | All implemented functionality tested and working. |
-| **AE-9** | Untested | Hardware compatibility not yet verified. |
-| **AE-3** | Unverified | Referenced in Creative's 2017 driver package and contemporary reporting. No confirmed commercial release or publicly documented hardware specifications found. |
-
-## AE-3: Historical Notes
-
-The Sound BlasterX AE-3 appeared in Creative driver references shortly after the announcement of the AE-5 in 2017.
-
-Historical reporting from June 2017 identified the following:
-
-- The AE-3 was referenced in Creative's driver package.
-- It was reportedly associated with the Sound Core3D DSP.
-- No confirmed DAC specifications or detailed hardware configuration were available.
-- It was speculated to be a lower-tier product or a potential OEM-oriented variant.
-
-In July 2017, Creative was contacted regarding the AE-3's potential commercial release but declined to comment.
-
-There is currently insufficient evidence to establish whether the AE-3 was:
-- A planned retail product that was subsequently cancelled.
-- An internal hardware prototype.
-- An OEM or derivative product.
-- An internal development identifier that never reached production.
-
-**Conclusion:** The AE-3 should not be considered a confirmed commercially released product or a supported device without further hardware evidence.
-
-## Compatibility Classification
-
-OpenAE5 distinguishes between driver-declared compatibility and hardware-verified compatibility.
-
-A device identifier appearing in a driver does not establish that the corresponding physical hardware exists or that OpenAE5 supports it.
-
-- **Tested:** Functionality verified on physical hardware.
-- **Untested:** Known commercial hardware, but functionality has not been verified.
-- **Unverified:** Hardware existence, specifications, or compatibility remain uncertain.
-
-Historical reference:
-- [TousLesDrivers — Sound BlasterX AE-3 driver discovery, June 2017](https://www.touslesdrivers.com/index.php?v_page=3&v_code=6796)
-- [TousLesDrivers — Creative contacted about the AE-3, July 2017](https://www.touslesdrivers.com/index.php?v_page=3&v_code=6828)
-
-See [CHANGELOG.md](CHANGELOG.md) for the full per-model status and release notes.
+The source layout is described in [CONTRIBUTING.md](CONTRIBUTING.md#how-the-code-is-organised). Additional driver information is in [docs/DRIVER-NOTES.md](docs/DRIVER-NOTES.md).
 
 ## Contributing
 
-The most valuable contribution is a report from a card we haven't seen:
+The most useful contribution is a report from hardware that has not yet been tested with OpenAE5.
 
-1. Install Creative's **driver** (not Command).
-2. Run `OpenAE5.exe --dump --redact` and attach the resulting `OpenAE5-dump.txt` to a **New card support** issue. Check it first — it lists device names and driver settings.
-3. See [CONTRIBUTING.md](CONTRIBUTING.md) for mapping what each setting does, the code layout, and the speaker-calibrator help wanted.
+### Testing another card
 
-Bug reports: use the bug template, include your card model and Windows version, and attach a `--dump` file if a setting looks wrong or missing. Please keep the code buildable with `build.cmd` (.NET 11 SDK).
+1. Install Creative's driver for the card. Sound Blaster Command is not required.
+2. Run:
+
+   ```cmd
+   OpenAE5.exe --dump --redact
+   ```
+
+3. Review the generated `OpenAE5-dump.txt` before sharing it. It contains device and driver information, even with hardware identifiers redacted.
+4. Attach the dump to a **New card support** issue and identify the exact card model and driver version.
+
+A dump helps establish which parameters the driver exposes. It does not, by itself, verify that every feature works correctly. Functional testing and reports from physical hardware are still needed.
+
+For bug reports, include the card model and Windows version, and attach a redacted `--dump` file when a setting is missing or behaves unexpectedly. See [CONTRIBUTING.md](CONTRIBUTING.md) for parameter mapping, code organization and other ways to contribute.
+
+Please keep the project buildable with `build.cmd` and the .NET 11 SDK.
 
 ## Known limitations
 
-- **Speaker calibrator** (`0x10000100`) is probed in `--dump` only; its parameters are unknown and it needs a multichannel test setup.
-- **AEC delay settings** (“Auto delay” and “Acoustic delay”) are not offered — writing them fails with `E_FAIL` on the AE-5 Plus, so AEC is an on/off switch only.
-- **Headphones via line-out** (`HPOutputSelect`) has no working effect on the AE-5 Plus, so it is not offered.
-- Microphone recording volume, boost, “Listen to this device”, and audio quality are Windows settings, not card parameters, so they are out of scope.
-- RGB lighting is not planned — use [OpenRGB](https://openrgb.org).
+- **Speaker calibrator (`0x10000100`):** Probed by `--dump`, but its parameters are unknown. Further investigation requires a multichannel test setup.
+- **AEC delay settings:** Automatic delay and acoustic delay are not exposed. Writes fail with `E_FAIL` on the AE-5 Plus, so AEC is currently available as an on/off switch only.
+- **Headphones via line-out (`HPOutputSelect`):** Has no working effect on the AE-5 Plus and is therefore not exposed.
+- **Microphone recording settings:** Recording volume, boost, “Listen to this device” and audio quality are Windows settings, not card parameters, and are outside the current scope.
+- **RGB lighting:** Not planned. Use [OpenRGB](https://openrgb.org) for lighting control.
+
+Some behaviour may differ on hardware that has not yet been tested. See [Hardware compatibility](#hardware-compatibility) before assuming that an untested model is supported.
 
 ## License
 
-GPL-3.0-or-later (GNU General Public License v3 or any later version) — see [LICENSE](LICENSE).
+GPL-3.0-or-later (GNU General Public License v3 or any later version). See [LICENSE](LICENSE).
 
-This is an interoperability project for hardware you own. It contains no Creative code or binaries; the interface was declared from its public COM layout. “Creative”, “Sound Blaster”, and “AE-5” are trademarks of Creative Technology Ltd. This project is not affiliated with or endorsed by Creative.
+OpenAE5 is an interoperability project for hardware you own. It contains no Creative code or binaries; the COM interface was declared from its publicly exposed layout.
+
+“Creative”, “Sound Blaster” and “AE-5” are trademarks of Creative Technology Ltd. OpenAE5 is an independent project and is not affiliated with or endorsed by Creative Technology Ltd.
