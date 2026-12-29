@@ -83,6 +83,7 @@ namespace OpenAE5.Wpf
             StackPanel page = NewPage(L.T("common.effects"), "\uE945",
                 NewButton(L.T("effects.reset"), delegate { ResetToDefaults(Profiles.EffectItems, "Effects"); }));
             effectsBody = pages[pages.Count - 1];
+            AddSbxSwitch(NewCard(page));
             foreach (EffectDef def in Effects)
             {
                 StackPanel card = NewCard(page);
@@ -90,6 +91,23 @@ namespace OpenAE5.Wpf
                 foreach (FxSliderDef sl in def.Sliders) AddFxSlider(card, def.Name, sl, def.Feature);
                 if (def.HasMode) AddSmartVolumeMode(card, def.Feature);
             }
+        }
+
+        void AddSbxSwitch(Panel card)
+        {
+            CheckBox box = SwitchRow(card, L.T("effects.sbx"), L.T("effects.sbx_sub"));
+            AutomationProperties.SetName(box, L.T("effects.sbx"));
+            OnToggle(box, delegate
+            {
+                if (loading) return;
+                bool on = box.IsChecked == true;
+                Session.Run("SBX Profile", delegate { return "SBX Profile" + (Card.SetSbx(on) ? " on" : " off"); }, null);
+            });
+            appliers.Add(delegate(CardState s)
+            {
+                box.IsEnabled = s.HasSbx && !s.Direct;
+                if (s.HasSbx) box.IsChecked = s.Sbx;
+            });
         }
 
         void BuildMicrophonePage()

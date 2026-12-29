@@ -20,6 +20,7 @@ namespace OpenAE5
         public bool Ok;                 // false: the card could not be read at all, see Error
         public string Error = "";
         public bool Direct, Scout, Retain, HasRetain;
+        public bool Sbx, HasSbx;
         public uint Output = uint.MaxValue, LineOut, HpLoad, Dac;
         public readonly Dictionary<ulong, uint> Values = new Dictionary<ulong, uint>();
         public readonly List<uint> Refused = new List<uint>();   // effects the card does not accept on this output
@@ -57,6 +58,7 @@ namespace OpenAE5
             read(delegate { s.Dac = Card.GetDword(Feature.DeviceControl, DevParam.DacFilterTypeSelect); });
             try { s.Retain = Card.GetBool(Feature.DeviceControl, DevParam.RetainHpLoad); s.HasRetain = true; } catch (Exception) { }   // not on every card
             read(delegate { s.Scout = Card.GetScoutMode(); });
+            try { s.Sbx = Card.GetBool(Feature.EfxMaster, EfxParam.ThxMaster); s.HasSbx = true; } catch (Exception) { }
 
             Action<uint, uint> value = delegate(uint f, uint id) { read(delegate { s.Values[Key(f, id)] = Card.GetRaw(f, id); }); };
             for (uint id = EqParam.Enable; id < EqParam.Band0 + (uint)EqParam.BandCount; id++) value(Feature.GraphicEq, id);

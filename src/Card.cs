@@ -362,6 +362,17 @@ namespace OpenAE5
             return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on);
         }
 
+        // SBX Profile: the effects master on its own. It bypasses processing without touching the speaker layout (so it
+        // is not Direct Mode) or the individual effect switches. Direct Mode holds the master off, so it cannot be
+        // changed from here while that is on.
+        public static bool SetSbx(bool on)
+        {
+            RequireAnalog();
+            if (GetDirectMode()) throw new LocalizedException(L.M("msg.sbx_in_direct"));
+            SetMaster(on);
+            return GetBool(Feature.EfxMaster, EfxParam.ThxMaster);
+        }
+
         public static bool GetDirectMode() { return IsDirectConfig(GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig)); }
         public static bool IsDirectConfig(uint config) { return (config & DirectFlag) != 0; }
 
