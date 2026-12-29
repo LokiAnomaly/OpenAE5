@@ -4,6 +4,13 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+- Fix: Direct Mode is read from the speaker layout's Direct flag, not from the effects master switch, so having processing switched off no longer shows as Direct Mode.
+- Fix: leaving Direct Mode puts the effects master back as it was instead of always switching it on.
+- Direct Mode is refused, with a message, if the card lists no Direct layout for the output.
+- With only S/PDIF active the app now starts, with the analog output settings disabled. A disabled Speakers output gets its own message.
+
 ## 1.2.0 (26.12.2026)
 
 ### Changed

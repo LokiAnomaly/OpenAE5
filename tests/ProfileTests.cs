@@ -369,6 +369,17 @@ static class T {
     Ok(Card.PickSpeakers(new[] { -1 }) == 0 && Card.PickSpeakers(new[] { 8, 2 }) == 1, "else the only output that is not digital");
     Ok(Card.PickSpeakers(new int[0]) == -1 && Card.PickSpeakers(new[] { 8 }) == -1 && Card.PickSpeakers(new[] { 2, 3 }) == -1, "S/PDIF alone or two unclear outputs: no guess");
 
+    // --- Direct Mode and endpoint detection ---
+    Ok(!Card.IsDirectConfig(Card.HeadphoneConfig) && !Card.IsDirectConfig(Card.MultichannelConfig), "normal layouts are not Direct Mode");
+    Ok(Card.IsDirectConfig(Card.DirectHeadphoneConfig) && Card.IsDirectConfig(Card.DirectStereoConfig), "Direct layouts are Direct Mode");
+    var kept = Card.ParseDirectSavedState(new[] { "master=0" });
+    Ok(kept.HasMaster && !kept.Master && kept.Problems.Count == 0, "the effects master is remembered");
+    int pick;
+    Ok(Card.Classify(new[] { 8, 1 }, new[] { 1, 1 }, out pick) == Card.CardStatus.Speakers && pick == 1, "speakers active");
+    Ok(Card.Classify(new[] { 8, 1 }, new[] { 1, 0x10000001 }, out pick) == Card.CardStatus.DigitalOnly && pick == 0, "only S/PDIF active");
+    Ok(Card.Classify(new[] { 1 }, new[] { 0x10000001 }, out pick) == Card.CardStatus.SpeakersDisabled && pick == -1, "speakers disabled");
+    Ok(Card.Classify(new int[0], new int[0], out pick) == Card.CardStatus.NotFound, "no card");
+
     // --- redacted dumps ---
     string red = Diagnostics.Redact("PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\4&abc&0&0001\nUSB\\VID_041E&PID_0001");
     Ok(red == "PCI\\VEN_1102&DEV_0011&SUBSYS_00811102\nHDAUDIO\\FUNC_01&VEN_1102&SUBSYS_11020081\\<redacted>\nUSB\\VID_041E&PID_0001", "redaction keeps the card's ids and hides only instance serials: " + red);

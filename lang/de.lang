@@ -213,3 +213,6 @@ app.help = OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   OpenAE5-
 app.unknown_option = Unbekannte Option {0}. OpenAE5.exe --help zeigt die Liste.
 app.no_card = Keine aktive Lautsprecherausgabe einer AE-5, AE-7, AE-9 oder AE-3 gefunden.\n\nÜbergib die Endpunkt-ID als Argument, z. B.\nOpenAE5.exe "{0}"
 app.crash = In OpenAE5 ist ein unerwarteter Fehler aufgetreten, die App läuft weiter:\n\n{0}\n\nDetails stehen in %APPDATA%\\OpenAE5\\crash.log. Bitte häng die Datei an die Fehlermeldung an.
+msg.direct_unsupported = Diese Karte hat für diese Ausgabe kein Direct-Layout, daher wurde der Direct Mode nicht geändert.
+msg.digital_only = Nur der S/PDIF-Ausgang ist aktiv. Einstellungen für die analoge Ausgabe sind nicht verfügbar.
+app.speakers_disabled = Die Karte wurde gefunden, aber ihr Lautsprecherausgang ist deaktiviert.\n\nAktivieren Sie ihn in den Windows-Soundeinstellungen und starten Sie OpenAE5 erneut.

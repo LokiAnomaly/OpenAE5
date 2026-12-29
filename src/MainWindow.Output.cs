@@ -33,6 +33,9 @@ namespace OpenAE5.Wpf
             radios.Children.Add(headphones);
             PairRow(NewCard(page), L.T("output.sub"), null, radios);
 
+            if (Card.DigitalOnly)
+                NewCard(page).Children.Add(new TextBlock { Text = L.T("msg.digital_only"), TextWrapping = TextWrapping.Wrap });
+
             StackPanel modes = NewCard(page);
             direct = SwitchRow(modes, L.T("common.direct_mode"), L.T("output.direct_sub"));
             scout = SwitchRow(modes, L.T("common.scout_mode"), L.T("output.scout_sub"));
@@ -70,6 +73,9 @@ namespace OpenAE5.Wpf
                 retain.IsEnabled = s.HasRetain;
                 retain.IsChecked = s.Retain;
                 Select(dac, s.Dac);
+                if (Card.DigitalOnly)
+                    speakers.IsEnabled = headphones.IsEnabled = direct.IsEnabled = lineOut.IsEnabled
+                        = gain.IsEnabled = retain.IsEnabled = dac.IsEnabled = false;
             });
         }
 

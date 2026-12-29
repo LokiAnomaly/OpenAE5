@@ -218,3 +218,6 @@ app.help = OpenAE5 [endpoint-id]\n\n  --dump [--redact] [endpoint-id]   write Op
 app.unknown_option = Unknown option {0}. Run OpenAE5.exe --help for the list.
 app.no_card = Could not find an active speaker output of an AE-5, AE-7, AE-9 or AE-3.\n\nPass the endpoint id as an argument, e.g.\nOpenAE5.exe "{0}"
 app.crash = OpenAE5 hit an unexpected error and kept running:\n\n{0}\n\nDetails were written to %APPDATA%\\OpenAE5\\crash.log. Please attach it to a bug report.
+msg.direct_unsupported = This card has no Direct layout for this output, so Direct Mode was not changed.
+msg.digital_only = Only the S/PDIF output is active. Analog output settings are unavailable.
+app.speakers_disabled = The card was found, but its Speakers output is disabled.\n\nEnable it in the Windows sound settings and start OpenAE5 again.

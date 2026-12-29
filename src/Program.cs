@@ -84,13 +84,16 @@ namespace OpenAE5.Wpf
                 try
                 {
                     string endpoint;
-                    try { endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint(); }
+                    Card.CardStatus status = Card.CardStatus.NotFound;
+                    try { endpoint = args.Length > 0 ? args[0] : Card.FindEndpoint(out status); }
                     catch (Exception) { endpoint = null; }
                     if (endpoint == null)
                     {
-                        MessageBox.Show(L.F("app.no_card", "{0.0.0.00000000}.{GUID}"), "OpenAE5");
+                        MessageBox.Show(status == Card.CardStatus.SpeakersDisabled ? L.T("app.speakers_disabled")
+                                        : L.F("app.no_card", "{0.0.0.00000000}.{GUID}"), "OpenAE5");
                         return 2;
                     }
+                    Card.DigitalOnly = status == Card.CardStatus.DigitalOnly;
                     Card.Init(endpoint);
                     AppLog.Debug("starting: Windows " + Environment.OSVersion.Version + ", arguments \"" + string.Join(" ", args) + "\", endpoint " + endpoint);
 

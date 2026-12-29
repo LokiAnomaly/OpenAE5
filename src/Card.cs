@@ -333,15 +333,18 @@ namespace OpenAE5
         public static uint GetOutput() { return GetDword(Feature.DeviceControl, DevParam.SelectOutput); }
         public static uint SetOutput(uint v)
         {
+            RequireAnalog();
             ForgetDenied();
+            bool wasDirect = false;
+            try { wasDirect = GetDirectMode(); } catch (Exception) { }
             uint back = SetDword(Feature.DeviceControl, DevParam.SelectOutput, v);
             // In Direct Mode the speaker layout is the output's Direct variant, so it has to follow the output.
-            try { if (GetDirectMode()) ApplyDirectConfig(back); } catch (Exception) { }
+            try { if (wasDirect) ApplyDirectConfig(back); } catch (Exception) { }
             return back;
         }
 
-        // Direct Mode (Command's name) is the inverse of the effects master switch:
-        // Direct ON == THXEfx Master OnOff 0 (all DSP effects bypassed), Direct OFF == 1.
+        // Direct Mode is read from the speaker layout's Direct flag. The effects master switch (THXEfx Master OnOff)
+        // is NOT an indicator: it is also 0 when processing is merely switched off outside Direct Mode.
         // Scout Mode master switch (EfxMaster id 6). Direct Mode has priority over it: while Direct Mode is on,
         // Scout Mode is forced off and cannot be changed (SetDirectMode saves and restores it).
         public static bool GetScoutMode() { return GetBool(Feature.EfxMaster, EfxParam.ScoutMode); }
@@ -351,7 +354,8 @@ namespace OpenAE5
             return SetBool(Feature.EfxMaster, EfxParam.ScoutMode, on);
         }
 
-        public static bool GetDirectMode() { return !GetBool(Feature.EfxMaster, EfxParam.ThxMaster); }
+        public static bool GetDirectMode() { return IsDirectConfig(GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig)); }
+        public static bool IsDirectConfig(uint config) { return (config & DirectFlag) != 0; }
 
         // Microphone effects. A --watch log of Command shows that ticking one effect writes the mic master
         // (EfxMaster id 5) first and then the effect's Enable. The bitmask Command reads its check boxes from
@@ -489,13 +493,18 @@ namespace OpenAE5
             }
         }
 
+        static bool CanApplyDirect(List<uint> listed, uint target)
+        {
+            return listed.Count > 0 ? listed.Contains(target) : target == DirectHeadphoneConfig;
+        }
+
         // Writes the Direct variant of the layout for this output, but only one the card lists. If the list cannot be
         // read, only the headphone value (verified on the AE-5 Plus) is written.
         static void ApplyDirectConfig(uint output)
         {
             uint target = DirectConfigFor(output);
             List<uint> ok = GetSpeakerConfigs();
-            if (ok.Count > 0 ? !ok.Contains(target) : target != DirectHeadphoneConfig) return;
+            if (!CanApplyDirect(ok, target)) throw new LocalizedException(L.M("msg.direct_unsupported"));
             SetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig, target);
         }
 
@@ -532,6 +541,7 @@ namespace OpenAE5
             public bool HasConfig; public uint Config;
             public bool HasOutput; public uint Output;
             public bool HasScout; public bool Scout;
+            public bool HasMaster; public bool Master;
             public readonly List<KeyValuePair<uint, bool>> Effects = new List<KeyValuePair<uint, bool>>();
             public readonly List<string> Problems = new List<string>();
         }
@@ -556,6 +566,11 @@ namespace OpenAE5
                 else if (key == "out")
                 {
                     if (val == Headphones || val == Speakers) { s.HasOutput = true; s.Output = val; }
+                    else s.Problems.Add(line);
+                }
+                else if (key == "master")
+                {
+                    if (val <= 1) { s.HasMaster = true; s.Master = val != 0; }
                     else s.Problems.Add(line);
                 }
                 else if (key == "scout")
@@ -588,11 +603,16 @@ namespace OpenAE5
 
         public static bool SetDirectMode(bool direct)
         {
+            RequireAnalog();
             DirectNote = "";
             ForgetDenied();
+            bool isDirect = Step<bool>("checking Direct Mode", GetDirectMode);
             if (direct)
             {
-                if (!Step<bool>("checking Direct Mode", GetDirectMode))   // not already in Direct Mode: remember what to restore
+                // Without a Direct layout the mode could not be read back, so refuse before changing anything.
+                if (!CanApplyDirect(GetSpeakerConfigs(), DirectConfigFor(GetOutput())))
+                    throw new LocalizedException(L.M("msg.direct_unsupported"));
+                if (!isDirect)   // remember what to restore
                 {
                     List<string> lines = new List<string>();
                     List<string> unreadable = new List<string>();
@@ -605,6 +625,8 @@ namespace OpenAE5
                     try { lines.Add("spk=" + GetDword(Feature.ProcessingControl, ProcParam.SpeakerConfig)); } catch (Exception) { unreadable.Add("spk"); }
                     try { lines.Add("out=" + GetOutput()); } catch (Exception) { unreadable.Add("out"); }
                     try { lines.Add("scout=" + (GetBool(Feature.EfxMaster, EfxParam.ScoutMode) ? 1 : 0)); } catch (Exception) { unreadable.Add("scout"); }
+                    // Must be known: it is put back exactly as it was.
+                    Step("reading effects master", delegate { lines.Add("master=" + (GetBool(Feature.EfxMaster, EfxParam.ThxMaster) ? 1 : 0)); });
                     if (unreadable.Count > 0) DirectNote = "could not save " + string.Join(", ", unreadable.ToArray()) + " for restoring";
                     Step("saving state", delegate { AtomicFile.WriteAllLines(SavedPath(), lines); });
                 }
@@ -617,17 +639,32 @@ namespace OpenAE5
                     catch (Exception ex) { if (IsDenied(ex)) later.Add(ff); else throw; }
                 }
                 Step("Scout off", delegate { SetBool(Feature.EfxMaster, EfxParam.ScoutMode, false); });
-                Step("master off", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, false); });
+                // Command's Direct Mode has the master off. Written only if it is on.
+                Step("master off", delegate { SetMaster(false); });
                 try { Step("speaker layout", delegate { ApplyDirectConfig(GetOutput()); }); }
-                catch (Exception ex) { DirectNote = (DirectNote.Length > 0 ? DirectNote + "; " : "") + "speaker layout not applied (" + ex.Message + ")"; }
+                catch (Exception)
+                {
+                    try { LeaveDirectMode(); } catch (Exception) { }   // do not leave it half on
+                    throw;
+                }
                 ForgetDenied();
                 foreach (uint ff in later)   // the layout change may have made them writable; if not, they are not in use anyway
                 {
                     try { SetBool(ff, FxParam.Enable, false); } catch (Exception) { }
                 } // may be read-only on some firmware; the status bar shows what the card holds
             }
-            else
-            {
+            else if (isDirect) LeaveDirectMode();   // nothing to do, and nothing to touch, if it is already off
+            return Step<bool>("reading Direct Mode", GetDirectMode);
+        }
+
+        // Writes the effects master only when it differs, so an unchanged switch is never touched.
+        static void SetMaster(bool on)
+        {
+            if (GetBool(Feature.EfxMaster, EfxParam.ThxMaster) != on) SetBool(Feature.EfxMaster, EfxParam.ThxMaster, on);
+        }
+
+        static void LeaveDirectMode()
+        {
                 // Parse and validate the saved state BEFORE touching the card, so a damaged file
                 // cannot half-restore. Well-formed entries are still applied; bad lines are reported
                 // in DirectNote instead of being silently ignored.
@@ -639,7 +676,10 @@ namespace OpenAE5
                     if (saved.Problems.Count > 0)
                         AddDirectNote("saved Direct Mode state had " + saved.Problems.Count + " bad line(s): " + string.Join(" | ", saved.Problems.ToArray()));
                 }
-                Step("master on", delegate { SetBool(Feature.EfxMaster, EfxParam.ThxMaster, true); });
+                // The master goes back to what it was. A file from an older version has no entry and was only written
+                // with the master on. With no file at all (Direct Mode set elsewhere) the master is left alone.
+                bool? master = saved == null ? (bool?)null : saved.HasMaster ? saved.Master : true;
+                if (master == true) Step("master on", delegate { SetMaster(true); });
                 List<string> failures = new List<string>();
                 bool attempted = false;
                 try
@@ -673,6 +713,10 @@ namespace OpenAE5
                         if (back != target) failures.Add("speaker layout read back 0x" + back.ToString("X8") + ", expected 0x" + target.ToString("X8"));
                     }
                     catch (Exception ex) { failures.Add("speaker layout (" + ex.Message + ")"); }
+                    // Checked last, in case restoring the effects or the layout moved it.
+                    if (master.HasValue)
+                        try { SetMaster(master.Value); }
+                        catch (Exception ex) { failures.Add("effects master (" + ex.Message + ")"); }
                 }
                 finally
                 {
@@ -682,8 +726,6 @@ namespace OpenAE5
                     if (attempted) try { if (File.Exists(path)) File.Delete(path); } catch (Exception) { }
                 }
                 if (failures.Count > 0) AddDirectNote("could not restore: " + string.Join("; ", failures.ToArray()));
-            }
-            return Step<bool>("reading Direct Mode", GetDirectMode);
         }
 
         // Cards the driver package covers. Only the AE-5 Plus is tested; the rest are matched by name so owners can send a --dump.
@@ -741,16 +783,46 @@ namespace OpenAE5
             return true;
         }
 
-        // Finds the active render endpoint of the card's speaker output via the MMDevices registry key.
-        // Returns an id like {0.0.0.00000000}.{GUID}, or null.
-        public static string FindEndpoint()
+        public enum CardStatus { Speakers, DigitalOnly, SpeakersDisabled, NotFound }
+
+        // Set when only the card's S/PDIF output is active: the analog settings are not offered then.
+        public static bool DigitalOnly;
+
+        static void RequireAnalog()
         {
+            if (DigitalOnly) throw new LocalizedException(L.M("msg.digital_only"));
+        }
+
+        // Which endpoint to use, from every endpoint of the card: form factors and Windows' device states.
+        public static CardStatus Classify(IList<int> formFactors, IList<int> states, out int pick)
+        {
+            List<int> active = new List<int>(), forms = new List<int>();
+            for (int i = 0; i < formFactors.Count; i++)
+                if (states[i] == 1) { active.Add(i); forms.Add(formFactors[i]); }
+            int p = PickSpeakers(forms);
+            if (p >= 0) { pick = active[p]; return CardStatus.Speakers; }
+            pick = -1;
+            bool allDigital = forms.TrueForAll(delegate(int f) { return f == SpdifFormFactor || f == DigitalPassthroughFormFactor; });
+            if (active.Count > 0 && allDigital) { pick = active[0]; return CardStatus.DigitalOnly; }
+            for (int i = 0; i < formFactors.Count; i++)
+                if (formFactors[i] == SpeakersFormFactor && IsDisabled(states[i])) return CardStatus.SpeakersDisabled;
+            return CardStatus.NotFound;
+        }
+
+        // The registry marks a disabled endpoint with state 2 or with the 0x10000000 bit.
+        static bool IsDisabled(int state) { return (state & 0xF) == 2 || (state & 0x10000000) != 0; }
+
+        // Finds the card's render endpoint via the MMDevices registry key. The id is like {0.0.0.00000000}.{GUID},
+        // or null when there is nothing to bind to.
+        public static string FindEndpoint(out CardStatus status)
+        {
+            status = CardStatus.NotFound;
             using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             using (RegistryKey render = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"))
             {
                 if (render == null) return null;
                 List<string> ids = new List<string>(), models = new List<string>();
-                List<int> formFactors = new List<int>();
+                List<int> formFactors = new List<int>(), states = new List<int>();
                 foreach (string name in render.GetSubKeyNames())
                 {
                     using (RegistryKey k = render.OpenSubKey(name))
@@ -759,20 +831,23 @@ namespace OpenAE5
                         object state = k.GetValue("DeviceState");
                         int stateInt;
                         try { stateInt = Convert.ToInt32(state); } catch (Exception) { continue; }
-                        if (state == null || stateInt != 1) continue; // 1 = active
+                        if (state == null) continue;
                         List<string> strings = new List<string>();
                         int formFactor;
                         if (!ReadEndpoint(k, strings, out formFactor)) continue;
                         string model = ModelOf(strings);
                         if (model == null) continue;
-                        ids.Add("{0.0.0.00000000}." + name); models.Add(model); formFactors.Add(formFactor);
+                        ids.Add("{0.0.0.00000000}." + name); models.Add(model); formFactors.Add(formFactor); states.Add(stateInt);
                     }
                 }
-                int pick = PickSpeakers(formFactors);
+                int pick;
+                status = Classify(formFactors, states, out pick);
                 if (pick < 0) return null;
                 ModelName = models[pick];
                 return ids[pick];
             }
         }
+
+        public static string FindEndpoint() { CardStatus ignored; return FindEndpoint(out ignored); }
     }
 }
