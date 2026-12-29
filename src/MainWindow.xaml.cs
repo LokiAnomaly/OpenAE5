@@ -129,15 +129,17 @@ namespace OpenAE5.Wpf
             TextBlock heading = new TextBlock { Text = name, FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 8, 16, 12) };
             DockPanel.SetDock(heading, Dock.Top);
             page.Children.Add(heading);
+            StackPanel stack = new StackPanel { Margin = new Thickness(16, 0, 24, 8) };
+            // Page buttons follow the last card and scroll with it, instead of sitting at the foot of the window.
+            StackPanel content = new StackPanel();
+            content.Children.Add(stack);
             if (bottom.Length > 0)
             {
                 WrapPanel bar = ButtonRow(bottom);
-                bar.Margin = new Thickness(16, 8, 16, 4);
-                DockPanel.SetDock(bar, Dock.Bottom);
-                page.Children.Add(bar);
+                bar.Margin = new Thickness(16, 0, 24, 8);
+                content.Children.Add(bar);
             }
-            StackPanel stack = new StackPanel { Margin = new Thickness(16, 0, 24, 8) };
-            page.Children.Add(new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            page.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             pages.Add(page);
             Pages.Children.Add(page);
             return stack;
