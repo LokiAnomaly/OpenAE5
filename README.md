@@ -217,13 +217,50 @@ The layout of the source is described in [CONTRIBUTING.md](CONTRIBUTING.md#how-t
 
 ## Testing status
 
-| Model | Status |
-| --- | --- |
-| AE-5 Plus | Tested by hand: output switch, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, Scout Mode |
-| AE-5 | Works the same as AE-5 Plus |
-| AE-7 | Tested everything works |
-| AE-9 | Untested |
-| AE-3 | Mentioned in driver, possibly the prototype |
+# Sound Blaster AE-Series Compatibility Status
+
+| Model | Compatibility status | Testing notes |
+|---|---|---|
+| **AE-5 Plus** | Tested | Output switching, EQ, SBX effects, Direct Mode (headphones and speakers), profiles, microphone, and Scout Mode tested manually. |
+| **AE-5** | Tested | Works the same as AE-5 Plus. |
+| **AE-7** | Tested | All implemented functionality tested and working. |
+| **AE-9** | Untested | Hardware compatibility not yet verified. |
+| **AE-3** | Unverified | Referenced in Creative's 2017 driver package and contemporary reporting. No confirmed commercial release or publicly documented hardware specifications found. |
+
+## AE-3: Historical Notes
+
+The Sound BlasterX AE-3 appeared in Creative driver references shortly after the announcement of the AE-5 in 2017.
+
+Historical reporting from June 2017 identified the following:
+
+- The AE-3 was referenced in Creative's driver package.
+- It was reportedly associated with the Sound Core3D DSP.
+- No confirmed DAC specifications or detailed hardware configuration were available.
+- It was speculated to be a lower-tier product or a potential OEM-oriented variant.
+
+In July 2017, Creative was contacted regarding the AE-3's potential commercial release but declined to comment.
+
+There is currently insufficient evidence to establish whether the AE-3 was:
+- A planned retail product that was subsequently cancelled.
+- An internal hardware prototype.
+- An OEM or derivative product.
+- An internal development identifier that never reached production.
+
+**Conclusion:** The AE-3 should not be considered a confirmed commercially released product or a supported device without further hardware evidence.
+
+## Compatibility Classification
+
+OpenAE5 distinguishes between driver-declared compatibility and hardware-verified compatibility.
+
+A device identifier appearing in a driver does not establish that the corresponding physical hardware exists or that OpenAE5 supports it.
+
+- **Tested:** Functionality verified on physical hardware.
+- **Untested:** Known commercial hardware, but functionality has not been verified.
+- **Unverified:** Hardware existence, specifications, or compatibility remain uncertain.
+
+Historical reference:
+- [TousLesDrivers — Sound BlasterX AE-3 driver discovery, June 2017](https://www.touslesdrivers.com/index.php?v_page=3&v_code=6796)
+- [TousLesDrivers — Creative contacted about the AE-3, July 2017](https://www.touslesdrivers.com/index.php?v_page=3&v_code=6828)
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-model status and release notes.
 
