@@ -4,6 +4,12 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+- Releases ship the Avalonia app, as `OpenAE5.exe`. The WPF app has been removed; the sources are in `src/Core` and `src/UI`.
+- The About page can check GitHub for a newer release.
+- The About page shows the licence and third-party notices.
+
 ## 1.3.0 (29.12.2026)
 
 - French translation.

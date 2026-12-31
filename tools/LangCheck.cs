@@ -41,7 +41,7 @@ namespace OpenAE5
         {
             Regex call = new Regex("\\b(?:L\\.(?:T|F|M|K|En)|new Msg)\\(\\s*\"([^\"]+)\"");
             Dictionary<string, string> used = new Dictionary<string, string>();
-            foreach (string file in Directory.GetFiles(sourceDir, "*.cs"))
+            foreach (string file in Directory.GetFiles(sourceDir, "*.cs", SearchOption.AllDirectories))
             {
                 if (Path.GetFileName(file) == "Lang.cs") continue;
                 foreach (Match m in call.Matches(File.ReadAllText(file))) used[m.Groups[1].Value] = Path.GetFileName(file);

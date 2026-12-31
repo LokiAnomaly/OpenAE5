@@ -253,7 +253,6 @@ The application must be built as `win-x86` because Creative's COM server (`CtxHd
 
 To run the application, install the [.NET 11 Desktop Runtime, x86](https://dotnet.microsoft.com/download/dotnet/11.0). The x64 runtime alone is not sufficient. The CPU must support x86-64-v2 (SSE4.2 and POPCNT).
 
-See [docs/NET-MIGRATION.md](docs/NET-MIGRATION.md) for the rationale for retaining x86 and C#, and for details of the move to modern .NET.
 
 ### Tests
 
@@ -263,29 +262,14 @@ Run the profile-validation tests without a sound card:
 tests\run.cmd
 ```
 
-### Avalonia version
-
-`avalonia\` contains an alternative interface built with [Avalonia](https://avaloniaui.net) instead of WPF. It shares the card, profile, localization and automation code with the WPF application.
-
-CI builds the Avalonia version, but releases currently ship the WPF application.
-
-Build and run it with:
-
-```cmd
-avalonia\build.cmd
-bin\avalonia\OpenAE5.Avalonia.exe
-```
-
-Only one of the two applications can run at a time.
-
 ## How it works
 
 The Creative driver registers a COM class named `CtHdaMgr` (CLSID `3C0E7BA7-F9C3-460F-BCBE-FC91A06EF3F3`) implementing `ISoundCore`.
 
 After `BindHardware` binds the interface to an audio endpoint ID, settings are accessed as parameters addressed by feature ID, parameter ID and context through `GetParamValue` and `SetParamValue`.
 
-- `src/Com.cs` declares the COM interface.
-- `src/Card.cs` wraps the interface for the application.
+- `src/Core/Com.cs` declares the COM interface.
+- `src/Core/Card.cs` wraps the interface for the application.
 
 <details>
 <summary><strong>Parameter reference</strong> — features and parameters mapped so far</summary>

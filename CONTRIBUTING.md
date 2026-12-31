@@ -76,24 +76,24 @@ Please look at every page afterwards: a text that is much longer than the Englis
 | File | Role |
 |---|---|
 | `lang/*.lang` | All interface text. Code names a key (`L.T("nav.output")`), never the wording. |
-| `src/Lang.cs`, `tools/LangCheck.cs` | Loading translations, and the build step that checks them. |
-| `src/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
-| `src/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
-| `src/Session.cs`, `src/CardState.cs` | The card thread. Windows never call `Card` directly: they post work with `Session` and redraw from `CardState`. |
-| `src/MainWindow.xaml`, `src/MainWindow*.cs` | The settings window (WPF). Each control is bound to one (feature, parameter). |
-| `src/Automation.cs`, `src/AutoEngine.cs` | Automatic profiles per output and per program. |
-| `src/EqCurve.cs`, `src/HotkeyBox.cs` | Equalizer curve and hotkey box. |
-| `src/Profiles.cs` | Profiles, startup profile, start with Windows. |
-| `src/Styles.xaml`, `src/Backdrop.cs` | Card and switch styles, and Mica for the quick panel. |
-| `src/Hotkey.cs`, `src/EqPresets.cs`, `src/AppLog.cs`, `src/AppSettings.cs` | Hotkeys, presets, persistent log, interface choices. |
-| `src/Hardware.cs` | Which card and driver are installed (About page, log). |
-| `src/Program.cs`, `src/TrayController.cs`, `src/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys. |
-| `src/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayController`. |
-| `src/EndpointState.cs`, `src/EndpointWatcher.cs` | Follows outputs being enabled or disabled while the app runs. |
-| `avalonia/` | The same windows built with Avalonia. It compiles a listed set of `src/` files (`OpenAE5.Avalonia.csproj`): add new shared files there, and make interface changes in both apps. |
-| `src/Diagnostics.cs` | The `--dump` and `--watch` reports. |
+| `src/Core/Lang.cs`, `tools/LangCheck.cs` | Loading translations, and the build step that checks them. |
+| `src/Core/Com.cs` | COM declarations for `ISoundCore`, parameter and feature ids. Layout must match the driver exactly. |
+| `src/Core/Card.cs` | One bound connection, typed get/set helpers, Direct Mode, endpoint discovery. |
+| `src/Core/Session.cs`, `src/Core/CardState.cs` | The card thread. Windows never call `Card` directly: they post work with `Session` and redraw from `CardState`. |
+| `src/UI/MainWindow*.cs` | The settings window (Avalonia). Each control is bound to one (feature, parameter). |
+| `src/Core/Automation.cs`, `src/Core/AutoEngine.cs` | Automatic profiles per output and per program. |
+| `src/UI/EqCurve.cs`, `src/UI/HotkeyBox.cs` | Equalizer curve and hotkey box. |
+| `src/Core/Profiles.cs` | Profiles, startup profile, start with Windows. |
+| `src/UI/App.cs`, `src/UI/Ui.cs`, `src/UI/Backdrop.cs` | Theme colours, shared controls, and Mica. |
+| `src/Core/Hotkey.cs`, `src/Core/EqPresets.cs`, `src/Core/AppLog.cs`, `src/Core/AppSettings.cs` | Hotkeys, presets, persistent log, interface choices. |
+| `src/Core/Hardware.cs` | Which card and driver are installed (About page, log). |
+| `src/UI/Program.cs`, `src/UI/TrayController.cs`, `src/Core/GlobalKeys.cs` | Single instance, tray icon and menu, hotkeys. |
+| `src/UI/QuickPanel.cs` | Tray flyout (output, Direct, Scout, profiles); no card logic, only delegates into `TrayController`. |
+| `src/Core/EndpointState.cs`, `src/Core/EndpointWatcher.cs` | Follows outputs being enabled or disabled while the app runs. |
+| `src/Core/`, `src/UI/` | Card, profile and automation logic; windows and tray. The tests compile a listed set of `Core` files. |
+| `src/Core/Diagnostics.cs` | The `--dump` and `--watch` reports. |
 | `assets/`, `tools/make-icon.py` | App icon (`OpenAE5.ico`) and the script that generates it (Pillow). The icon is embedded by `build.cmd`. |
-| `src/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |
+| `src/Core/Hda.cs` | Reads the driver package and firmware files for `--dump`; see `docs/DRIVER-NOTES.md`. |
 
 To support a new model once its dump is mapped: add its ids to `Com.cs`, show or hide controls by
 which parameters its dump contains, and add its model name to `Card.Models` so that
@@ -114,7 +114,7 @@ and we'll add a tab for it.
 ## Tests
 
 `tests\run.cmd` builds and runs the profile-verification tests (no sound card needed; GitHub Actions runs them on
-every push). If you add a parameter to profiles, add it to the allow-list in `src/Profiles.cs` and add a test for its limits.
+every push). If you add a parameter to profiles, add it to the allow-list in `src/Core/Profiles.cs` and add a test for its limits.
 
 ## Reporting bugs
 

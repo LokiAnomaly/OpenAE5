@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\Lang.cs" />
+    <Compile Include="..\src\Core\Lang.cs" />
     <Compile Include="LangCheck.cs" />
   </ItemGroup>
 </Project>

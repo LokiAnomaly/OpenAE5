@@ -8,10 +8,14 @@
 // Log and About pages.
 
 using System;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Input.Platform;
@@ -93,7 +97,9 @@ namespace OpenAE5.Desktop
             PairRow(ch, L.T("about.hardware"), null, null);
             PairRow(ch, hw.Name == "Unknown card" ? L.T("about.unknown_card") : hw.Name, details, null);
 
-            PairRow(NewCard(page), L.F("about.author", "Loki \u0394\u2207\u0394 (LokiAnomaly)"), L.T("about.licence"), null);
+            PairRow(NewCard(page), L.F("about.author", "Loki \u0394\u2207\u0394 (LokiAnomaly)"), null, null);
+
+            BuildUpdateCard(page);
 
             StackPanel c3 = NewCard(page);
             PairRow(c3, L.T("about.project"), L.T("about.project_sub"), null);
@@ -102,6 +108,90 @@ namespace OpenAE5.Desktop
                 try { Process.Start(new ProcessStartInfo("https://github.com/LokiAnomaly/OpenAE5") { UseShellExecute = true }); }
                 catch (Exception ex) { Say("Could not open the GitHub page: " + ex.Message); }
             }, true)));
+
+            BuildLicenceCard(page);
+        }
+
+        const string ReleasesApi = "https://api.github.com/repos/LokiAnomaly/OpenAE5/releases/latest";
+        const string ReleasesTag = "https://github.com/LokiAnomaly/OpenAE5/releases/tag/";
+
+        // Asks GitHub only when the button is pressed. Nothing is downloaded or installed.
+        void BuildUpdateCard(Panel page)
+        {
+            StackPanel card = NewCard(page);
+            PairRow(card, L.T("update.title"), L.T("update.sub"), null);
+            TextBlock result = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false }
+                .Brush(TextBlock.ForegroundProperty, "TextSecondary");
+            AutomationProperties.SetLiveSetting(result, AutomationLiveSetting.Polite);
+            string url = null;
+            Button open = NewButton(L.T("update.open"), delegate
+            {
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+                catch (Exception ex) { Say("Could not open the release page: " + ex.Message); }
+            }, true);
+            open.IsVisible = false;
+            Button check = null;
+            check = NewButton(L.T("update.check"), async () =>
+            {
+                check.IsEnabled = false;
+                open.IsVisible = false;
+                result.IsVisible = true;
+                result.Text = L.T("update.checking");
+                try
+                {
+                    using HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenAE5");   // GitHub refuses requests without one
+                    using JsonDocument json = JsonDocument.Parse(await http.GetStringAsync(ReleasesApi));
+                    string tag = json.RootElement.GetProperty("tag_name").GetString();
+                    Version latest = Version.Parse(tag.TrimStart('v', 'V'));
+                    if (latest > Version.Parse(System.Windows.Forms.Application.ProductVersion))
+                    {
+                        url = ReleasesTag + Uri.EscapeDataString(tag);
+                        result.Text = L.F("update.available", tag);
+                        open.IsVisible = true;
+                    }
+                    else result.Text = L.T("update.current");
+                }
+                catch (Exception ex)
+                {
+                    result.Text = L.T("update.failed");
+                    Say("Update check failed: " + ex.Message);
+                }
+                finally { check.IsEnabled = true; }
+            });
+            card.Children.Add(result);
+            card.Children.Add(ButtonRow(check, open));
+        }
+
+        // The licence texts, one item per paragraph and virtualized: they are thousands of lines long.
+        void BuildLicenceCard(Panel page)
+        {
+            StackPanel card = NewCard(page);
+            PairRow(card, L.T("about.licence_title"), L.T("about.licence"), null);
+            ListBox list = new ListBox
+            {
+                MaxHeight = 400,
+                ItemTemplate = new FuncDataTemplate<string>((text, _) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap })
+            };
+            AutomationProperties.SetName(list, L.T("about.licence_title"));
+            Expander expander = new Expander
+            {
+                Header = L.T("about.licence_read"), Content = list,
+                HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 8)
+            };
+            expander.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == Expander.IsExpandedProperty && expander.IsExpanded && list.ItemsSource == null)
+                    list.ItemsSource = (ReadText("LICENSE") + "\n\n" + ReadText("THIRD-PARTY-LICENSES.txt"))
+                        .ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+            };
+            card.Children.Add(expander);
+        }
+
+        static string ReadText(string name)
+        {
+            using StreamReader reader = new StreamReader(typeof(MainWindow).Assembly.GetManifestResourceStream(name));
+            return reader.ReadToEnd();
         }
     }
 }

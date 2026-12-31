@@ -1,14 +1,16 @@
 @echo off
-rem Builds bin\OpenAE5.exe with the .NET 11 SDK. The app is 32-bit (x86) because the sound card's COM
-rem server is 32-bit only. The first build downloads the x86 app host from NuGet.
-rem The exe needs the .NET 11 Desktop Runtime (x86) to run.
-where dotnet >nul 2>nul
-if errorlevel 1 echo Could not find "dotnet" - install the .NET 11 SDK: https://dotnet.microsoft.com/download/dotnet/11.0
+rem The app is 32-bit (x86) because the sound card's COM server is 32-bit only.
+if exist "%~dp0bin" rmdir /s /q "%~dp0bin"
+rem Check the translations before they are embedded (see tools\LangCheck.cs).
+if not exist "%~dp0bin" mkdir "%~dp0bin"
+dotnet run --project "%~dp0tools\LangCheck.csproj" -- "%~dp0lang" "%~dp0src" "%~dp0bin\lang.rsp"
 if errorlevel 1 exit /b 1
-if not exist bin mkdir bin
-rem Check the translations in lang\ (see tools\LangCheck.cs). The list it writes is not needed: the project embeds lang\*.lang.
-dotnet run --project tools\LangCheck.csproj -- lang src bin\lang.rsp
+dotnet publish "%~dp0OpenAE5.csproj" -c Release -o "%~dp0bin"
 if errorlevel 1 exit /b 1
-dotnet publish OpenAE5.csproj -c Release -o bin
-if errorlevel 1 exit /b 1
-echo Built bin\OpenAE5.exe
+rem The Mica check opens a window, so it is skipped on a build server (GitHub Actions sets CI).
+if defined CI goto :published
+start /wait "" "%~dp0bin\OpenAE5.exe" --verify-mica
+if errorlevel 1 (echo Mica NOT granted or app failed) else (echo Mica granted)
+:published
+echo Published files:
+dir /b "%~dp0bin"

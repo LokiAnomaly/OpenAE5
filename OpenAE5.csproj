@@ -1,27 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The card's COM server (CtxHdC32.dll) is 32-bit only, so the app must stay x86. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
+    <!-- The card's COM server is 32-bit only. -->
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
     <PlatformTarget>x86</PlatformTarget>
-    <SelfContained>false</SelfContained>
-    <!-- One exe; it needs the .NET 11 Desktop Runtime (x86) on the user's machine. -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <UseWPF>true</UseWPF>
-    <!-- A tray app allocates little, so it does without the background GC thread and its bookkeeping. -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <!-- The notification icon, hotkeys and the card thread use WinForms; WPF has no notification icon. -->
+    <!-- The notification icon, hotkeys and the card thread use WinForms; Avalonia's tray icon has no balloons. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- WPF0001: the Fluent theme switch (ThemeMode) is still marked experimental. -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Without this, Skia, HarfBuzz and ANGLE are left as DLLs beside the exe. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- A tray app allocates little, so it does without the background GC thread and its bookkeeping. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <DebugType>embedded</DebugType>
     <ApplicationIcon>assets\OpenAE5.ico</ApplicationIcon>
     <ApplicationManifest>assets\OpenAE5.manifest</ApplicationManifest>
-    <DebugType>embedded</DebugType>
 
     <AssemblyTitle>OpenAE5</AssemblyTitle>
     <Product>OpenAE5</Product>
@@ -29,13 +26,25 @@
     <Description>Control app for the Creative Sound BlasterX AE-5 / AE-5 Plus</Description>
     <Copyright>Copyright (C) 2026 OpenAE5 contributors</Copyright>
     <Version>1.3.0</Version>
-    <!-- Keep the shown version "1.3.0", without the commit hash the SDK would append. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
-
   <ItemGroup>
-    <Compile Include="src\*.cs" />
-    <Page Include="src\MainWindow.xaml;src\Styles.xaml" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <EmbeddedResource Include="assets\OpenAE5.ico" LogicalName="app.ico" />
+    <!-- Shown on the About page. -->
+    <EmbeddedResource Include="LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="THIRD-PARTY-LICENSES.txt" LogicalName="THIRD-PARTY-LICENSES.txt" />
     <EmbeddedResource Include="lang\*.lang" LogicalName="lang.%(Filename).lang" WithCulture="false" />
   </ItemGroup>
+  <!-- The native Skia and HarfBuzz packages ship .pdb files, which single-file publishing leaves loose. -->
+  <Target Name="DropLooseSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

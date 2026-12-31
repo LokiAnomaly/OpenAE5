@@ -45,7 +45,7 @@ Firmware-file fingerprints (identical in every location on the machine):
 | `CtxMLX64.hda` | 8,919 | `b454ecdf6013f7c90e40870264b372f1` | `50af6364b27f48003b2280a0e56e1dfdbed766f488702bda79232112051ee1be` |
 
 `CtxHda.sys` SHA-256: 105.55 `9273eb1c…c730f201`, 105.65 `4be35390…79dccf` (full
-values also baked into `src/Hda.cs → DriverInfo.Known`).
+values also baked into `src/Core/Hda.cs → DriverInfo.Known`).
 
 Package layout (both): `AMD64\` with `CtxHda.sys`, `CtxHdb.sys`, `CtxAs64.dll`,
 `CtxDco64.dll`, `CtxDsd64.dll`, `CtxHdC64.dll`, `CtxMLX64.dll`, `CtxRFX64.dll`,
@@ -145,7 +145,7 @@ Verified numbers:
 | chunk entropy | ≈ 7.68 → **encrypted or compressed** | ≈ 7.53 |
 
 The records are a **sparse page map**: 20-byte chunks scattered across ~2 MB of
-DSP address space (RFX) / ~0.5 MB (MLX). `src/Hda.cs` parses exactly this and is
+DSP address space (RFX) / ~0.5 MB (MLX). `src/Core/Hda.cs` parses exactly this and is
 used by the `--dump` report to fingerprint the installed firmware.
 
 Custom-firmware implication: since the `.hda` blobs are **byte-identical across
@@ -164,7 +164,7 @@ driver↔card version matching.
 
 ## 9. What OpenAE5 now adds from this
 
-1. `src/Hda.cs` — `.hda` parser (PKCS#7 wrapper → inner payload → record table),
+1. `src/Core/Hda.cs` — `.hda` parser (PKCS#7 wrapper → inner payload → record table),
    fingerprint database, and `DriverInfo` which scans
    `%WinDir%\DriverStore\FileRepository` for the installed package(s) and prints
    package folder, `DriverVer`, `CtxHda.sys` hashes, and parsed `.hda` info.

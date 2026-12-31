@@ -68,7 +68,7 @@ namespace OpenAE5.Desktop
             if (first == "--watch")
                 return Diagnostics.Watch(args.Length > 1 ? args[1] : null);
 
-            // Single instance. The names are those of the WPF app, so only one of the two drives the card.
+            // Single instance. A second start only shows the settings of the first.
             using EventWaitHandle showSettings = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.ShowSettings");
             using EventWaitHandle startDebug = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenAE5.Debug");
             using Mutex mutex = new Mutex(false, @"Local\OpenAE5.SingleInstance");

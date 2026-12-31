@@ -24,11 +24,7 @@ jobs:
 
       - name: Build (32-bit, .NET 11)
         shell: cmd
-        run: build.cmd
-
-      - name: Build the Avalonia app
-        shell: cmd
-        run: call avalonia\build.cmd
+        run: call build.cmd
 
       - name: Test (profile verification, no sound card needed)
         shell: cmd
@@ -38,19 +34,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path bin\OpenAE5.exe, README.md, LICENSE, CONTRIBUTING.md -DestinationPath dist\OpenAE5-win-x86.zip
+          Compress-Archive -Path bin\OpenAE5.exe, README.md, LICENSE, THIRD-PARTY-LICENSES.txt, CONTRIBUTING.md -DestinationPath dist\OpenAE5-win-x86.zip
           (Get-FileHash dist\OpenAE5-win-x86.zip -Algorithm SHA256).Hash.ToLower() + "  OpenAE5-win-x86.zip" | Out-File -Encoding ascii dist\SHA256.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: OpenAE5-win-x86
           path: dist/*
-
-      # Kept apart from dist\, so releases stay as they are.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OpenAE5-avalonia-win-x86
-          path: bin/avalonia/OpenAE5.Avalonia.exe
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
