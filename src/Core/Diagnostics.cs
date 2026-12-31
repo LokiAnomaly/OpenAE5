@@ -78,6 +78,10 @@ namespace OpenAE5
             catch (Exception ex) { sb.AppendLine("(could not inspect the driver files: " + ex.Message + ")"); }
 
             sb.AppendLine();
+            sb.AppendLine("== Speaker calibration values (registry keys or values named *Calib*) ==");
+            AppendCalibration(sb);
+
+            sb.AppendLine();
             sb.AppendLine("== Driver registry settings (read-only copy) ==");
             AppendRegistry(sb);
 
@@ -196,6 +200,9 @@ namespace OpenAE5
             // often cut off mid-GUID. Drop everything from the start of the id: "{0." in bytes, then in the text.
             text = System.Text.RegularExpressions.Regex.Replace(text, @"7b 00 30 00 2e 00[0-9a-f .]*", "<endpoint id redacted> ");
             text = System.Text.RegularExpressions.Regex.Replace(text, @"u""\{0\.0\.[^""\r\n]*""?", "u\"<endpoint id redacted>\"");
+            // Registry values can hold profile paths and device instance ids.
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?i)([A-Z]:\\Users\\)[^\\""\r\n]+", "$1<user>");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?i)((?:PCI|HDAUDIO|USB)\\[^\\""\r\n]*(?:VEN|VID)_[^\\""\r\n]*\\)[^\\""\r\n]+", "$1<redacted>");
             string[] lines = text.Split(new char[] { '\n' }, StringSplitOptions.None);
             for (int i = 0; i < lines.Length; i++)
             {
@@ -488,6 +495,8 @@ namespace OpenAE5
         }
 
         // ---------------- registry ----------------
+        const int MaxBytes = 4096, MaxLines = 20000;
+
         static void AppendRegistry(StringBuilder sb)
         {
             int lines = 0;
@@ -496,6 +505,79 @@ namespace OpenAE5
             RegDump(sb, RegistryHive.LocalMachine, RegistryView.Registry32, @"SOFTWARE\Creative Tech", ref lines);
             RegDump(sb, RegistryHive.CurrentUser, RegistryView.Default, @"Software\Creative Tech", ref lines);
             if (lines == 0) sb.AppendLine("(no Creative Tech keys found)");
+            foreach (string service in new string[] { "CtxHda", "CtxHdb" })
+                RegDump(sb, RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Services\" + service, ref lines);
+            AppendDeviceClass(sb, ref lines);
+        }
+
+        // The per-device driver keys of the media class, for Creative devices only.
+        static void AppendDeviceClass(StringBuilder sb, ref int lines)
+        {
+            const string media = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e96c-e325-11ce-bfc1-08002be10318}";
+            try
+            {
+                using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey root = hklm.OpenSubKey(media))
+                {
+                    if (root == null) return;
+                    foreach (string name in root.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using (RegistryKey k = root.OpenSubKey(name))
+                            {
+                                string id = k == null ? null : k.GetValue("MatchingDeviceId") as string;
+                                if (id == null || (id.IndexOf("ven_1102", StringComparison.OrdinalIgnoreCase) < 0 && id.IndexOf("vid_041e", StringComparison.OrdinalIgnoreCase) < 0)) continue;
+                                RegKey(sb, k, "HKLM\\" + media + "\\" + name, 0, ref lines);
+                            }
+                        }
+                        catch (Exception ex) { sb.AppendLine("Media class " + name + ": " + ex.Message); }
+                    }
+                }
+            }
+            catch (Exception ex) { sb.AppendLine(media + ": " + ex.Message); }
+        }
+
+        // Listed on their own so that they can be compared between two dumps, and are not lost if the full copy is cut off.
+        static void AppendCalibration(StringBuilder sb)
+        {
+            int found = 0;
+            FindValues(sb, RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\Creative Tech", "Calib", ref found);
+            FindValues(sb, RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Creative Tech", "Calib", ref found);
+            FindValues(sb, RegistryHive.LocalMachine, RegistryView.Registry32, @"SOFTWARE\Creative Tech", "Calib", ref found);
+            FindValues(sb, RegistryHive.CurrentUser, RegistryView.Default, @"Software\Creative Tech", "Calib", ref found);
+            if (found == 0) sb.AppendLine("(none found)");
+        }
+
+        static void FindValues(StringBuilder sb, RegistryHive hive, RegistryView view, string path, string needle, ref int found)
+        {
+            try
+            {
+                using (RegistryKey root = RegistryKey.OpenBaseKey(hive, view))
+                using (RegistryKey k = root.OpenSubKey(path))
+                {
+                    if (k == null) return;
+                    string label = (hive == RegistryHive.LocalMachine ? "HKLM" : "HKCU") + (view == RegistryView.Registry32 ? "[32-bit view]" : "") + "\\" + path;
+                    FindIn(sb, k, label, needle, ref found);
+                }
+            }
+            catch (Exception ex) { sb.AppendLine(path + ": " + ex.Message); }
+        }
+
+        static void FindIn(StringBuilder sb, RegistryKey k, string label, string needle, ref int found)
+        {
+            bool whole = label.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+            foreach (string vn in k.GetValueNames())
+                if (whole || vn.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    sb.AppendLine("[" + label + "] " + ValueLine(k, vn));
+                    found++;
+                }
+            foreach (string sn in k.GetSubKeyNames())
+            {
+                try { using (RegistryKey sk = k.OpenSubKey(sn)) { if (sk != null) FindIn(sb, sk, label + "\\" + sn, needle, ref found); } }
+                catch (Exception ex) { sb.AppendLine("[" + label + "\\" + sn + "] " + ex.Message); }
+            }
         }
 
         static void RegDump(StringBuilder sb, RegistryHive hive, RegistryView view, string path, ref int lines)
@@ -513,26 +595,31 @@ namespace OpenAE5
             catch (Exception ex) { sb.AppendLine(path + ": " + ex.Message); }
         }
 
+        static string ValueLine(RegistryKey k, string vn)
+        {
+            object v = k.GetValue(vn, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            RegistryValueKind kind = k.GetValueKind(vn);
+            string text;
+            if (v is byte[])
+            {
+                byte[] b = (byte[])v;
+                StringBuilder hx = new StringBuilder();
+                for (int i = 0; i < Math.Min(b.Length, MaxBytes); i++) hx.Append(b[i].ToString("x2", CultureInfo.InvariantCulture)).Append(' ');
+                text = hx.ToString().TrimEnd() + (b.Length > MaxBytes ? " ..." : "") + " (" + b.Length + " bytes)";
+            }
+            else if (v is string[]) text = "\"" + string.Join("\", \"", (string[])v) + "\"";
+            else if (v is string) text = "\"" + v + "\"";
+            else text = Convert.ToString(v, CultureInfo.InvariantCulture);
+            return (vn.Length == 0 ? "(default)" : vn) + " [" + kind + "] = " + text;
+        }
+
         static void RegKey(StringBuilder sb, RegistryKey k, string label, int depth, ref int lines)
         {
-            if (lines > 3000) { if (lines == 3001) { sb.AppendLine("(registry output truncated)"); lines++; } return; }
+            if (lines > MaxLines) { if (lines == MaxLines + 1) { sb.AppendLine("(registry output truncated)"); lines++; } return; }
             sb.AppendLine("[" + label + "]"); lines++;
             foreach (string vn in k.GetValueNames())
             {
-                object v = k.GetValue(vn, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                RegistryValueKind kind = k.GetValueKind(vn);
-                string text;
-                if (v is byte[])
-                {
-                    byte[] b = (byte[])v;
-                    StringBuilder hx = new StringBuilder();
-                    for (int i = 0; i < Math.Min(b.Length, 64); i++) hx.Append(b[i].ToString("x2", CultureInfo.InvariantCulture)).Append(' ');
-                    text = hx.ToString().TrimEnd() + (b.Length > 64 ? " ..." : "") + " (" + b.Length + " bytes)";
-                }
-                else if (v is string[]) text = "\"" + string.Join("\", \"", (string[])v) + "\"";
-                else if (v is string) text = "\"" + v + "\"";
-                else text = Convert.ToString(v, CultureInfo.InvariantCulture);
-                sb.AppendLine("  " + (vn.Length == 0 ? "(default)" : vn) + " [" + kind + "] = " + text); lines++;
+                sb.AppendLine("  " + ValueLine(k, vn)); lines++;
             }
             foreach (string sn in k.GetSubKeyNames())
             {
