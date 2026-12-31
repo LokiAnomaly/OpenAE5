@@ -65,7 +65,7 @@ References:
 
 1. Install Creative's driver for your card. Sound Blaster Command is **not** required.
 2. Install the [.NET 11 Desktop Runtime, x86](https://dotnet.microsoft.com/download/dotnet/11.0).
-3. Download `OpenAE5-win-x86.zip` from the [latest release](../../releases), then extract it.
+3. Download `OpenAE5.exe` from the [latest release](../../releases).
 4. Run `OpenAE5.exe`.
 
 OpenAE5 runs in the system tray. Right-click the tray icon to open its menu, or open the settings window.
