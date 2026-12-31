@@ -4,13 +4,7 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
-## Unreleased
-
-- Releases ship the Avalonia app, as `OpenAE5.exe`. The WPF app has been removed; the sources are in `src/Core` and `src/UI`.
-- The About page can check GitHub for a newer release.
-- The About page shows the licence and third-party notices.
-
-## 1.3.0 (29.12.2026)
+## 1.3.0 (31.12.2026)
 
 - French translation.
 - The Effects page has an SBX Profile switch that turns effect processing off or on without using Direct Mode, with English, German and Russian text.
@@ -22,6 +16,10 @@ tested on hardware; other models are detected by name and their feature support 
 - Fix: leaving Direct Mode puts the effects master back as it was instead of always switching it on.
 - Direct Mode is refused, with a message, if the card lists no Direct layout for the output.
 - With only S/PDIF active the app now starts, with the analog output settings other than line-out mode disabled. A disabled Speakers output gets its own message.
+- Releases ship the Avalonia app, as `OpenAE5.exe`. The WPF app has been removed; the sources are in `src/Core` and `src/UI`.
+- The About page can check GitHub for a newer release.
+- The About page shows the licence and third-party notices.
+
 
 ## 1.2.0 (26.12.2026)
 
