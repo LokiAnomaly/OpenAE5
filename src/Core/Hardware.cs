@@ -109,6 +109,28 @@ namespace OpenAE5
             return leftover;
         }
 
+        // The instance id of a card of this family that is present on the PCI bus, or null. Used by "Reset card".
+        public static string PresentPciInstance()
+        {
+            using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            using (RegistryKey k = hklm.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI"))
+            {
+                if (k == null) return null;
+                foreach (string name in k.GetSubKeyNames())
+                {
+                    if (name.IndexOf("VEN_1102", StringComparison.OrdinalIgnoreCase) < 0 || ProductName(Subsystem(name)) == null) continue;
+                    using (RegistryKey device = k.OpenSubKey(name))
+                    {
+                        if (device == null) continue;
+                        foreach (string instance in device.GetSubKeyNames())
+                            using (RegistryKey control = device.OpenSubKey(instance + @"\Control"))
+                                if (control != null) return @"PCI\" + name + @"\" + instance;
+                    }
+                }
+            }
+            return null;
+        }
+
         static string DriverVersion()
         {
             using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))

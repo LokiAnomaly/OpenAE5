@@ -6,6 +6,8 @@ tested on hardware; other models are detected by name and their feature support 
 
 ## Unreleased
 
+- "Reset card" in the tray menu restarts the audio services and the card, for when the sound goes wrong. It asks for
+  administrator rights.
 - Speaker calibration: level (-20 to +20 dB) and distance (0.3 to 2.0 m) per speaker, on a new Calibration page.
   Profiles store it. Test tones and feet are not included.
 - Fix: X-Bass is available on speakers with the stereo layout, as in Sound Blaster Command.

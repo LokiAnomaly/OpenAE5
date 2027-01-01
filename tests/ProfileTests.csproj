@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\Core\Lang.cs;..\src\Core\Com.cs;..\src\Core\Card.cs;..\src\Core\Profiles.cs;..\src\Core\AtomicFile.cs;..\src\Core\AppPaths.cs;..\src\Core\Hda.cs;..\src\Core\Automation.cs;..\src\Core\Hotkey.cs;..\src\Core\EqPresets.cs;..\src\Core\Hardware.cs;..\src\Core\Diagnostics.cs;..\src\Core\EndpointState.cs;..\src\Core\Calibration.cs" />
+    <Compile Include="..\src\Core\Lang.cs;..\src\Core\Com.cs;..\src\Core\Card.cs;..\src\Core\Profiles.cs;..\src\Core\AtomicFile.cs;..\src\Core\AppPaths.cs;..\src\Core\Hda.cs;..\src\Core\Automation.cs;..\src\Core\Hotkey.cs;..\src\Core\EqPresets.cs;..\src\Core\Hardware.cs;..\src\Core\Diagnostics.cs;..\src\Core\EndpointState.cs;..\src\Core\Calibration.cs;..\src\Core\CardReset.cs" />
     <Compile Include="LogStub.cs;ProfileTests.cs" />
     <EmbeddedResource Include="..\lang\en.lang" LogicalName="lang.en.lang" WithCulture="false" />
     <EmbeddedResource Include="..\lang\de.lang" LogicalName="lang.de.lang" WithCulture="false" />

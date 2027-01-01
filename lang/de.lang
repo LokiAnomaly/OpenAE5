@@ -247,3 +247,16 @@ calibration.bass = Bass-Umleitung
 calibration.bass_sub = Leitet tiefe Frequenzen an den Subwoofer
 calibration.crossover = Übergangsfrequenz
 calibration.sub_boost = Subwoofer-Verstärkung
+
+tray.reset = Karte zurücksetzen…
+reset.confirm = Soundkarte zurücksetzen?\n\nHilft, wenn der Klang nicht mehr stimmt. Der gesamte Ton dieses PCs fällt kurz aus, und manche Programme müssen danach eventuell neu gestartet werden. Windows fragt nach Administratorrechten.
+task.reset = Karte zurücksetzen
+msg.reset_done = Die Soundkarte wurde zurückgesetzt
+msg.reset_cancelled = Zurücksetzen abgebrochen
+msg.reset_no_device = auf dem PCI-Bus wurde keine unterstützte Karte gefunden
+msg.reset_stop_failed = ein Audiodienst ließ sich nicht beenden, daher wurde die Karte nicht neu gestartet
+msg.reset_reboot = Windows konnte die Karte nicht im laufenden Betrieb neu starten. Starte den PC neu
+msg.reset_device_failed = die Karte ließ sich nicht neu starten
+msg.reset_start_failed = ein Audiodienst ist nicht wieder gestartet. Starte den PC neu
+msg.reset_timeout = das Zurücksetzen dauert zu lange. Wenn kein Ton kommt, starte den PC neu
+msg.reset_not_back = die Karte wurde neu gestartet, aber ihre Ausgänge sind nicht zurückgekehrt. Starte den PC neu

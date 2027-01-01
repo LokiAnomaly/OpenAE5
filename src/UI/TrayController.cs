@@ -9,9 +9,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -36,6 +38,7 @@ namespace OpenAE5.Desktop
         MainWindow window;
         QuickPanel panel;
         int startupTries;
+        bool resetting;
 
         public TrayController(IClassicDesktopStyleApplicationLifetime desktop, EndpointState outputs)
         {
@@ -176,6 +179,9 @@ namespace OpenAE5.Desktop
                 profiles.Items.Add(none);
             }
             menu.Items.Add(profiles);
+            MenuItem reset = Item(L.T("tray.reset"), false, ResetCard);
+            reset.IsEnabled = !resetting;
+            menu.Items.Add(reset);
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(L.T("tray.autostart"), Autostart.Enabled, ToggleAutostart));
             menu.Items.Add(Item(L.T("common.settings_button"), false, OpenSettings));
@@ -270,6 +276,78 @@ namespace OpenAE5.Desktop
                 if (Card.GetDirectMode()) return L.M("msg.scout_in_direct");
                 return L.M(Card.SetScoutMode(!Card.GetScoutMode()) ? L.K("msg.scout_on") : L.K("msg.scout_off"));
             });
+        }
+
+        // For a driver or DSP that got stuck. The work needs administrator rights, so a second, elevated copy of the exe
+        // does it. This job holds the card thread meanwhile, which keeps everything else off the card.
+        void ResetCard()
+        {
+            if (resetting) return;
+            resetting = true;
+            if (Forms.MessageBox.Show(L.T("reset.confirm"), "OpenAE5", Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Warning,
+                                      Forms.MessageBoxDefaultButton.Button2) != Forms.DialogResult.Yes)
+            {
+                resetting = false;
+                return;
+            }
+            Session.Run(L.M("task.reset"), RunReset, delegate(bool ok, Msg message)
+            {
+                resetting = false;
+                Session.FollowUp();
+                if (ok) Notify(message);
+                else
+                {
+                    if (panel != null && panel.IsVisible) panel.SetStatus(message.Text);
+                    tray.ShowBalloonTip(8000, L.T("tray.error_title"), message.Text, Forms.ToolTipIcon.Error);
+                }
+            });
+        }
+
+        // Card thread.
+        static Msg RunReset()
+        {
+            Card.Close();   // let go of the driver before its device restarts
+            ResetResult result;
+            try
+            {
+                ProcessStartInfo start = new ProcessStartInfo(Environment.ProcessPath, "--reset-card") { UseShellExecute = true, Verb = "runas" };
+                using (Process p = Process.Start(start))
+                {
+                    if (!p.WaitForExit(300000)) throw new LocalizedException(L.M("msg.reset_timeout"));
+                    result = (ResetResult)p.ExitCode;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)   // "No" at the UAC prompt
+            {
+                return L.M("msg.reset_cancelled");
+            }
+            AppLog.Debug("reset card: result " + result);
+
+            // The outputs can take a while to come back.
+            bool found = false;
+            for (int i = 0; i < 30 && !found; i++)
+            {
+                Card.CardStatus status;
+                string id = Card.FindEndpoint(out status);
+                if (id != null)
+                {
+                    Card.Rebind(id, status == Card.CardStatus.DigitalOnly);
+                    found = true;
+                }
+                else Thread.Sleep(500);
+            }
+
+            switch (result)
+            {
+                case ResetResult.Done:
+                    if (!found) throw new LocalizedException(L.M("msg.reset_not_back"));
+                    return L.M("msg.reset_done");
+                case ResetResult.NoDevice: throw new LocalizedException(L.M("msg.reset_no_device"));
+                case ResetResult.StopFailed: throw new LocalizedException(L.M("msg.reset_stop_failed"));
+                case ResetResult.RebootRequired: throw new LocalizedException(L.M("msg.reset_reboot"));
+                case ResetResult.StartFailed: throw new LocalizedException(L.M("msg.reset_start_failed"));
+                default: throw new LocalizedException(L.M("msg.reset_device_failed"));
+            }
         }
 
         void ToggleAutostart()

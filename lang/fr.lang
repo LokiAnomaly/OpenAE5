@@ -252,3 +252,16 @@ calibration.bass = Redirection des basses
 calibration.bass_sub = Envoie les basses fréquences au caisson
 calibration.crossover = Fréquence de coupure
 calibration.sub_boost = Gain du caisson de basses
+
+tray.reset = Réinitialiser la carte…
+reset.confirm = Réinitialiser la carte son ?\n\nÀ utiliser si le son s’est dégradé. Tout l’audio de ce PC s’arrête un court instant, et certains programmes devront peut-être être relancés. Windows demande les droits d’administrateur.
+task.reset = Réinitialisation de la carte
+msg.reset_done = La carte son a été réinitialisée
+msg.reset_cancelled = Réinitialisation annulée
+msg.reset_no_device = aucune carte prise en charge n’a été trouvée sur le bus PCI
+msg.reset_stop_failed = un service audio n’a pas pu être arrêté, la carte n’a donc pas été redémarrée
+msg.reset_reboot = Windows n’a pas pu redémarrer la carte en cours d’utilisation. Redémarrez le PC
+msg.reset_device_failed = la carte n’a pas pu être redémarrée
+msg.reset_start_failed = un service audio n’a pas redémarré. Redémarrez le PC
+msg.reset_timeout = la réinitialisation prend trop de temps. S’il n’y a pas de son, redémarrez le PC
+msg.reset_not_back = la carte a été redémarrée, mais ses sorties ne sont pas revenues. Redémarrez le PC

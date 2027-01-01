@@ -50,6 +50,12 @@ namespace OpenAE5.Desktop
                 verifyMica = true;
                 return Run();
             }
+            // The elevated half of "Reset card" in the tray menu. Runs beside the tray app, so before the single-instance check.
+            if (first == "--reset-card")
+            {
+                try { return (int)CardReset.Run(new WindowsResetSystem()); }
+                catch (Exception) { return (int)ResetResult.DeviceFailed; }
+            }
             if (first.StartsWith("--", StringComparison.Ordinal) && first != "--dump" && first != "--watch")
             {
                 Forms.MessageBox.Show(L.F("app.unknown_option", first), "OpenAE5");

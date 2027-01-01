@@ -144,13 +144,17 @@ Translations are maintained as separate text files. See [Contributing — transl
 
 ## Using OpenAE5
 
+### Reset card
+
+If the sound goes wrong (for example tinny on every channel), **Reset card…** in the tray menu stops the audio services, restarts the card and starts the services again. It needs administrator rights, all audio on the PC stops for a short while, and some programs may need a restart afterwards. It is not guaranteed to help.
+
 ### Tray controls
 
 | Action | Result |
 |---|---|
 | Left-click tray icon | Opens the quick panel (output, Direct Mode, Scout Mode and profiles), or switches output if configured in **Profiles → Tray icon click**. |
 | Middle-click tray icon | Switches Speakers ↔ Headphones. |
-| Right-click tray icon | Opens the menu: output, Direct Mode, Scout Mode, profiles, start with Windows, settings and exit. |
+| Right-click tray icon | Opens the menu: output, Direct Mode, Scout Mode, profiles, reset card, start with Windows, settings and exit. |
 | `Ctrl+Alt+F10` (changeable) | Switches Speakers ↔ Headphones. |
 | `Ctrl+Alt+F11` (changeable) | Toggles Direct Mode. |
 

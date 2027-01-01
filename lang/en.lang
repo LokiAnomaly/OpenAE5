@@ -252,3 +252,16 @@ calibration.bass = Bass redirection
 calibration.bass_sub = Sends low frequencies to the subwoofer
 calibration.crossover = Crossover frequency
 calibration.sub_boost = Subwoofer gain
+
+tray.reset = Reset card…
+reset.confirm = Reset the sound card?\n\nUse this if the sound has gone wrong. All audio on this PC stops for a short while, and some programs may need to be restarted afterwards. Windows asks for administrator rights.
+task.reset = Reset card
+msg.reset_done = The sound card was reset
+msg.reset_cancelled = Card reset cancelled
+msg.reset_no_device = no supported card was found on the PCI bus
+msg.reset_stop_failed = an audio service could not be stopped, so the card was not restarted
+msg.reset_reboot = Windows could not restart the card while it was in use. Restart the PC
+msg.reset_device_failed = the card could not be restarted
+msg.reset_start_failed = an audio service did not start again. Restart the PC
+msg.reset_timeout = the reset is taking too long. If there is no sound, restart the PC
+msg.reset_not_back = the card was restarted, but its outputs have not come back. Restart the PC

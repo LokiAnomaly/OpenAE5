@@ -449,7 +449,34 @@ static class T {
     Ok(Calibration.XBassAvailable(true, 3) && Calibration.XBassAvailable(false, 63), "X-Bass: stereo speakers and headphones");
     foreach (uint m in new uint[] { 0, 11, 51, 59, 63 }) Ok(!Calibration.XBassAvailable(true, m), "X-Bass off on speaker layout " + m);
 
+    // --- reset card ---
+    var rs = new FakeReset();
+    Ok(CardReset.Run(rs) == ResetResult.Done, "reset succeeds");
+    Ok(rs.Trace == "-CtxSvc32 -CTAudSvcService -Audiosrv -Dependent -AudioEndpointBuilder restart +AudioEndpointBuilder +Dependent +Audiosrv +CTAudSvcService +CtxSvc32", "reset order: " + rs.Trace);
+    rs = new FakeReset { Code = 3010 };
+    Ok(CardReset.Run(rs) == ResetResult.RebootRequired && rs.Trace.EndsWith("+CtxSvc32"), "reboot required, services back");
+    rs = new FakeReset { FailStop = "Audiosrv" };
+    Ok(CardReset.Run(rs) == ResetResult.StopFailed && rs.Trace == "-CtxSvc32 -CTAudSvcService -Audiosrv +Audiosrv +CTAudSvcService +CtxSvc32", "stop failure leaves the card alone: " + rs.Trace);
+    rs = new FakeReset { FailStart = "AudioEndpointBuilder" };
+    Ok(CardReset.Run(rs) == ResetResult.StartFailed && rs.Trace.EndsWith("+CtxSvc32"), "one failed start does not stop the others");
+    rs = new FakeReset { Device = null };
+    Ok(CardReset.Run(rs) == ResetResult.NoDevice && rs.Trace == "", "no card: nothing is stopped");
+    rs = new FakeReset { Missing = "CtxSvc32" };
+    Ok(CardReset.Run(rs) == ResetResult.Done && !rs.Trace.Contains("CtxSvc32"), "a service that is not there is skipped");
+
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }
+}
+
+class FakeReset : IResetSystem {
+  public string Device = "PCI\\X", Missing, FailStop, FailStart, Trace = "";
+  public int Code;
+  void Note(string s) { Trace += (Trace.Length > 0 ? " " : "") + s; }
+  public string FindDevice() { return Device; }
+  public bool IsActive(string s) { return s != Missing; }
+  public IList<string> ActiveDependents(string s) { return s == "AudioEndpointBuilder" ? new[] { "Audiosrv", "Dependent" } : new string[0]; }
+  public void Stop(string s) { Note("-" + s); if (s == FailStop) throw new Exception(); }
+  public void Start(string s) { Note("+" + s); if (s == FailStart) throw new Exception(); }
+  public int RestartDevice(string id) { Note("restart"); return Code; }
 }
