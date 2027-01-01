@@ -320,6 +320,9 @@ namespace OpenAE5.Desktop
                     bool ruledBelow = (c is ToggleSwitch && acousticToggles.ContainsKey(kv.Key)) || (svStrength != null && Array.IndexOf(svStrength, c) >= 0);
                     if (!ruledBelow) c.IsEnabled = !refusedFx.Contains(kv.Key);
                 }
+            // Like Command, X-Bass that is not available shows as off, whatever the card still holds. Nothing is written.
+            ToggleSwitch bass;
+            if (refusedFx.Contains(Feature.XBass) && acousticToggles.TryGetValue(Feature.XBass, out bass)) bass.IsChecked = false;
             UpdateAcousticLock();
             UpdateSmartVolumeStrength();
         }

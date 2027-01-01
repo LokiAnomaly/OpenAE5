@@ -45,6 +45,9 @@ namespace OpenAE5
         // Which speakers to show for the card's PhysicalSpeakerConfig; all of them if it is none of the layouts.
         public static uint MaskFor(uint physical) { return Array.IndexOf(Layouts, physical) >= 0 ? physical : AllSpeakers; }
 
+        // Like Command, X-Bass on speakers is for the stereo layout only. Headphones are not affected.
+        public static bool XBassAvailable(bool onSpeakers, uint physical) { return !onSpeakers || physical == 0x03; }
+
         public static bool HasSubwoofer(uint physical) { return (MaskFor(physical) & 0x08) != 0; }
 
         // What Command writes for a layout: stereo has its own speaker configuration, every other layout uses the

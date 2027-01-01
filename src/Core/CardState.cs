@@ -83,8 +83,8 @@ namespace OpenAE5
             List<string> denied = Card.DeniedFeatureNames();
             foreach (uint f in Effects)
             {
-                // Bass does not work on speakers (Sound Blaster Command greys it out too).
-                bool refused = f == Feature.XBass && s.Output == Card.Speakers;
+                // On speakers, X-Bass works in stereo only (Sound Blaster Command greys it out otherwise).
+                bool refused = f == Feature.XBass && !Calibration.XBassAvailable(s.Output == Card.Speakers, s.SpeakerLayout);
                 if (!refused)
                     try { Card.GetBool(f, FxParam.Enable); } catch (Exception ex) { refused = Card.IsDenied(ex); }
                 if (refused) s.Refused.Add(f);

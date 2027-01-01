@@ -446,6 +446,9 @@ static class T {
     Ok(Calibration.HasSubwoofer(11) && Calibration.HasSubwoofer(59) && !Calibration.HasSubwoofer(3) && !Calibration.HasSubwoofer(51), "which layouts have a subwoofer");
     Ok(Val(L(Feature.BassManagement, 1, ParamType.Float, F(5000f))) == 1000f, "crossover clamped");
 
+    Ok(Calibration.XBassAvailable(true, 3) && Calibration.XBassAvailable(false, 63), "X-Bass: stereo speakers and headphones");
+    foreach (uint m in new uint[] { 0, 11, 51, 59, 63 }) Ok(!Calibration.XBassAvailable(true, m), "X-Bass off on speaker layout " + m);
+
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);
   }
