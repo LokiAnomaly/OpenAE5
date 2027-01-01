@@ -188,7 +188,7 @@ static class T {
     try {
       Profiles.Save(saveName, fakeCard, false, saveDir);
       string[] savedLines = File.ReadAllLines(Path.Combine(saveDir, saveName + ".txt"));
-      Ok(savedLines.Length == 42 && savedLines[0].StartsWith("# OpenAE5 profile"), "Save: header + 41 parameter lines (got " + savedLines.Length + ")");
+      Ok(savedLines.Length == 53 && savedLines[0].StartsWith("# OpenAE5 profile"), "Save: header + 52 parameter lines (got " + savedLines.Length + ")");
       Ok(savedLines[1] == L(Feature.GraphicEq, 0, ParamType.Bool, 0), "Save: first line is EQ enable from the fake card");
     } catch (Exception ex) { Ok(false, "Save round-trip threw " + ex); }
     try { Profiles.Save(saveName, fakeCard, true, saveDir); Ok(false, "Save in Direct Mode should throw"); }
@@ -202,7 +202,7 @@ static class T {
     try {
       Profiles.Save(saveName, speakersCard, false, saveDir);
       string[] spk = File.ReadAllLines(Path.Combine(saveDir, saveName + ".txt"));
-      Ok(spk.Length == 39, "Save on speakers: X-Bass lines (3) are left out, got " + spk.Length + " lines");
+      Ok(spk.Length == 50, "Save on speakers: X-Bass lines (3) are left out, got " + spk.Length + " lines");
     } catch (Exception ex) { Ok(false, "Save on speakers threw " + ex); }
     Func<uint, uint, uint> otherDenied = delegate(uint f, uint id) { if (f == Feature.GraphicEq) throw new UnauthorizedAccessException("Access is denied."); return 0; };
     try { Profiles.Save(saveName, otherDenied, false, saveDir); Ok(false, "denied EQ read must still fail the save"); }
@@ -230,18 +230,18 @@ static class T {
       int n2 = 0; foreach (string ln in File.ReadAllLines(file)) if (ln.StartsWith("10000010 ") && ln.EndsWith(" " + tag)) n2++; return n2; };
     try {
       Profiles.Save(eqName, eqCard, false, eqDir, 1);
-      Ok(countEnds(eqFile, "o1") == 12 && countEnds(eqFile, "o0") == 0 && File.ReadAllLines(eqFile).Length == 42, "Save on speakers: 12 EQ lines tagged o1, nothing else tagged");
+      Ok(countEnds(eqFile, "o1") == 12 && countEnds(eqFile, "o0") == 0 && File.ReadAllLines(eqFile).Length == 53, "Save on speakers: 12 EQ lines tagged o1, nothing else tagged");
       Profiles.Save(eqName, eqCard, false, eqDir, 0);
-      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 54, "Save on headphones keeps the speakers EQ already in the file");
+      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 65, "Save on headphones keeps the speakers EQ already in the file");
       Profiles.Save(eqName, eqCard, false, eqDir, 1);
-      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 54, "Saving again on speakers replaces, not duplicates, its EQ");
+      Ok(countEnds(eqFile, "o0") == 12 && countEnds(eqFile, "o1") == 12 && File.ReadAllLines(eqFile).Length == 65, "Saving again on speakers replaces, not duplicates, its EQ");
       var all2 = Profiles.ReadVerified(eqFile, wide);
-      Ok(all2.Count == 53, "file with both EQs passes verification (" + all2.Count + " lines)");
+      Ok(all2.Count == 64, "file with both EQs passes verification (" + all2.Count + " lines)");
       Msg nt;
       var forSpk = Profiles.FilterForOutput(all2, 1, out nt);
-      Ok(forSpk.Count == 41 && nt == null, "load on speakers: 12 speakers EQ + 29 others, headphones EQ dropped (" + forSpk.Count + ")");
+      Ok(forSpk.Count == 52 && nt == null, "load on speakers: 12 speakers EQ + 40 others, headphones EQ dropped (" + forSpk.Count + ")");
       var forHp = Profiles.FilterForOutput(all2, 0, out nt);
-      Ok(forHp.Count == 41 && nt == null, "load on headphones: same count, from the o0 lines (" + forHp.Count + ")");
+      Ok(forHp.Count == 52 && nt == null, "load on headphones: same count, from the o0 lines (" + forHp.Count + ")");
     } catch (Exception ex) { Ok(false, "per-output save/load threw " + ex); }
     try {
       // a profile saved on headphones only: loading it on speakers leaves the EQ alone and says so
@@ -249,13 +249,13 @@ static class T {
       Profiles.Save(eqName, eqCard, false, eqDir, 0);
       Msg nt2;
       var onlyHp = Profiles.FilterForOutput(Profiles.ReadVerified(eqFile, wide), 1, out nt2);
-      Ok(onlyHp.Count == 29 && nt2 != null && nt2.English.Contains("Speakers"), "headphones-only profile on speakers: no EQ applied, note given (" + onlyHp.Count + ", '" + (nt2 == null ? "" : nt2.English) + "')");
+      Ok(onlyHp.Count == 40 && nt2 != null && nt2.English.Contains("Speakers"), "headphones-only profile on speakers: no EQ applied, note given (" + onlyHp.Count + ", '" + (nt2 == null ? "" : nt2.English) + "')");
       // old untagged profile: EQ applies on either output, no note
       File.Delete(eqFile);
       Profiles.Save(eqName, eqCard, false, eqDir);
       var legacy = Profiles.ReadVerified(eqFile, wide);
       Msg nt3;
-      Ok(Profiles.FilterForOutput(legacy, 1, out nt3).Count == 41 && nt3 == null && Profiles.FilterForOutput(legacy, 0, out nt3).Count == 41, "untagged (old) profile applies its EQ on both outputs");
+      Ok(Profiles.FilterForOutput(legacy, 1, out nt3).Count == 52 && nt3 == null && Profiles.FilterForOutput(legacy, 0, out nt3).Count == 52, "untagged (old) profile applies its EQ on both outputs");
       // OtherOutputEqLines ignores comments, junk and other features
       var other = Profiles.OtherOutputEqLines(new[] { "# c", "junk", L(Feature.Cmss3d, 1, ParamType.Float, 0) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", L(Feature.GraphicEq, 2, ParamType.Float, 6) + " o1" }, 1);
       Ok(other.Count == 1 && other[0] == L(Feature.GraphicEq, 2, ParamType.Float, 5) + " o0", "OtherOutputEqLines keeps only EQ lines of the other output");
@@ -430,6 +430,15 @@ static class T {
     Tr.Use("xx", "en-US");
     Ok(Tr.T("common.load") == "L" && Tr.T("common.delete") == "Delete", "missing texts fall back to English");
     Tr.Use("en", "en-US");
+
+    // --- speaker calibration ---
+    Ok(Calibration.DelayOf(20) == 0f && Calibration.DelayOf(3) == Calibration.MaxDelay, "2.0 m is no delay, 0.3 m the largest");
+    foreach (var pair in new[] { new[] { 26, 11 }, new[] { 21, 13 }, new[] { 15, 15 }, new[] { 12, 16 }, new[] { 3, 19 }, new[] { 29, 10 } })
+      Ok(Calibration.DecimetresOf(pair[0] / 10000f) == pair[1], "delay from a real dump reads as " + pair[1] + " dm");
+    for (int d = 3; d <= 20; d++) Ok(Calibration.DecimetresOf(Calibration.DelayOf(d)) == d, "distance round trip " + d);
+    Ok(Val(L(Feature.SpeakerCalibrator, 1, ParamType.Float, F(99f))) == 20f, "level clamped to +20 dB");
+    Ok(Val(L(Feature.SpeakerCalibrator, 17, ParamType.Float, F(0.015f))) == Calibration.MaxDelay, "delay clamped to 0.3 m");
+    Reject("side speaker not stored", L(Feature.SpeakerCalibrator, 7, ParamType.Float, F(0f)));
 
     Console.WriteLine("passed " + pass + ", failed " + fail);
     Environment.Exit(fail == 0 ? 0 : 1);

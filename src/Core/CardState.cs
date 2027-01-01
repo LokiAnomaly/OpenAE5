@@ -21,6 +21,7 @@ namespace OpenAE5
         public string Error = "";
         public bool Direct, Scout, Retain, HasRetain;
         public bool Sbx, HasSbx;
+        public bool HasCalibration;
         public uint Output = uint.MaxValue, LineOut, HpLoad, Dac;
         public readonly Dictionary<ulong, uint> Values = new Dictionary<ulong, uint>();
         public readonly List<uint> Refused = new List<uint>();   // effects the card does not accept on this output
@@ -64,6 +65,11 @@ namespace OpenAE5
             for (uint id = EqParam.Enable; id < EqParam.Band0 + (uint)EqParam.BandCount; id++) value(Feature.GraphicEq, id);
             foreach (Profiles.Item it in Profiles.EffectItems) value(it.Feature, it.Id);
             foreach (Profiles.Item it in Profiles.MicItems) value(it.Feature, it.Id);
+
+            // Not on every card, so a failed read is not reported: the page is greyed out instead.
+            foreach (Profiles.Item it in Profiles.CalibrationItems)
+                try { s.Values[Key(it.Feature, it.Id)] = Card.GetRaw(it.Feature, it.Id); s.HasCalibration = true; }
+                catch (Exception) { break; }
 
             List<string> denied = Card.DeniedFeatureNames();
             foreach (uint f in Effects)

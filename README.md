@@ -106,6 +106,12 @@ The settings window shown below uses the dark theme with the Windows accent colo
 - SBX effects: Surround, Crystalizer, X-Bass, Smart Volume (Normal / Loud / Night) and Dialog Plus.
 - **Reset to flat** for EQ and **Reset to defaults** for Effects and Microphone, using the card's own default values.
 
+### Speaker calibration
+
+- Level (-20 to +20 dB) for front, center, subwoofer and rear speakers.
+- Distance (0.3 to 2.0 m) for each of them except the subwoofer.
+- Disabled while Direct Mode is active.
+
 ### Microphone
 
 - Noise Reduction
@@ -159,6 +165,7 @@ A profile can store:
 - EQ
 - SBX effects
 - Microphone effects
+- Speaker calibration
 - Headphone gain
 - DAC filter
 
@@ -292,6 +299,8 @@ After `BindHardware` binds the interface to an audio endpoint ID, settings are a
 | | 1 | Strength / level / immersion (float 0–1) |
 | X-Bass | 2 | Frequency (float Hz, 10–1000) |
 | Smart Volume | 2 | Mode (dword): 0 Normal, 1 Loud, 2 Night |
+| `0x10000100` Speaker calibrator | 1–6 | Level: front left, front right, center, subwoofer, rear left, rear right (float dB, −20–20) |
+| | 17–19, 21–22 | Delay for the same speakers without the subwoofer (float s): (2.0 − distance in m) / 340 |
 | `0x10000010` Graphic EQ | 0 | Enable (bool) |
 | | 1 | Preamp (float dB, −12–12) |
 | | 2–11 | Bands 31 Hz–16 kHz (float dB; the card accepts −24–24, while the UI limits values to ±12 like Command) |
@@ -326,7 +335,7 @@ Please keep the project buildable with `build.cmd` and the .NET 11 SDK.
 
 ## Known limitations
 
-- **Speaker calibrator (`0x10000100`):** Probed by `--dump`, but its parameters are unknown. Further investigation requires a multichannel test setup.
+- **Speaker calibration:** Side speakers, polarity inversion, center EQ and test tones are not offered.
 - **AEC delay settings:** Automatic delay and acoustic delay are not exposed. Writes fail with `E_FAIL` on the AE-5 Plus, so AEC is currently available as an on/off switch only.
 - **Headphones via line-out (`HPOutputSelect`):** Has no working effect on the AE-5 Plus and is therefore not exposed.
 - **Microphone recording settings:** Recording volume, boost, “Listen to this device” and audio quality are Windows settings, not card parameters, and are outside the current scope.

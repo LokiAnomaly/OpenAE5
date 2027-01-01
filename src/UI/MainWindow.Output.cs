@@ -101,6 +101,7 @@ namespace OpenAE5.Desktop
             if (loading) return;
             bool want = direct.IsChecked == true;
             equalizerBody.IsEnabled = effectsBody.IsEnabled = microphoneBody.IsEnabled = !want;
+            if (want) calibrationBody.IsEnabled = false;   // switched on again by the next snapshot
             scout.IsEnabled = !want;
             Session.Run("Direct Mode", delegate
             {

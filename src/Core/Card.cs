@@ -169,6 +169,7 @@ namespace OpenAE5
             if (f == Feature.SmartVolume) return "Smart Volume";
             if (f == Feature.DialogPlus) return "Dialog Plus";
             if (f == Feature.GraphicEq) return "Equalizer";
+            if (f == Feature.SpeakerCalibrator) return "Speaker calibration";
             if (f == Feature.MicSmartVolume) return "Microphone Smart Volume";
             if (f == Feature.NoiseReduction) return "Microphone Noise Reduction";
             if (f == Feature.Aec) return "Microphone Echo Cancellation";

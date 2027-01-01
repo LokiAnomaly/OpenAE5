@@ -46,8 +46,9 @@ namespace OpenAE5
         // Parameter groups, one per settings tab (used by the profiles and by the tabs' "Reset to defaults" buttons).
         public static readonly List<Item> EffectItems = BuildEffectItems();
         public static readonly List<Item> MicItems = BuildMicItems();
+        public static readonly List<Item> CalibrationItems = BuildCalibrationItems();
 
-        // What a profile stores (EQ, SBX effects, microphone effects, gain, DAC filter).
+        // What a profile stores (EQ, SBX effects, microphone effects, speaker calibration, gain, DAC filter).
         // Output (speakers/headphones), line-out mode and Direct Mode are deliberately left out.
         static readonly List<Item> Items = BuildItems();
 
@@ -78,6 +79,17 @@ namespace OpenAE5
             return l;
         }
 
+        static List<Item> BuildCalibrationItems()
+        {
+            List<Item> l = new List<Item>();
+            foreach (Calibration.Speaker s in Calibration.Speakers)
+            {
+                l.Add(new Item(Feature.SpeakerCalibrator, s.LevelId, ParamType.Float));
+                if (s.DelayId != 0) l.Add(new Item(Feature.SpeakerCalibrator, s.DelayId, ParamType.Float));
+            }
+            return l;
+        }
+
         static List<Item> BuildItems()
         {
             List<Item> l = new List<Item>();
@@ -86,6 +98,7 @@ namespace OpenAE5
             for (uint i = 0; i < EqParam.BandCount; i++) l.Add(new Item(Feature.GraphicEq, EqParam.Band0 + i, ParamType.Float));
             l.AddRange(EffectItems);
             l.AddRange(MicItems);
+            l.AddRange(CalibrationItems);
             l.Add(new Item(Feature.DeviceControl, DevParam.HpLoadSelect, ParamType.Dword));
             l.Add(new Item(Feature.DeviceControl, DevParam.DacFilterTypeSelect, ParamType.Dword));
             return l;
@@ -209,6 +222,7 @@ namespace OpenAE5
                 catch (Exception ex)
                 {
                     if (it.Feature == Feature.XBass && Card.IsDenied(ex)) continue;   // X-Bass is refused on speakers: leave it out of the profile
+                    if (it.Feature == Feature.SpeakerCalibrator) continue;        // not on every card
                     unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")");
                 }
             }
@@ -330,6 +344,12 @@ namespace OpenAE5
         {
             lo = hi = 0;
             if (it.Feature == Feature.GraphicEq && it.Id >= EqParam.Preamp && it.Id < EqParam.Band0 + (uint)EqParam.BandCount) { lo = -12f; hi = 12f; return true; } // like Command
+            if (it.Feature == Feature.SpeakerCalibrator)
+            {
+                if (Calibration.IsDelay(it.Id)) { lo = 0f; hi = Calibration.MaxDelay; }   // like Command
+                else { lo = -Calibration.MaxLevel; hi = Calibration.MaxLevel; }
+                return true;
+            }
             return false;
         }
 
@@ -523,7 +543,7 @@ namespace OpenAE5
                 catch (Exception ex)
                 {
                     previous.Add(0);
-                    if (c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) { skip.Add(true); continue; }
+                    if ((c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) || c.Item.Feature == Feature.SpeakerCalibrator) { skip.Add(true); continue; }
                     skip.Add(false);
                     unreadable.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")");
                 }

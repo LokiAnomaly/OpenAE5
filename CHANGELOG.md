@@ -4,6 +4,11 @@ All notable changes to OpenAE5. Testing status is per model: only the **AE-5 Plu
 tested on hardware; other models are detected by name and their feature support is probed by
 `--dump` (see below), not verified by hand.
 
+## Unreleased
+
+- Speaker calibration: level (-20 to +20 dB) and distance (0.3 to 2.0 m) per speaker, on a new Calibration page.
+  Profiles store it. Test tones and feet are not included.
+
 ## 1.3.0 (31.12.2026)
 
 - French translation.

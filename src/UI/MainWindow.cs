@@ -56,6 +56,7 @@ namespace OpenAE5.Desktop
             BuildEqualizerPage();
             BuildEffectsPage();
             BuildMicrophonePage();
+            BuildCalibrationPage();
             BuildProfilesPage();
             BuildAutomationPage();
             BuildLogPage();
@@ -128,6 +129,7 @@ namespace OpenAE5.Desktop
             {
                 foreach (Action<CardState> a in appliers) a(s);
                 equalizerBody.IsEnabled = effectsBody.IsEnabled = microphoneBody.IsEnabled = !s.Direct;
+                calibrationBody.IsEnabled = !s.Direct && s.HasCalibration;
                 ShowAvailability(s);
                 ShowPreset();
             }
