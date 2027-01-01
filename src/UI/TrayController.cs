@@ -26,6 +26,7 @@ namespace OpenAE5.Desktop
     class TrayController : IDisposable
     {
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
 
         readonly Forms.Control marshal = new Forms.Control();   // lets other threads call into the UI thread
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
@@ -179,7 +180,7 @@ namespace OpenAE5.Desktop
                 profiles.Items.Add(none);
             }
             menu.Items.Add(profiles);
-            MenuItem reset = Item(L.T("tray.reset"), false, ResetCard);
+            MenuItem reset = Item(L.T("tray.reset"), false, delegate { marshal.BeginInvoke(new Action(ResetCard)); });   // after the menu has closed
             reset.IsEnabled = !resetting;
             menu.Items.Add(reset);
             menu.Items.Add(new Separator());
@@ -284,7 +285,9 @@ namespace OpenAE5.Desktop
         {
             if (resetting) return;
             resetting = true;
-            if (Forms.MessageBox.Show(L.T("reset.confirm"), "OpenAE5", Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Warning,
+            // With no owner given, the box would belong to the menu's invisible window and be destroyed along with it.
+            SetForegroundWindow(marshal.Handle);
+            if (Forms.MessageBox.Show(marshal, L.T("reset.confirm"), "OpenAE5", Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Warning,
                                       Forms.MessageBoxDefaultButton.Button2) != Forms.DialogResult.Yes)
             {
                 resetting = false;
