@@ -170,6 +170,7 @@ namespace OpenAE5
             if (f == Feature.DialogPlus) return "Dialog Plus";
             if (f == Feature.GraphicEq) return "Equalizer";
             if (f == Feature.SpeakerCalibrator) return "Speaker calibration";
+            if (f == Feature.BassManagement) return "Bass redirection";
             if (f == Feature.MicSmartVolume) return "Microphone Smart Volume";
             if (f == Feature.NoiseReduction) return "Microphone Noise Reduction";
             if (f == Feature.Aec) return "Microphone Echo Cancellation";
@@ -511,6 +512,29 @@ namespace OpenAE5
                 try { if (core == null) core = Open(endpoint); return ReadSpeakerConfigs(core); }
                 catch (Exception) { DropCoreLocked(); core = Open(endpoint); return ReadSpeakerConfigs(core); }
             }
+        }
+
+        // Switches the speaker layout (a mask from Calibration.Layouts). Only with Speakers as the output: the same
+        // parameter holds the headphone configuration. A refused write puts the previous values back.
+        public static void SetSpeakerLayout(uint layout)
+        {
+            if (Array.IndexOf(Calibration.Layouts, layout) < 0) throw new ArgumentException("unknown speaker layout " + layout);
+            if (GetOutput() != Speakers || GetDirectMode()) throw new InvalidOperationException("the speaker layout can only be changed on Speakers, with Direct Mode off");
+            uint[] ids = { ProcParam.SpeakerConfig, ProcParam.SizeSpeakerConfig, ProcParam.PhysicalSpeakerConfig };
+            uint[] wanted = { Calibration.SpeakerConfigFor(layout), Calibration.SizeConfigFor(layout), layout };
+            uint[] before = new uint[ids.Length];
+            for (int i = 0; i < ids.Length; i++) before[i] = GetDword(Feature.ProcessingControl, ids[i]);
+            try
+            {
+                for (int i = 0; i < ids.Length; i++) SetDword(Feature.ProcessingControl, ids[i], wanted[i]);
+            }
+            catch (Exception)
+            {
+                for (int i = 0; i < ids.Length; i++)
+                    try { SetDword(Feature.ProcessingControl, ids[i], before[i]); } catch (Exception) { }
+                throw;
+            }
+            finally { ForgetDenied(); }   // what the card accepts depends on the layout
         }
 
         static bool CanApplyDirect(List<uint> listed, uint target)

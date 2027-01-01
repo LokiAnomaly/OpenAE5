@@ -8,6 +8,8 @@ tested on hardware; other models are detected by name and their feature support 
 
 - Speaker calibration: level (-20 to +20 dB) and distance (0.3 to 2.0 m) per speaker, on a new Calibration page.
   Profiles store it. Test tones and feet are not included.
+- Speaker layout selection (stereo, 2.1, 4.0, 4.1, 5.1) on the Calibration page, which lists only those speakers.
+- Bass redirection, crossover frequency and subwoofer gain for layouts with a subwoofer. Profiles store them.
 
 ## 1.3.0 (31.12.2026)
 

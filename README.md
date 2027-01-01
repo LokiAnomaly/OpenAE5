@@ -108,6 +108,8 @@ The settings window shown below uses the dark theme with the Windows accent colo
 
 ### Speaker calibration
 
+- Speaker layout: stereo, 2.1, 4.0, 4.1 or 5.1 (changed while Speakers is the output). Not stored in profiles.
+- Bass redirection (crossover 10 to 1000 Hz) and subwoofer gain for layouts with a subwoofer.
 - Level (-20 to +20 dB) for front, center, subwoofer and rear speakers.
 - Distance (0.3 to 2.0 m) for each of them except the subwoofer.
 - Disabled while Direct Mode is active.
@@ -301,6 +303,8 @@ After `BindHardware` binds the interface to an audio endpoint ID, settings are a
 | Smart Volume | 2 | Mode (dword): 0 Normal, 1 Loud, 2 Night |
 | `0x10000100` Speaker calibrator | 1–6 | Level: front left, front right, center, subwoofer, rear left, rear right (float dB, −20–20) |
 | | 17–19, 21–22 | Delay for the same speakers without the subwoofer (float s): (2.0 − distance in m) / 340 |
+| `0x01000002` Processing | 0 / 1 / 2 | Speaker layout: SpeakerConfig (`0x3003` stereo, `0x3F03F` others) / PhysicalSpeakerConfig (3, 11, 51, 59, 63) / SizeSpeakerConfig (3 or 63) |
+| `0x10000040` Bass management | 0 / 1 / 6 | Bass redirection (bool) / crossover (float Hz, 10–1000) / subwoofer gain (bool) |
 | `0x10000010` Graphic EQ | 0 | Enable (bool) |
 | | 1 | Preamp (float dB, −12–12) |
 | | 2–11 | Bands 31 Hz–16 kHz (float dB; the card accepts −24–24, while the UI limits values to ±12 like Command) |

@@ -22,6 +22,8 @@ namespace OpenAE5
         public bool Direct, Scout, Retain, HasRetain;
         public bool Sbx, HasSbx;
         public bool HasCalibration;
+        public uint SpeakerLayout;      // PhysicalSpeakerConfig, 0 if the card did not say
+        public bool HasBass;
         public uint Output = uint.MaxValue, LineOut, HpLoad, Dac;
         public readonly Dictionary<ulong, uint> Values = new Dictionary<ulong, uint>();
         public readonly List<uint> Refused = new List<uint>();   // effects the card does not accept on this output
@@ -70,6 +72,13 @@ namespace OpenAE5
             foreach (Profiles.Item it in Profiles.CalibrationItems)
                 try { s.Values[Key(it.Feature, it.Id)] = Card.GetRaw(it.Feature, it.Id); s.HasCalibration = true; }
                 catch (Exception) { break; }
+
+            try { s.SpeakerLayout = Card.GetDword(Feature.ProcessingControl, ProcParam.PhysicalSpeakerConfig); } catch (Exception) { }
+            // Bass redirection is refused without a subwoofer, so it is only asked for when there is one.
+            if (Calibration.HasSubwoofer(s.SpeakerLayout))
+                foreach (Profiles.Item it in Profiles.BassItems)
+                    try { s.Values[Key(it.Feature, it.Id)] = Card.GetRaw(it.Feature, it.Id); s.HasBass = true; }
+                    catch (Exception) { break; }
 
             List<string> denied = Card.DeniedFeatureNames();
             foreach (uint f in Effects)

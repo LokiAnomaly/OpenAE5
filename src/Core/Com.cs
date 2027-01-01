@@ -30,6 +30,7 @@ namespace OpenAE5.Com
         public const uint Crystalizer = 0x10000008;
         public const uint GraphicEq = 0x10000010;
         public const uint XBass = 0x10000020;
+        public const uint BassManagement = 0x10000040;   // bass redirection to the subwoofer
         public const uint EfxMaster = 0x60000001;
         public const uint SpeakerCalibrator = 0x10000100; // levels and delays per speaker, see Calibration.cs
         // Microphone ("VIP") effects
@@ -93,6 +94,14 @@ namespace OpenAE5.Com
         public const uint PhysicalSpeakerConfig = 1;
         public const uint SizeSpeakerConfig = 2;
         public const uint EnumSpeakerConfig = 3;   // variable-size list of the layouts the card accepts (item i: index, value)
+    }
+
+    // Bass Management feature parameter ids (only readable while the layout has a subwoofer)
+    static class BassParam
+    {
+        public const uint Enable = 0;          // bool: bass redirection
+        public const uint Crossover = 1;       // float Hz, 10..1000
+        public const uint SubwooferBoost = 6;  // bool: Command's subwoofer gain
     }
 
     // Graphic EQ feature parameter ids

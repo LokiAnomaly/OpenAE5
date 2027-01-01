@@ -90,6 +90,13 @@ namespace OpenAE5
 
         public static bool StatusLine { get { return Get("statusline") == "on"; } set { Put("statusline", value ? "on" : "off"); } }
 
+        // The speakers the Calibration page shows: a mask from Calibration.Layouts, or 0 to follow the card.
+        public static uint SpeakerLayout
+        {
+            get { uint v; return uint.TryParse(Get("speakers"), out v) && Array.IndexOf(Calibration.Layouts, v) >= 0 ? v : 0; }
+            set { Put("speakers", value.ToString()); }
+        }
+
         public static TrayClick LeftClick
         {
             get { return Get("trayclick") == "toggle" ? TrayClick.Toggle : TrayClick.Panel; }

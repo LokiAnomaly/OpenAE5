@@ -38,6 +38,22 @@ namespace OpenAE5
             new Speaker(L.K("calibration.rear_right"), 6, 22),
         };
 
+        // The layouts Command offers. Bit n of the mask is Speakers[n] (also the Windows channel order).
+        public static readonly uint[] Layouts = { 0x03, 0x0B, 0x33, 0x3B, 0x3F };   // stereo, 2.1, 4.0, 4.1, 5.1
+        public const uint AllSpeakers = 0x3F;
+
+        // Which speakers to show for the card's PhysicalSpeakerConfig; all of them if it is none of the layouts.
+        public static uint MaskFor(uint physical) { return Array.IndexOf(Layouts, physical) >= 0 ? physical : AllSpeakers; }
+
+        public static bool HasSubwoofer(uint physical) { return (MaskFor(physical) & 0x08) != 0; }
+
+        // What Command writes for a layout: stereo has its own speaker configuration, every other layout uses the
+        // multichannel one and differs only in PhysicalSpeakerConfig (which is the mask itself).
+        public static uint SpeakerConfigFor(uint layout) { return layout == 0x03 ? 0x3003u : 0x0003F03Fu; }
+        public static uint SizeConfigFor(uint layout) { return layout == 0x03 ? 0x03u : AllSpeakers; }
+
+        public const float MinCrossover = 10f, MaxCrossover = 1000f;     // Hz, bass redirection
+
         public static float DelayOf(int decimetres)
         {
             int d = Math.Max(MinDecimetres, Math.Min(MaxDecimetres, decimetres));

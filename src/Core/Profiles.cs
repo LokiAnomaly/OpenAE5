@@ -47,8 +47,17 @@ namespace OpenAE5
         public static readonly List<Item> EffectItems = BuildEffectItems();
         public static readonly List<Item> MicItems = BuildMicItems();
         public static readonly List<Item> CalibrationItems = BuildCalibrationItems();
+        public static readonly List<Item> BassItems = new List<Item>
+        {
+            new Item(Feature.BassManagement, BassParam.Enable, ParamType.Bool),
+            new Item(Feature.BassManagement, BassParam.Crossover, ParamType.Float),
+            new Item(Feature.BassManagement, BassParam.SubwooferBoost, ParamType.Bool),
+        };
 
-        // What a profile stores (EQ, SBX effects, microphone effects, speaker calibration, gain, DAC filter).
+        // Not on every card or speaker layout: left out when it cannot be read.
+        static bool IsOptional(uint feature) { return feature == Feature.SpeakerCalibrator || feature == Feature.BassManagement; }
+
+        // What a profile stores (EQ, SBX effects, microphone effects, speaker calibration, bass redirection, gain, DAC filter).
         // Output (speakers/headphones), line-out mode and Direct Mode are deliberately left out.
         static readonly List<Item> Items = BuildItems();
 
@@ -99,6 +108,7 @@ namespace OpenAE5
             l.AddRange(EffectItems);
             l.AddRange(MicItems);
             l.AddRange(CalibrationItems);
+            l.AddRange(BassItems);
             l.Add(new Item(Feature.DeviceControl, DevParam.HpLoadSelect, ParamType.Dword));
             l.Add(new Item(Feature.DeviceControl, DevParam.DacFilterTypeSelect, ParamType.Dword));
             return l;
@@ -222,7 +232,7 @@ namespace OpenAE5
                 catch (Exception ex)
                 {
                     if (it.Feature == Feature.XBass && Card.IsDenied(ex)) continue;   // X-Bass is refused on speakers: leave it out of the profile
-                    if (it.Feature == Feature.SpeakerCalibrator) continue;        // not on every card
+                    if (IsOptional(it.Feature)) continue;
                     unreadable.Add(it.Feature.ToString("X8") + "/" + it.Id + " (" + ex.Message + ")");
                 }
             }
@@ -350,6 +360,7 @@ namespace OpenAE5
                 else { lo = -Calibration.MaxLevel; hi = Calibration.MaxLevel; }
                 return true;
             }
+            if (it.Feature == Feature.BassManagement && it.Id == BassParam.Crossover) { lo = Calibration.MinCrossover; hi = Calibration.MaxCrossover; return true; }
             return false;
         }
 
@@ -543,7 +554,7 @@ namespace OpenAE5
                 catch (Exception ex)
                 {
                     previous.Add(0);
-                    if ((c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) || c.Item.Feature == Feature.SpeakerCalibrator) { skip.Add(true); continue; }
+                    if ((c.Item.Feature == Feature.XBass && Card.IsDenied(ex)) || IsOptional(c.Item.Feature)) { skip.Add(true); continue; }
                     skip.Add(false);
                     unreadable.Add(c.Item.Feature.ToString("X8") + "/" + c.Item.Id + " (" + ex.Message + ")");
                 }
